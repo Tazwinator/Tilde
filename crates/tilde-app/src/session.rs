@@ -1217,7 +1217,7 @@ mod tests {
     fn content() -> ContentDb {
         ContentDb::open(std::path::Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/resources/content.db"
+            "/../../src-tauri/resources/content.db"
         )))
         .unwrap()
     }

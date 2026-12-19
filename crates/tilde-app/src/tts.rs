@@ -61,6 +61,11 @@ impl Tts {
         let _ = std::fs::create_dir_all(&cache_dir);
 
         let mut candidates: Vec<PathBuf> = Vec::new();
+        // Set by the web server's container image, which installs Piper
+        // outside the data volume.
+        if let Some(dir) = std::env::var_os("TILDE_TTS_DIR") {
+            candidates.push(PathBuf::from(dir));
+        }
         candidates.push(app_dir.join("tts"));
         if let Ok(home) = std::env::var("HOME") {
             candidates.push(PathBuf::from(&home).join(".local/share/tilde/tts"));

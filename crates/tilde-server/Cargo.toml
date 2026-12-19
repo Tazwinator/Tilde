@@ -1,0 +1,16 @@
+[package]
+name = "tilde-server"
+version = "0.1.0"
+description = "Tilde in a browser: the same commands as the desktop app, over HTTP"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tilde-app = { path = "../tilde-app" }
+tilde-core = { path = "../tilde-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net"] }
+tower-http = { version = "0.6", features = ["fs"] }
+base64 = "0.22"

@@ -1,17 +1,26 @@
-//! Command-level tests: the real `#[tauri::command]` functions, called through
-//! Tauri's mock runtime against the bundled content DB and a fresh user DB.
+//! Command-level tests: the real command functions, called on an `AppState`
+//! over the bundled content DB and a fresh user DB.
 
 use super::*;
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
-use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
 
-fn mock_app() -> tauri::App<MockRuntime> {
+/// What the tests drive: the same `AppState` a shell would hold, with the
+/// commands called on it directly.
+struct TestApp(AppState);
+
+impl TestApp {
+    fn state(&self) -> &AppState {
+        &self.0
+    }
+}
+
+fn mock_app() -> TestApp {
     mock_app_speaking(tts::Tts::off)
 }
 
-fn mock_app_speaking(tts: impl FnOnce(&Path) -> tts::Tts) -> tauri::App<MockRuntime> {
+fn mock_app_speaking(tts: impl FnOnce(&Path) -> tts::Tts) -> TestApp {
     let app_dir = fresh_app_dir();
     let user = db::open(&user_db_path(&app_dir)).unwrap();
     let tts = tts(&app_dir);
@@ -31,28 +40,25 @@ fn fresh_app_dir() -> PathBuf {
     app_dir
 }
 
-/// A mock app over a data directory and progress connection the test made.
-fn mock_app_over(app_dir: PathBuf, user: Connection, tts: tts::Tts) -> tauri::App<MockRuntime> {
+/// An app over a data directory and progress connection the test made.
+fn mock_app_over(app_dir: PathBuf, user: Connection, tts: tts::Tts) -> TestApp {
     let content = ContentDb::open(Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/resources/content.db"
+        "/../../src-tauri/resources/content.db"
     )))
     .unwrap();
-    mock_builder()
-        .manage(AppState::new(content, user, tts, app_dir))
-        .build(mock_context(noop_assets()))
-        .unwrap()
+    TestApp(AppState::new(content, user, tts, app_dir))
 }
 
 /// Runs `f` against a fresh mock app on its own thread, failing (rather than
 /// hanging the test run) if it doesn't return — e.g. a mutex re-lock deadlock.
-fn with_app<T: Send + 'static>(f: impl FnOnce(&tauri::App<MockRuntime>) -> T + Send + 'static) -> T {
+fn with_app<T: Send + 'static>(f: impl FnOnce(&TestApp) -> T + Send + 'static) -> T {
     with(mock_app, f)
 }
 
 fn with<T: Send + 'static>(
-    app: impl FnOnce() -> tauri::App<MockRuntime> + Send + 'static,
-    f: impl FnOnce(&tauri::App<MockRuntime>) -> T + Send + 'static,
+    app: impl FnOnce() -> TestApp + Send + 'static,
+    f: impl FnOnce(&TestApp) -> T + Send + 'static,
 ) -> T {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -91,7 +97,7 @@ fn commands_that_read_settings_do_not_deadlock() {
 /// Top-level keys of each `Round` variant as declared in `src/lib/contract.ts`,
 /// keyed by the variant's `type` tag.
 fn ts_round_keys() -> HashMap<String, Vec<String>> {
-    let ts = include_str!("../../src/lib/contract.ts");
+    let ts = include_str!("../../../src/lib/contract.ts");
     let start = ts.find("export type Round =").expect("Round type in contract.ts");
     let end = start + ts[start..].find(";\n\n").expect("end of Round type");
     let mut out = HashMap::new();
@@ -230,14 +236,14 @@ fn a_sentence_from_another_file_is_not_mined_twice() {
 }
 
 /// Imports `text` as a subtitle file called `title`.
-fn mine(app: &tauri::App<MockRuntime>, title: &str, text: &str) -> ImportReport {
+fn mine(app: &TestApp, title: &str, text: &str) -> ImportReport {
     srt_import(app.state(), title.into(), text.into()).unwrap()
 }
 
 /// Whether a mined sentence is linked to the word with exactly this lemma.
-fn mined_word(app: &tauri::App<MockRuntime>, lemma: &str) -> bool {
+fn mined_word(app: &TestApp, lemma: &str) -> bool {
     let word_id = word_id(app, lemma);
-    let state = app.state::<AppState>();
+    let state = app.state();
     let conn = state.user.lock().unwrap();
     conn.query_row("SELECT EXISTS(SELECT 1 FROM mined_words WHERE word_id = ?1)", [word_id], |r| r.get(0))
         .unwrap()
@@ -297,7 +303,7 @@ fn a_decomposed_subtitle_file_is_stored_composed() {
         assert!(mined_word(app, "estar"), "estar not linked");
 
         // a sentence an older version stored decomposed is still recognised
-        app.state::<AppState>()
+        app.state()
             .user
             .lock()
             .unwrap()
@@ -310,14 +316,14 @@ fn a_decomposed_subtitle_file_is_stored_composed() {
     });
 }
 
-fn count(app: &tauri::App<MockRuntime>, table: &str) -> i64 {
-    let state = app.state::<AppState>();
+fn count(app: &TestApp, table: &str) -> i64 {
+    let state = app.state();
     let conn = state.user.lock().unwrap();
     conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
         .unwrap()
 }
 
-fn backups_of_kind(app: &tauri::App<MockRuntime>, kind: &str) -> Vec<tilde_core::types::BackupInfo> {
+fn backups_of_kind(app: &TestApp, kind: &str) -> Vec<tilde_core::types::BackupInfo> {
     backup_folder(app.state())
         .backups
         .into_iter()
@@ -336,12 +342,12 @@ fn zip_with(meta: &str, db: &[u8]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
-fn answer(app: &tauri::App<MockRuntime>, start: &SessionStart, index: usize, correct: bool) -> RoundFeedback {
+fn answer(app: &TestApp, start: &SessionStart, index: usize, correct: bool) -> RoundFeedback {
     try_answer(app, start, index, correct).unwrap()
 }
 
 fn try_answer(
-    app: &tauri::App<MockRuntime>,
+    app: &TestApp,
     start: &SessionStart,
     index: usize,
     correct: bool,
@@ -350,7 +356,7 @@ fn try_answer(
 }
 
 fn submit(
-    app: &tauri::App<MockRuntime>,
+    app: &TestApp,
     start: &SessionStart,
     index: usize,
     correct: bool,
@@ -382,24 +388,24 @@ fn quizzed(round: &Round) -> Vec<i64> {
 }
 
 /// Runs `f` on the app's own progress connection.
-fn user<T>(app: &tauri::App<MockRuntime>, f: impl FnOnce(&Connection) -> T) -> T {
-    f(&app.state::<AppState>().user.lock().unwrap())
+fn user<T>(app: &TestApp, f: impl FnOnce(&Connection) -> T) -> T {
+    f(&app.state().user.lock().unwrap())
 }
 
 /// Every word that can be taught, commonest first.
-fn teachable(app: &tauri::App<MockRuntime>) -> Vec<tilde_core::types::WordCard> {
-    app.state::<AppState>().content.lock().unwrap().new_candidates(usize::MAX, &HashSet::new())
+fn teachable(app: &TestApp) -> Vec<tilde_core::types::WordCard> {
+    app.state().content.lock().unwrap().new_candidates(usize::MAX, &HashSet::new())
 }
 
 /// (stability, state) of the word's card, if it has one.
-fn card(app: &tauri::App<MockRuntime>, word_id: i64) -> Option<(f64, i64)> {
+fn card(app: &TestApp, word_id: i64) -> Option<(f64, i64)> {
     user(app, |conn| {
         conn.query_row("SELECT stability, state FROM cards WHERE word_id = ?1", [word_id], |r| Ok((r.get(0)?, r.get(1)?)))
             .ok()
     })
 }
 
-fn earned(app: &tauri::App<MockRuntime>) -> Vec<String> {
+fn earned(app: &TestApp) -> Vec<String> {
     badges_list(app.state()).into_iter().filter(|b| b.earned_at.is_some()).map(|b| b.id).collect()
 }
 
@@ -409,15 +415,15 @@ fn ids(badges: &[Badge]) -> Vec<&str> {
 
 /// Ids no word has: what a card is left with when its word leaves the
 /// dictionary in a later build.
-fn orphan_ids(app: &tauri::App<MockRuntime>, n: i64) -> Vec<i64> {
-    let state = app.state::<AppState>();
+fn orphan_ids(app: &TestApp, n: i64) -> Vec<i64> {
+    let state = app.state();
     let highest = state.content.lock().unwrap().word_ids().iter().copied().max().unwrap();
     (0..n).map(|k| highest + 1000 + k).collect()
 }
 
 /// Cards for `word_ids`, known for a good while (`state` 2) or still being
 /// learned (1), and due since `due_ts`.
-fn insert_cards(app: &tauri::App<MockRuntime>, word_ids: &[i64], state: i64, due_ts: i64) {
+fn insert_cards(app: &TestApp, word_ids: &[i64], state: i64, due_ts: i64) {
     user(app, |conn| {
         for id in word_ids {
             conn.execute(
@@ -431,7 +437,7 @@ fn insert_cards(app: &tauri::App<MockRuntime>, word_ids: &[i64], state: i64, due
 }
 
 /// Plays the first round of a fresh session and finishes it.
-fn play_one_round(app: &tauri::App<MockRuntime>) {
+fn play_one_round(app: &TestApp) {
     let start = session_start(app.state(), SessionKind::Standard);
     answer(app, &start, 0, true);
     session_finish(app.state(), start.session_id);
@@ -460,7 +466,7 @@ fn xp_is_saved_as_it_is_earned_not_only_when_the_session_ends() {
 fn a_level_up_is_reported_when_lifetime_xp_crosses_a_level() {
     with_app(|app| {
         {
-            let state = app.state::<AppState>();
+            let state = app.state();
             let conn = state.user.lock().unwrap();
             conn.execute("INSERT INTO events(ts, kind, xp) VALUES (0, 'session', 495)", [])
                 .unwrap();
@@ -558,7 +564,7 @@ fn reset_clears_everything_at_once_including_mined_sentences() {
 #[test]
 fn backups_go_to_the_chosen_folder_and_it_survives_a_restore() {
     with_app(|app| {
-        let state = app.state::<AppState>();
+        let state = app.state();
         assert!(backup_folder(app.state()).is_default);
         assert!(backup_folder_set(app.state(), Some("relative/path".into())).is_err());
 
@@ -618,7 +624,7 @@ fn a_match_round_grades_each_pair_on_its_own() {
         };
         round_submit(app.state(), start.session_id, match_round_id(&start.rounds[index]), result).unwrap();
 
-        let state = app.state::<AppState>();
+        let state = app.state();
         let conn = state.user.lock().unwrap();
         for p in &pairs {
             let lapses: i64 = conn
@@ -656,7 +662,7 @@ fn new_words_keep_coming_past_every_word_already_in_the_deck() {
     with_app(|app| {
         // the 300 most frequent teachable words are already known
         let first = {
-            let state = app.state::<AppState>();
+            let state = app.state();
             let content = state.content.lock().unwrap();
             content.new_candidates(300, &HashSet::new())
         };
@@ -686,7 +692,7 @@ fn new_words_keep_coming_past_every_word_already_in_the_deck() {
 fn stats_use_real_durations_and_run_oldest_to_newest() {
     with_app(|app| {
         {
-            let state = app.state::<AppState>();
+            let state = app.state();
             let conn = state.user.lock().unwrap();
             let now = deck::now() as i64;
             conn.execute_batch(&format!(
@@ -714,7 +720,7 @@ fn stats_use_real_durations_and_run_oldest_to_newest() {
 
 #[test]
 fn every_logged_round_type_has_a_stats_label() {
-    let page = include_str!("../../src/routes/stats/+page.svelte");
+    let page = include_str!("../../../src/routes/stats/+page.svelte");
     let start = page.find("const GAME_LABELS").expect("GAME_LABELS in stats page");
     let body = &page[start..start + page[start..].find("};").unwrap()];
     let labelled: HashSet<String> = body
@@ -753,7 +759,7 @@ fn starting_a_session_does_not_wait_for_speech() {
 
             // ...and the first round's audio turns up in the background
             let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
-            let state = app.state::<AppState>();
+            let state = app.state();
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
             while state.tts.cached(&word.lemma).is_none() {
                 assert!(std::time::Instant::now() < deadline, "audio for {} never arrived", word.lemma);
@@ -766,7 +772,7 @@ fn starting_a_session_does_not_wait_for_speech() {
 #[test]
 fn one_command_panicking_does_not_take_the_rest_down() {
     with_app(|app| {
-        let state = app.state::<AppState>();
+        let state = app.state();
         // a command panics while it holds the progress DB
         std::thread::scope(|s| {
             let _ = s
@@ -790,7 +796,7 @@ fn mined_words_are_the_ones_in_the_sentence_not_their_relatives() {
     with_app(move |app| {
         srt_import(app.state(), "test.srt".into(), srt.into()).unwrap();
         let id = |lemma: &str| word_search(app.state(), lemma.into(), 1)[0].word_id;
-        let state = app.state::<AppState>();
+        let state = app.state();
         let mined = |word_id: i64| -> bool {
             state
                 .user
@@ -824,12 +830,12 @@ fn mined_words_are_the_ones_in_the_sentence_not_their_relatives() {
 #[test]
 fn each_session_card_says_how_many_new_words_it_brings() {
     with_app(|app| {
-        let promised = |app: &tauri::App<MockRuntime>| {
+        let promised = |app: &TestApp| {
             let counts = profile_get(app.state()).new_words_by_kind;
             ["quick", "standard", "deep", "review_only"].map(|k| counts.get(k).copied().expect(k))
         };
         // ...and a session started now brings exactly that many
-        let brought = |app: &tauri::App<MockRuntime>| {
+        let brought = |app: &TestApp| {
             [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly]
                 .map(|kind| new_word_ids(&session_start(app.state(), kind)).len() as i64)
         };
@@ -883,8 +889,8 @@ fn spanish_first_shows_spanish_definitions() {
 /// Runs SQL on the app's own progress connection. A TEMP trigger made here
 /// makes that connection's writes to a table fail, as a full or failing disk
 /// would, without touching the file.
-fn sql(app: &tauri::App<MockRuntime>, sql: &str) {
-    app.state::<AppState>().user.lock().unwrap().execute_batch(sql).unwrap();
+fn sql(app: &TestApp, sql: &str) {
+    app.state().user.lock().unwrap().execute_batch(sql).unwrap();
 }
 
 const CARDS_CANNOT_BE_WRITTEN: &str =
@@ -915,7 +921,7 @@ fn backup_with_cards(cards: i64) -> Vec<u8> {
 
 /// An app whose progress went bad while it was running: `object`'s root page
 /// is unreadable, the rest of the file is fine.
-fn app_with_damaged(object: &'static str) -> impl FnOnce() -> tauri::App<MockRuntime> {
+fn app_with_damaged(object: &'static str) -> impl FnOnce() -> TestApp {
     move || {
         let app_dir = fresh_app_dir();
         drop(progress_with_cards(&app_dir, 20));
@@ -1003,7 +1009,7 @@ fn startup_recovery_skips_a_bad_backup() {
 #[test]
 fn a_restore_reaches_another_connection_to_the_same_progress() {
     with_app(|app| {
-        let state = app.state::<AppState>();
+        let state = app.state();
         let path = user_db_path(&state.app_dir);
         // a second Tilde that slipped through, or any other program with the file open
         let other = db::connect(&path).unwrap();
@@ -1085,7 +1091,7 @@ fn a_backup_from_before_versioning_restores_at_the_current_version() {
     with_app(move |app| {
         backup_import(app.state(), legacy).unwrap();
         assert_eq!(count(app, "cards"), 6);
-        let state = app.state::<AppState>();
+        let state = app.state();
         assert_eq!(db::schema_version(&state.user.lock().unwrap()).unwrap(), db::SCHEMA_VERSION);
     });
 }
@@ -1101,7 +1107,7 @@ fn a_damaged_progress_is_never_written_as_an_automatic_backup() {
         assert!(problem.message.contains("está dañado"), "{}", problem.message);
 
         // the first snapshot into a newly chosen folder is an automatic one too
-        let state = app.state::<AppState>();
+        let state = app.state();
         let elsewhere = state.app_dir.join("Sync");
         let folder = backup_folder_set(app.state(), Some(elsewhere.to_string_lossy().into_owned())).unwrap();
         assert!(folder.backups.is_empty(), "{:?}", folder.backups);
@@ -1175,13 +1181,13 @@ fn a_round_whose_transaction_sqlite_ends_early_saves_nothing() {
         let earlier = (0..start.rounds.len()).find(|i| *i != quiz).unwrap();
         answer(app, &start, earlier, true);
         // one right answer short of the combo badge...
-        app.state::<AppState>().sessions.lock().unwrap().get_mut(&start.session_id).unwrap().combo = 9;
+        app.state().sessions.lock().unwrap().get_mut(&start.session_id).unwrap().combo = 9;
         // ...whose insert finds the disk full. On that, SQLite ends the whole
         // transaction, not just the statement.
         sql(app, "CREATE TEMP TRIGGER disk_full BEFORE INSERT ON main.badges WHEN NEW.id = 'combo-10'
                   BEGIN SELECT RAISE(ROLLBACK, 'disk full'); END;");
         // rows per table, and the XP in `events`
-        let saved = |app: &tauri::App<MockRuntime>| {
+        let saved = |app: &TestApp| {
             let rows = ["cards", "reviews", "events", "round_log", "badges"].map(|table| count(app, table));
             (rows, profile_get(app.state()).xp)
         };
@@ -1205,7 +1211,7 @@ fn a_round_whose_transaction_sqlite_ends_early_saves_nothing() {
 #[test]
 fn a_failing_automatic_backup_shows_in_the_backup_folder() {
     with_app(|app| {
-        let state = app.state::<AppState>();
+        let state = app.state();
         let synced = state.app_dir.join("Sync");
         let folder = backup_folder_set(app.state(), Some(synced.to_string_lossy().into_owned())).unwrap();
         assert!(folder.last_error.is_none());
@@ -1364,9 +1370,9 @@ fn a_second_instance_cannot_take_the_lock() {
 /// Does the placement quiz. `right` says which questions are answered
 /// correctly, by how common their word is (0 = the commonest). Returns the
 /// result and the questions' word ranks, commonest first.
-fn place(app: &tauri::App<MockRuntime>, right: impl Fn(usize) -> bool) -> (PlacementResult, Vec<i64>) {
+fn place(app: &TestApp, right: impl Fn(usize) -> bool) -> (PlacementResult, Vec<i64>) {
     let items = placement_start(app.state());
-    let rank_of = |word_id: i64| app.state::<AppState>().content.lock().unwrap().word(word_id).unwrap().rank;
+    let rank_of = |word_id: i64| app.state().content.lock().unwrap().word(word_id).unwrap().rank;
     let mut ranks: Vec<i64> = items.iter().map(|item| rank_of(item.word_id)).collect();
     ranks.sort();
     // answered in the order asked, which is shuffled
@@ -1448,7 +1454,7 @@ fn placement_credit_stops_at_the_second_miss() {
 fn placement_answers_are_taken_by_word_not_by_position() {
     with_app(|app| {
         let items = placement_start(app.state());
-        let rank_of = |word_id: i64| app.state::<AppState>().content.lock().unwrap().word(word_id).unwrap().rank;
+        let rank_of = |word_id: i64| app.state().content.lock().unwrap().word(word_id).unwrap().rank;
         let mut by_rank: Vec<i64> = items.iter().map(|item| item.word_id).collect();
         by_rank.sort_by_key(|id| rank_of(*id));
         let right = |nth: usize| PlacementAnswer { word_id: by_rank[nth], correct: true };
@@ -1527,7 +1533,7 @@ fn learning_badges_count_answered_words() {
         insert_cards(app, &fifty, 2, i64::MAX);
         assert_eq!(profile_get(app.state()).words_known, 50);
         // a session that answers nothing about them
-        let finish = |app: &tauri::App<MockRuntime>| {
+        let finish = |app: &TestApp| {
             let start = session_start(app.state(), SessionKind::Standard);
             let intro = start.rounds.iter().position(|r| matches!(r, Round::NewWord { .. })).unwrap();
             answer(app, &start, intro, true);
@@ -1630,7 +1636,7 @@ fn marking_known_never_weakens_a_card() {
 fn explore_and_home_agree_on_known() {
     with_app(|app| {
         let casa = word_search(app.state(), "casa".into(), 1)[0].word_id;
-        let in_explore = |app: &tauri::App<MockRuntime>| {
+        let in_explore = |app: &TestApp| {
             let hit = word_search(app.state(), "casa".into(), 1).remove(0);
             assert_eq!(word_detail(app.state(), casa).unwrap().word.known, hit.known);
             hit.known
@@ -1733,7 +1739,7 @@ fn minutes_count_active_time_capped_per_round() {
         submit(app, &start, 2, true, -5000, None).unwrap();
         // a second submit of an answered round isn't more time played
         submit(app, &start, 1, true, 60_000, None).unwrap();
-        let duration_s = |app: &tauri::App<MockRuntime>| -> i64 {
+        let duration_s = |app: &TestApp| -> i64 {
             user(app, |conn| conn.query_row("SELECT SUM(duration_s) FROM events", [], |r| r.get(0))).unwrap()
         };
         assert_eq!(duration_s(app), 121);
@@ -1797,8 +1803,8 @@ fn intro_cards_are_not_answers() {
 #[test]
 fn an_abandoned_session_is_dropped_when_a_new_one_starts() {
     with_app(|app| {
-        let live = |app: &tauri::App<MockRuntime>| {
-            let mut ids: Vec<i64> = app.state::<AppState>().sessions.lock().unwrap().keys().copied().collect();
+        let live = |app: &TestApp| {
+            let mut ids: Vec<i64> = app.state().sessions.lock().unwrap().keys().copied().collect();
             ids.sort();
             ids
         };
@@ -1807,7 +1813,7 @@ fn an_abandoned_session_is_dropped_when_a_new_one_starts() {
         // a long session still being played: started long ago, answered just now
         let long = session_start(app.state(), SessionKind::Deep);
         assert_eq!(live(app), [abandoned.session_id, long.session_id]);
-        app.state::<AppState>().sessions.lock().unwrap().get_mut(&abandoned.session_id).unwrap().last_active -= 7.0 * 3600.0;
+        app.state().sessions.lock().unwrap().get_mut(&abandoned.session_id).unwrap().last_active -= 7.0 * 3600.0;
 
         let next = session_start(app.state(), SessionKind::Quick);
         assert_eq!(live(app), [long.session_id, next.session_id]);
@@ -1817,9 +1823,9 @@ fn an_abandoned_session_is_dropped_when_a_new_one_starts() {
         assert_eq!(answer(app, &abandoned, 1, true).xp_gained, 0);
 
         // an answer keeps a session alive however long ago it started
-        app.state::<AppState>().sessions.lock().unwrap().get_mut(&long.session_id).unwrap().last_active -= 5.9 * 3600.0;
+        app.state().sessions.lock().unwrap().get_mut(&long.session_id).unwrap().last_active -= 5.9 * 3600.0;
         answer(app, &long, 0, true);
-        app.state::<AppState>().sessions.lock().unwrap().get_mut(&long.session_id).unwrap().last_active -= 5.9 * 3600.0;
+        app.state().sessions.lock().unwrap().get_mut(&long.session_id).unwrap().last_active -= 5.9 * 3600.0;
         let third = session_start(app.state(), SessionKind::Quick);
         assert_eq!(live(app), [long.session_id, next.session_id, third.session_id]);
     });
@@ -1910,7 +1916,7 @@ fn committed_content_matches_the_word_id_registry() {
     // id the same from one build of the dictionary to the next. A dictionary
     // committed without its registry (or a registry edited by hand) would
     // let the next build hand those ids to other words.
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/tilde-pipeline/curation/word_ids.tsv");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tilde-pipeline/curation/word_ids.tsv");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut registered: HashMap<&str, i64> = HashMap::new();
     let mut used = HashSet::new();
@@ -1920,7 +1926,7 @@ fn committed_content_matches_the_word_id_registry() {
         assert!(registered.insert(lemma, id).is_none(), "{lemma} is registered twice");
         assert!(used.insert(id), "id {id} is registered twice");
     }
-    let content = ContentDb::open(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/content.db"))).unwrap();
+    let content = ContentDb::open(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"))).unwrap();
     let mut stmt = content.conn.prepare("SELECT lemma, id FROM words").unwrap();
     let words: Vec<(String, i64)> =
         stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<_>>().unwrap();
@@ -1982,7 +1988,7 @@ fn orphan_cards_are_not_counted() {
     with_app(|app| {
         let real: Vec<i64> = teachable(app)[..3].iter().map(|w| w.word_id).collect();
         insert_cards(app, &real, 2, 0);
-        let numbers = |app: &tauri::App<MockRuntime>| {
+        let numbers = |app: &TestApp| {
             let p = profile_get(app.state());
             (p.reviews_due, p.words_learning, p.words_known, p.cefr_estimate)
         };
@@ -2069,8 +2075,8 @@ fn adding_a_sentence_adds_only_words_the_dictionary_has_today() {
 // --- one word per written form ---
 
 /// The id of the word with exactly this lemma.
-fn word_id(app: &tauri::App<MockRuntime>, lemma: &str) -> i64 {
-    let state = app.state::<AppState>();
+fn word_id(app: &TestApp, lemma: &str) -> i64 {
+    let state = app.state();
     let ids = state.content.lock().unwrap().word_ids_by_lemma(lemma);
     *ids.first().unwrap_or_else(|| panic!("no word {lemma}"))
 }
@@ -2136,12 +2142,11 @@ fn adding_a_sentence_imported_by_an_older_version_uses_todays_matching() {
 #[test]
 fn adding_a_sentence_that_is_gone_does_not_wait_for_the_dictionary() {
     with_app(|app| {
-        let state = app.state::<AppState>();
+        let state = app.state();
         // another command has the dictionary: a session being put together, a search
         let dictionary = state.content.lock().unwrap();
         let (tx, rx) = mpsc::channel();
         std::thread::scope(|s| {
-            let state = state.clone();
             s.spawn(move || tx.send(sentence_add_to_deck(state, 8)));
             let returned = rx.recv_timeout(Duration::from_secs(5));
             drop(dictionary);
@@ -2245,7 +2250,7 @@ fn sentences_list_pages_newest_first_with_a_total() {
         assert_eq!(ids(&sentences_list(app.state(), Some(151), None)), (51..=150).rev().collect::<Vec<_>>());
 
         // the page size has a floor and a ceiling
-        let state = app.state::<AppState>();
+        let state = app.state();
         let conn = state.user.lock().unwrap();
         assert_eq!(ids(&mined_page(&conn, None, Some(0))), [550]);
         let all = mined_page(&conn, None, Some(100_000));
@@ -2264,7 +2269,7 @@ fn word_hit_marks_cards_in_progress() {
         assert!(!word.in_deck && !word.known);
 
         {
-            let state = app.state::<AppState>();
+            let state = app.state();
             let conn = state.user.lock().unwrap();
             deck::introduce(&conn, word.word_id).unwrap();
         }
@@ -2287,11 +2292,11 @@ fn word_hit_marks_cards_in_progress() {
 
 /// The bundled dictionary, for what no command shows.
 fn dictionary() -> ContentDb {
-    ContentDb::open(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/content.db"))).unwrap()
+    ContentDb::open(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"))).unwrap()
 }
 
 /// The lemmas a search finds, best first.
-fn found(app: &tauri::App<MockRuntime>, query: &str, limit: i64) -> Vec<String> {
+fn found(app: &TestApp, query: &str, limit: i64) -> Vec<String> {
     word_search(app.state(), query.into(), limit).into_iter().map(|w| w.lemma).collect()
 }
 
@@ -2548,7 +2553,7 @@ fn common_words_have_their_everyday_spanish_definition() {
 
 /// Field names of an `export interface` in `src/lib/contract.ts`.
 fn ts_interface_keys(name: &str) -> Vec<String> {
-    let ts = include_str!("../../src/lib/contract.ts");
+    let ts = include_str!("../../../src/lib/contract.ts");
     let start = ts
         .find(&format!("export interface {name} {{"))
         .unwrap_or_else(|| panic!("no interface {name} in contract.ts"));
@@ -2571,7 +2576,7 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
     // a field added to one of these types changes contract.ts, not this test.
     with_app(|app| {
         // as after an automatic backup that failed, so that `lastError` is filled in
-        app.state::<AppState>().backup_failed("disk on fire".into());
+        app.state().backup_failed("disk on fire".into());
         let folder = serde_json::to_value(backup_folder(app.state())).unwrap();
         let samples = [
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),

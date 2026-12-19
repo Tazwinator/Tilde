@@ -569,7 +569,7 @@ impl ContentDb {
     /// with nothing in them but `rows`.
     pub(crate) fn scratch(rows: &str) -> ContentDb {
         let bundled = Connection::open_with_flags(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/resources/content.db"),
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .unwrap();
@@ -665,7 +665,7 @@ mod tests {
     }
 
     fn bundled() -> ContentDb {
-        ContentDb::open(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/content.db"))).unwrap()
+        ContentDb::open(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"))).unwrap()
     }
 
     #[test]

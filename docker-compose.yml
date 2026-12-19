@@ -1,0 +1,20 @@
+# Tilde in a browser. `docker compose up -d`, then open http://<host>:8080.
+# See docs/DOCKER.md for Proxmox and for putting it behind a reverse proxy.
+services:
+  tilde:
+    build: .
+    image: tilde:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # The browser asks for this (any user name). Leave it out only behind a
+      # reverse proxy or VPN that already asks who you are.
+      TILDE_PASSWORD: "change-me"
+      # Dates in stats and backup names follow this.
+      TZ: "Europe/Madrid"
+    volumes:
+      - tilde-data:/data
+
+volumes:
+  tilde-data:

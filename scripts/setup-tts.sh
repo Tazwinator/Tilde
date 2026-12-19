@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Downloads the offline text-to-speech engine (Piper) and a Castilian
-# Spanish voice into ~/.local/share/tilde/tts. Fully local afterwards.
+# Spanish voice into ~/.local/share/tilde/tts (or $TILDE_TTS_DIR, which the
+# web server's container image uses). Fully local afterwards.
 #
 # Every download is pinned (a Piper release tag, a piper-voices commit) and
 # checked against its sha256, and only moved into place once it checks out,
@@ -8,7 +9,7 @@
 # Without Piper, Tilde falls back to espeak-ng if it is installed.
 set -euo pipefail
 
-BASE="${HOME}/.local/share/tilde/tts"
+BASE="${TILDE_TTS_DIR:-${HOME}/.local/share/tilde/tts}"
 PIPER_RELEASE="https://github.com/rhasspy/piper/releases/download/2023.11.14-2"
 VOICES_REV="c10ece1aade47bb51c153c893d14e5bf8e5b7117"
 VOICE_URL="https://huggingface.co/rhasspy/piper-voices/resolve/${VOICES_REV}/es/es_ES/davefx/medium"

@@ -1,19 +1,14 @@
 //! Smoke tests against the real bundled content DB (built by tilde-pipeline).
 
-use tilde_lib::content::ContentDb;
-use tilde_lib::db;
-use tilde_lib::deck;
-use tilde_lib::session;
-use tilde_lib::tts::Tts;
+use tilde_app::content::ContentDb;
+use tilde_app::db;
+use tilde_app::deck;
+use tilde_app::session;
+use tilde_app::tts::Tts;
 
 fn content_db() -> ContentDb {
-    let p = std::path::Path::new("resources/content.db");
-    let p = if p.exists() {
-        p.to_path_buf()
-    } else {
-        std::path::PathBuf::from("../resources/content.db")
-    };
-    ContentDb::open(&p).unwrap()
+    let p = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"));
+    ContentDb::open(p).unwrap()
 }
 
 /// A fresh user DB per test: tests run in parallel and must not share progress.

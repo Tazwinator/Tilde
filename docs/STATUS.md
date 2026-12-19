@@ -163,25 +163,17 @@ DISPLAY=:91 xdotool type --delay 80 'tenia'      # typing
 
 ## Running it somewhere other than a desktop
 
-Tilde is a desktop app, not a web app. The screens are web technology
-(Svelte), but they run inside the app's own window and reach the Rust side
-through Tauri's in-process calls, not over HTTP. There is no server to put
-in a container as it stands. Two ways to get there:
+Tilde also runs as a web app: `tilde-server` (`crates/tilde-server`) serves
+the screens and the same commands over HTTP, and the `Dockerfile` packages
+it with Piper for a home server such as Proxmox. How to run it, its
+settings and its limits are in [DOCKER.md](DOCKER.md). What is different
+in a browser: no folder picker or "show in folder" in Ajustes (backups are
+downloaded and uploaded instead), and one shared profile behind an optional
+password (`TILDE_PASSWORD`).
 
-1. **The desktop app in a container, shown in a browser** (a virtual
-   display with KasmVNC or noVNC). No code changes. It is a remote desktop:
-   one user, some lag, and sound needs a stream of its own, which matters
-   because listening rounds are a large part of a session.
-2. **A web mode.** A small HTTP server in front of the same Rust code, and
-   a version of `src/lib/api.ts` that uses `fetch` when it is not inside
-   Tauri. What helps: all 27 commands are called from that one file, and
-   speech already reaches the UI as audio data that the page plays. What
-   needs work: the commands take Tauri's state and must become plain
-   functions; Settings uses a native folder picker and "show in folder";
-   backups need download and upload instead of paths; and there is no
-   login, and one shared profile, so it wants a password or a reverse
-   proxy in front. The image would be small: one binary, `content.db`,
-   the built UI and a Piper voice, with the progress folder as a volume.
+Checked: the server in a browser (placement, a session's rounds, export
+as a download), speech from the server with espeak-ng, and the image's
+server running on Debian slim with its data in a volume. Not checked: the
+full image build with Piper and espeak-ng (the sandbox could not reach
+Debian's package mirror), and phones.
 
-The second is the one worth building if the point is to use Tilde from a
-phone or another computer. Neither has been started.

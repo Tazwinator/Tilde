@@ -1,0 +1,12 @@
+# Only what the image build needs; the rest is big or private.
+.git
+target
+node_modules
+build
+.svelte-kit
+data
+**/*.db-shm
+**/*.db-wal
+**/*.db.tmp
+.env
+.env.*
