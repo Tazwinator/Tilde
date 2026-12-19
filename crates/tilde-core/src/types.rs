@@ -309,6 +309,10 @@ pub struct CardStateInfo {
 pub struct ImportReport {
     pub file_title: String,
     pub sentences_found: i64,
+    /// Sentences with enough words Tilde knows to be mined, whether new or
+    /// already mined: none in a file that has sentences means it is not
+    /// Spanish subtitles or text at all, rather than nothing new.
+    pub sentences_recognised: i64,
     pub sentences_added: i64,
     pub words_matched: i64,
     pub top_words: Vec<WordHit>,

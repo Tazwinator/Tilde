@@ -236,7 +236,7 @@
         {#each view.session.rounds as _, i (i)}
           <span
             class="h-2 rounded-full transition-all duration-300
-              {i < view.idx ? 'w-2 bg-lime-500/70' : i === view.idx ? 'w-6 bg-grape-400' : 'w-2 bg-white/15'}"
+              {i < view.idx ? `w-2 ${view.results[i] === false ? 'bg-coral-500/70' : 'bg-lime-500/70'}` : i === view.idx ? 'w-6 bg-grape-400' : 'w-2 bg-white/15'}"
           ></span>
         {/each}
       </div>
