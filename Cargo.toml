@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri", "crates/tilde-core", "crates/tilde-pipeline"]
+members = ["src-tauri", "crates/tilde-core", "crates/tilde-app", "crates/tilde-server", "crates/tilde-pipeline"]
 resolver = "2"
 
 [workspace.package]

@@ -104,6 +104,9 @@ Svelte and TypeScript types. CI runs all three, plus a build of the UI,
 `cargo clippy` and a `rustfmt` check of the pipeline crate (the only crate
 formatted with it).
 
+To run Tilde in a browser from a home server (Docker, Proxmox), see
+[docs/DOCKER.md](docs/DOCKER.md).
+
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

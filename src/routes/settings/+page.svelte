@@ -1,7 +1,7 @@
 <script lang="ts">
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
-  import { api } from "$lib/api";
+  import { api, inBrowser } from "$lib/api";
   import { setSfxEnabled } from "$lib/sfx";
   import Modal from "$lib/components/Modal.svelte";
   import type { BackupFolder, BackupInfo, BackupKind, Settings, TtsInfo } from "$lib/contract";
@@ -84,9 +84,18 @@
     }
   }
 
+  /** In a browser the backup folder is on the server: hand the file over. */
+  function download(path: string) {
+    const a = document.createElement("a");
+    a.href = api.backupDownloadUrl(path);
+    a.download = "";
+    a.click();
+  }
+
   async function exportBackup() {
     try {
       backupPath = await api.exportBackup();
+      if (inBrowser) download(backupPath);
       folder = await api.backupFolder();
     } catch (e) {
       showError(e);
@@ -234,25 +243,31 @@
         <div class="mt-4 rounded-2xl bg-white/5 p-4">
           <p class="text-sm font-bold uppercase tracking-wide text-white/40">Carpeta</p>
           <p class="mt-1 break-all font-mono text-base">{folder.dir}</p>
-          <p class="mt-2 text-sm text-white/50">
-            ¿Tu progreso en todos tus equipos? Elige una carpeta sincronizada (Syncthing, Nextcloud, Dropbox…).
-          </p>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <button class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20" onclick={chooseFolder}>
-              📂 Cambiar carpeta
-            </button>
-            <button
-              class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20"
-              onclick={() => void revealItemInDir(folder!.dir).catch(showError)}
-            >
-              Mostrar
-            </button>
-            {#if !folder.isDefault}
-              <button class="pressable rounded-xl px-4 py-2 font-bold text-white/60 hover:bg-white/10" onclick={useDefaultFolder}>
-                Volver a la predeterminada
+          {#if inBrowser}
+            <p class="mt-2 text-sm text-white/50">
+              Está en el servidor de Tilde. Para guardarla en otro sitio, monta ahí un volumen.
+            </p>
+          {:else}
+            <p class="mt-2 text-sm text-white/50">
+              ¿Tu progreso en todos tus equipos? Elige una carpeta sincronizada (Syncthing, Nextcloud, Dropbox…).
+            </p>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20" onclick={chooseFolder}>
+                📂 Cambiar carpeta
               </button>
-            {/if}
-          </div>
+              <button
+                class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20"
+                onclick={() => void revealItemInDir(folder!.dir).catch(showError)}
+              >
+                Mostrar
+              </button>
+              {#if !folder.isDefault}
+                <button class="pressable rounded-xl px-4 py-2 font-bold text-white/60 hover:bg-white/10" onclick={useDefaultFolder}>
+                  Volver a la predeterminada
+                </button>
+              {/if}
+            </div>
+          {/if}
         </div>
       {/if}
 
@@ -282,8 +297,18 @@
             <li class="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-2.5">
               <span class="font-bold">{when(b)}</span>
               <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{KIND_LABEL[b.kind] ?? b.kind}</span>
+              {#if inBrowser}
+                <a
+                  class="pressable ml-auto rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10"
+                  href={api.backupDownloadUrl(b.path)}
+                  download
+                >
+                  Descargar
+                </a>
+              {/if}
               <button
-                class="pressable ml-auto rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10"
+                class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10"
+                class:ml-auto={!inBrowser}
                 onclick={() => (restoreFrom = { label: `${KIND_LABEL[b.kind] ?? b.kind} · ${when(b)}`, run: () => api.restoreBackup(b.path) })}
               >
                 Restaurar
