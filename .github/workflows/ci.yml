@@ -39,8 +39,18 @@ jobs:
           npm test
           npm run build
 
-      # content.db is committed, so the tests run against the real data;
-      # the pipeline's own tests use fixtures and download nothing.
+      # The word database is a release asset, pinned by content.db.pin; the
+      # cache keeps CI from downloading the same 44 MB on every run.
+      - uses: actions/cache@v4
+        with:
+          path: src-tauri/resources/content.db
+          key: content-db-${{ hashFiles('src-tauri/resources/content.db.pin') }}
+
+      - name: Word database
+        run: ./scripts/fetch-content-db.sh
+
+      # The tests run against the real word data; the pipeline's own tests
+      # use fixtures and download nothing.
       - name: Rust tests
         run: cargo test --workspace
 

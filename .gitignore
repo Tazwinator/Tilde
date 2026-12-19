@@ -14,3 +14,6 @@ src-tauri/resources/*.db-shm
 src-tauri/resources/*.db-wal
 src-tauri/resources/*.db.tmp
 src-tauri/gen/schemas
+# the word database is a release asset (see src-tauri/resources/content.db.pin)
+src-tauri/resources/content.db
+src-tauri/resources/content.db.part

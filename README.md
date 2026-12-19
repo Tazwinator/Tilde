@@ -58,6 +58,9 @@ Prerequisites: Rust, Node.js, `webkit2gtk-4.1` (see
 [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
 
 ```sh
+# 0. Fetch the word database (44 MB, pinned and checksum-verified)
+./scripts/fetch-content-db.sh
+
 # 1. Install the TTS voice (optional but recommended; Linux x86_64/arm,
 #    macOS). Downloads are pinned and checksum-verified.
 ./scripts/setup-tts.sh
@@ -71,9 +74,13 @@ npm run tauri dev
 npm run tauri build
 ```
 
-The word database (`src-tauri/resources/content.db`) is committed, so a
-fresh clone builds and tests straight away. Rebuild it only when changing
-the content pipeline or its curation files:
+The word database (`src-tauri/resources/content.db`) is not in git. Each
+version is an asset of a GitHub release, and
+`src-tauri/resources/content.db.pin` names the one a commit is written for,
+with its sha256. `./scripts/fetch-content-db.sh` downloads it, and does
+nothing when the file in place already matches: run it again after a pull
+that changes the pin. Rebuild the database only when changing the content
+pipeline or its curation files:
 
 ```sh
 # a trial build: writes only the file you name
@@ -81,13 +88,17 @@ cargo run --release -p tilde-pipeline -- --out /tmp/content.db
 
 # the real one: rewrites content.db and curation/word_ids.tsv
 cargo run --release -p tilde-pipeline
+
+# then publish it as a release asset and point the pin at it
+./scripts/publish-content-db.sh
 ```
 
 The first build downloads about 200 MB of open data into `data/`. Each
-build ends with a report of what it changed against the committed database:
-read it before committing. A word's id is what a player's progress hangs
-on, so `curation/word_ids.tsv` (the id of every word ever in the list) is
-committed together with the database it was written for.
+build ends with a report of what it changed against the database it
+replaces: read it before publishing. A word's id is what a player's
+progress hangs on, so `curation/word_ids.tsv` (the id of every word ever in
+the list) is committed together with the pin of the database it was
+written for.
 
 Hand-made corrections to the data live in `crates/tilde-pipeline/curation/`,
 one file for each kind: English glosses and parts of speech
