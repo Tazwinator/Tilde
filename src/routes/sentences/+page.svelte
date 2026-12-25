@@ -120,11 +120,15 @@
         {:else if report.sentencesFound === 0}
           <p class="text-xl font-extrabold text-white/70">No hemos encontrado frases en «{report.fileTitle}»</p>
           <p class="mt-1 text-base text-white/60">¿Es un archivo de subtítulos (.srt, .vtt) o de texto?</p>
+        {:else if report.sentencesRecognised === 0}
+          <!-- sentences, but none in words Tilde knows: some other kind of file, or another language -->
+          <p class="text-xl font-extrabold text-white/70">«{report.fileTitle}» no parece español</p>
+          <p class="mt-1 text-base text-white/60">Tilde lee subtítulos (.srt, .vtt) y textos (.txt) en español.</p>
         {:else}
           <p class="text-xl font-extrabold text-white/70">Nada nuevo en «{report.fileTitle}»</p>
-          <p class="mt-1 text-base text-white/60">Ya tenías estas frases o no reconocimos suficientes palabras.</p>
+          <p class="mt-1 text-base text-white/60">Ya tenías todas las frases que reconocimos.</p>
         {/if}
-        {#if report.sentencesFound > 0}
+        {#if report.sentencesRecognised > 0}
           <div class="mt-3 grid grid-cols-3 gap-3 text-center">
             <div class="rounded-2xl bg-white/5 p-3">
               <p class="text-2xl font-black">{report.sentencesFound}</p>

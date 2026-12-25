@@ -1007,6 +1007,7 @@ test("a fresh flow starts clean", async () => {
   assert.equal(second.view.combo, 0);
   assert.equal(second.view.flash, null);
   assert.deepEqual(second.view.roundBadges, []);
+  assert.deepEqual(second.view.results, []);
   assert.equal(second.view.answering, false);
   assert.equal(second.view.summary, null);
   // and it accepts answers, whatever state the first was left in
@@ -1014,6 +1015,17 @@ test("a fresh flow starts clean", async () => {
   assert.equal(second.calls("submitRound").length, 1);
   assert.notEqual(initialView(), initialView());
   assert.notEqual(initialView().roundBadges, initialView().roundBadges);
+  assert.notEqual(initialView().results, initialView().results);
+});
+
+test("each answered round keeps whether it was right, for its progress dot", async () => {
+  const t = await playing(3);
+  await answerNow(t, true);
+  t.clock.tick(5000);
+  await settle();
+  assert.equal(t.view.idx, 1);
+  await answerNow(t, false);
+  assert.deepEqual(t.view.results, [true, false]);
 });
 
 // ---------- the reveal table ----------

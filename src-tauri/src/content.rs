@@ -102,7 +102,11 @@ impl ContentDb {
     /// 4. the words whose gloss has it as whole words ("have": "haber"),
     /// 5. the words that have it anywhere in their lemma or gloss,
     ///
-    /// and the commonest first within each. A form is what the player typed
+    /// and the commonest first within each. A query with "ñ" in it was typed
+    /// on a keyboard that has the letter, so past the first three tiers only
+    /// words that have "ñ" there are found: "ñ" alone lists "ñu" and "año",
+    /// not every word that starts with "n". ("año" still finds "ano", spelled
+    /// so but for it, in tier 1.) A form is what the player typed
     /// in full, so it comes before words that merely start the same way:
     /// "vas" is "ir" before it is "vaso". A negative `limit` is none, as in
     /// SQL.
@@ -110,6 +114,8 @@ impl ContentDb {
         let most = usize::try_from(limit).unwrap_or(usize::MAX);
         let raw = query.trim().to_lowercase();
         let q = tilde_core::search_key(&raw);
+        // the query folded like `q`, but keeping its "ñ", when it has one
+        let enye = raw.contains('ñ').then(|| enye_key(&raw));
         if q.is_empty() {
             // nothing typed yet: the commonest words, to browse
             let mut stmt = self
@@ -156,7 +162,12 @@ impl ContentDb {
                 1
             } else if as_form.is_some() {
                 2
-            } else if lemma_key.starts_with(&q) {
+            } else if enye.as_ref().is_some_and(|qe| !enye_key(lemma).contains(qe.as_str())) {
+                NOT_FOUND
+            } else if match &enye {
+                Some(qe) => enye_key(lemma).starts_with(qe.as_str()),
+                None => lemma_key.starts_with(&q),
+            } {
                 3
             } else if has_words(r.get_ref(3)?.as_str_or_null()?.unwrap_or(""), &wanted) {
                 4
@@ -180,6 +191,7 @@ impl ContentDb {
             let mut stmt = self.conn.prepare(&format!("SELECT {COLUMNS} FROM words WHERE id = ?1")).unwrap();
             ranked.extend(unseen.into_iter().filter_map(|word_id| stmt.query_row([word_id], order).ok()));
         }
+        ranked.retain(|row| row.0 != NOT_FOUND);
         ranked.sort_unstable();
         ranked.into_iter().take(most).filter_map(|(.., id)| self.word(id)).collect()
     }
@@ -500,6 +512,15 @@ pub(crate) fn gloss_parts(gloss: Option<&str>) -> HashSet<String> {
 
 /// The words of `text` as a search compares them: its search key, cut at
 /// everything that is not a letter or a digit.
+/// The tier of a row that a search turns out not to have found after all.
+const NOT_FOUND: u8 = u8::MAX;
+
+/// `tilde_core::search_key`, but keeping "ñ" a letter of its own: what a
+/// query typed with "ñ" is matched against.
+fn enye_key(text: &str) -> String {
+    text.to_lowercase().split('ñ').map(tilde_core::search_key).collect::<Vec<_>>().join("ñ")
+}
+
 fn key_words(text: &str) -> Vec<String> {
     let key = tilde_core::search_key(text);
     words_of(&key).map(String::from).collect()
