@@ -309,9 +309,15 @@ fn main() {
         ("sha256_wikcionario", wikcionario_sha),
         ("sha256_tatoeba", tatoeba_sha),
     ];
-    // what the committed database had, to report what this build changes
+    // what the pinned database had, to report what this build changes
     let committed =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
+    if !committed.exists() {
+        eprintln!(
+            "note: no src-tauri/resources/content.db to compare with, so the report \
+             lists every word as new; run ./scripts/fetch-content-db.sh first for a real one"
+        );
+    }
     let before = db::read_words(&committed).unwrap_or_default();
     db::write(&args.out, &words, &word_ids, &picked, &meta).unwrap_or_else(|e| {
         eprintln!("error: {e}");
