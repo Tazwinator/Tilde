@@ -28,7 +28,7 @@ clean() {
   if [ $status -ne 0 ]; then journalctl --user -u tilde -n 30 -o cat --no-pager || true; fi
   systemctl --user disable --quiet --now tilde-update.timer 2>/dev/null || true
   systemctl --user stop tilde 2>/dev/null || true
-  podman rm --force --time 0 tilde-test-port >/dev/null 2>&1 || true
+  podman rm --force --volumes --time 0 tilde-test-port >/dev/null 2>&1 || true
   rm -f "$CONFIG/containers/systemd/tilde.container" "$CONFIG"/systemd/user/tilde-update.{service,timer}
   systemctl --user daemon-reload
   systemctl --user reset-failed tilde 2>/dev/null || true
@@ -75,7 +75,7 @@ step "A first install that can't start: the port is taken"
 echo "TILDE_PASSWORD=$PASSWORD" >"$DIR/tilde/deploy/.env"
 podman run -d --name tilde-test-port -p 127.0.0.1:18080:8080 "$IMAGE" >/dev/null
 if update; then fail "installed on a port that was taken"; fi
-podman rm --force --time 0 tilde-test-port >/dev/null
+podman rm --force --volumes --time 0 tilde-test-port >/dev/null
 
 step "A first install"
 update
