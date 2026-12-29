@@ -3,16 +3,22 @@
   import type { Round } from "$lib/contract";
   import { grade } from "$lib/grading";
   import { playRoundAudio } from "$lib/audio";
+  import { activates } from "$lib/keys";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "listen_type" }>;
 
   let {
     round,
+    held,
     onAnswered,
+    onContinue,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    /** the answer is in, and the round stays up until onContinue */
+    held: boolean;
+    onAnswered: (correct: boolean, correctText?: string | null, quality?: number, missedWordIds?: number[], hold?: boolean) => void;
+    onContinue: () => void;
   } = $props();
 
   let typed = $state("");
@@ -42,7 +48,10 @@
     checked = ok;
     if (ok) sfx.correct(0);
     else sfx.wrong();
-    onAnswered(ok, round.answer);
+    // Only an exact answer moves on by itself. A miss or a missing accent
+    // shows the sentence, and that takes longer to read than the reveal
+    // lasts: the round stays until the player goes on.
+    onAnswered(ok, round.answer, undefined, undefined, verdict !== "right");
   }
 
   function onKey(e: KeyboardEvent) {
@@ -50,6 +59,11 @@
     if (e.code === "Space" && e.ctrlKey) {
       e.preventDefault();
       play();
+      return;
+    }
+    if (held && activates(e)) {
+      e.preventDefault();
+      onContinue();
     }
   }
 </script>
@@ -69,20 +83,23 @@
     <p class="text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez</p>
   </div>
   <form onsubmit={submit}>
-    <input
-      bind:this={input}
-      type="text"
-      bind:value={typed}
-      disabled={checked !== null}
-      class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
-        {checked === null
-        ? 'border-white/15 bg-white/5 focus:border-grape-400'
-        : lenientOk
-          ? 'border-lime-500 bg-lime-500/15'
-          : 'anim-shake border-coral-500 bg-coral-500/15'}"
-      placeholder="Escribe lo que oyes…"
-      aria-label="Tu respuesta"
-    />
+    <!-- the box shakes, not the input: WebKit moves the text of an animated input down -->
+    <div class:anim-shake={checked === false}>
+      <input
+        bind:this={input}
+        type="text"
+        bind:value={typed}
+        disabled={checked !== null}
+        class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
+          {checked === null
+          ? 'border-white/15 bg-white/5 focus:border-grape-400'
+          : lenientOk
+            ? 'border-lime-500 bg-lime-500/15'
+            : 'border-coral-500 bg-coral-500/15'}"
+        placeholder="Escribe lo que oyes…"
+        aria-label="Tu respuesta"
+      />
+    </div>
     {#if checked === false}
       <p class="mt-3 text-center text-lg text-white/70">Casi — era: <strong class="text-lime-500">{round.answer}</strong></p>
     {:else if accentSlip}
@@ -95,6 +112,15 @@
         disabled={typed.trim() === ""}
       >
         Comprobar (Enter)
+      </button>
+    {:else if !checked || accentSlip}
+      <button
+        type="button"
+        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
+        disabled={!held}
+        onclick={onContinue}
+      >
+        Seguir (Enter)
       </button>
     {/if}
   </form>

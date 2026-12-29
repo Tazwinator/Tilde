@@ -1,7 +1,7 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activates, choiceFromKey, optionFromKey } from "../src/lib/keys.ts";
+import { activates, choiceFromKey, optionFromKey, tileFromKey, tileKey } from "../src/lib/keys.ts";
 
 // a key press as the window listener sees it, with no DOM behind it
 const press = (over = {}) => ({
@@ -80,4 +80,28 @@ test("a question's extra choice has a key of its own, beside the options' digits
   assert.equal(choiceFromKey(key("3", { repeat: true }), 4, other), null);
   assert.equal(choiceFromKey(key("x", { ctrlKey: true }), 4, other), null);
   assert.equal(choiceFromKey(key("3", { metaKey: true }), 4, other), null);
+});
+
+test("a tile is picked up by the key printed on it", () => {
+  const key = (key, over = {}) => ({ key, ctrlKey: false, altKey: false, metaKey: false, ...over });
+  // digits first, then the row of letters for a long sentence
+  assert.equal(tileKey(0), "1");
+  assert.equal(tileKey(9), "0");
+  assert.equal(tileKey(10), "q");
+  for (let i = 0; i < 20; i += 1) assert.equal(tileFromKey(key(tileKey(i)), 20), i);
+  // past the last key a tile has none, and no key picks it
+  assert.equal(tileKey(20), "");
+  assert.equal(tileFromKey(key(""), 25), null);
+  // only the tiles there are
+  assert.equal(tileFromKey(key("3"), 3), 2);
+  assert.equal(tileFromKey(key("4"), 3), null);
+  assert.equal(tileFromKey(key("q"), 8), null);
+  // Caps Lock makes no difference
+  assert.equal(tileFromKey(key("Q"), 11), 10);
+  // neither a shortcut nor a key with a longer name is a tile's
+  assert.equal(tileFromKey(key("r", { ctrlKey: true }), 20), null);
+  assert.equal(tileFromKey(key("1", { altKey: true }), 20), null);
+  assert.equal(tileFromKey(key("1", { metaKey: true }), 20), null);
+  assert.equal(tileFromKey(key("Enter"), 20), null);
+  assert.equal(tileFromKey(key("Backspace"), 20), null);
 });
