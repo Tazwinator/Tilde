@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { playRoundAudio } from "$lib/audio";
   import type { Round } from "$lib/contract";
   import { textSize } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
@@ -26,12 +28,21 @@
         : `¿Cómo se dice «${round.prompt}»?`,
   );
 
+  // The round's audio is the Spanish word. As the question it is heard at
+  // once; as the answer, only when it has been given.
+  const heardFirst = $derived(round.promptLang === "es");
+
+  onMount(() => {
+    if (heardFirst) playRoundAudio(round.audioBase64, round.prompt);
+  });
+
   function pick(i: number) {
     if (chosen !== null) return;
     chosen = i;
     const correct = i === round.answerIndex;
     if (correct) sfx.correct(0);
     else sfx.wrong();
+    if (!heardFirst) playRoundAudio(round.audioBase64, answerText);
     onAnswered(correct, answerText);
   }
 

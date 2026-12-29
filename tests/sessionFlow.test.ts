@@ -3,7 +3,7 @@
 // and an api whose calls the test answers by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comboMilestone, createFlow, initialView, KNOWN_ALREADY, mergeBadges, resolveKind, PLAY_REVEAL_MS } from "../src/lib/sessionFlow.ts";
+import { comboMilestone, createFlow, initialView, KNOWN_ALREADY, mergeBadges, playRevealMs, resolveKind, PLAY_REVEAL_MS, SPOKEN_ANSWER_REVEAL_MS } from "../src/lib/sessionFlow.ts";
 
 function fakeClock() {
   let now = 0;
@@ -940,7 +940,7 @@ test("a finish that fails under the exit dialog shows the error state when it cl
   assert.equal(t.view.summary, null);
 });
 
-// ---------- holding (sidecar dictation) ----------
+// ---------- holding (dictation) ----------
 
 test("a dictation miss waits for Enter", async () => {
   const t = await playing(3, { reveal: 650 });
@@ -993,6 +993,29 @@ test("a miss whose grade failed still waits for Enter", async () => {
   assert.equal(t.view.idx, 1);
 });
 
+test("a held miss is not said again in the pill, a held accent slip still gets its praise", async () => {
+  const miss = await playing(3);
+  void miss.flow.answer(false, "la frase", undefined, undefined, true);
+  miss.open.submit[0].resolve(feedback());
+  await settle();
+  miss.flow.continue();
+  assert.equal(miss.view.idx, 1);
+  assert.equal(miss.view.flash, null);
+  // the next miss, not held, has its pill as ever
+  void miss.flow.answer(false, "otra");
+  miss.open.submit[1].resolve(feedback());
+  await settle();
+  miss.clock.tick(700);
+  assert.equal(miss.view.flash.text, "era otra");
+
+  const slip = await playing(3);
+  void slip.flow.answer(true, "la frase", undefined, undefined, true);
+  slip.open.submit[0].resolve(feedback());
+  await settle();
+  slip.flow.continue();
+  assert.equal(slip.view.flash.text, "¡Bien!");
+});
+
 // ---------- a fresh instance ----------
 
 test("a fresh flow starts clean", async () => {
@@ -1042,4 +1065,11 @@ test("every round type has its reveal time", () => {
     conjugation: 900,
     listen_type: 900,
   });
+});
+
+test("a choice that says its answer leaves time to hear it", () => {
+  assert.equal(playRevealMs({ type: "choice", promptLang: "en" }), SPOKEN_ANSWER_REVEAL_MS);
+  // the Spanish prompt was heard as the question
+  assert.equal(playRevealMs({ type: "choice", promptLang: "es" }), PLAY_REVEAL_MS.choice);
+  assert.equal(playRevealMs({ type: "build" }), PLAY_REVEAL_MS.build);
 });

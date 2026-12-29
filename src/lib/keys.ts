@@ -40,6 +40,28 @@ export function choiceFromKey(
   return optionFromKey(e.key, count);
 }
 
+/**
+ * The keys of a round that is played by picking up tiles, in the order the
+ * tiles are dealt. The digits are enough for nearly every one; the row of
+ * letters below them carries on for the longest sentences.
+ */
+const TILE_KEYS = "1234567890qwertyuiop";
+
+/** The key that picks up the tile at `index` (0-based), as printed on it; "" for one too many. */
+export function tileKey(index: number): string {
+  return TILE_KEYS.charAt(index);
+}
+
+/**
+ * The tile a key press picks up (0-based), or null for none. Caps Lock makes
+ * no difference, and a shortcut picks nothing: Ctrl+R is not R.
+ */
+export function tileFromKey(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "altKey" | "metaKey">, count: number): number | null {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1) return null;
+  const index = TILE_KEYS.indexOf(e.key.toLowerCase());
+  return index !== -1 && index < count ? index : null;
+}
+
 type Press = Pick<KeyboardEvent, "key" | "code" | "repeat" | "ctrlKey" | "altKey" | "metaKey" | "target">;
 
 /**
