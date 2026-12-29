@@ -154,8 +154,12 @@
           class="card card-hover pressable flex items-center gap-3 p-4 text-left"
           onclick={() => open(w)}
         >
-          <span class="text-2xl font-extrabold">{w.lemma}</span>
-          <span class="min-w-0 flex-1 truncate text-base text-white/55">{glossText(w, defLang)}</span>
+          <!-- A long lemma would squeeze the gloss to a letter or two: the
+               gloss keeps room for a few words, and goes under it instead. -->
+          <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+            <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">{w.lemma}</span>
+            <span class="min-w-24 flex-1 truncate text-base text-white/55">{glossText(w, defLang)}</span>
+          </span>
           <span class="rounded-full bg-tubo-500/15 px-2.5 py-0.5 text-sm font-bold text-tubo-500">{w.level}</span>
           <span
             class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-bold

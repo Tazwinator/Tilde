@@ -178,7 +178,7 @@
   {:else if view.phase === "playing" && round}
     <div class="flex items-center gap-2">
       {#each view.session?.rounds ?? [] as _, i (i)}
-        <span class="h-1.5 rounded-full {i < view.idx ? 'w-1.5 bg-lime-500/60' : i === view.idx ? 'w-5 bg-grape-400' : 'w-1.5 bg-white/15'}"></span>
+        <span class="h-1.5 rounded-full {i < view.idx ? `w-1.5 ${view.results[i] === false ? 'bg-coral-500/60' : 'bg-lime-500/60'}` : i === view.idx ? 'w-5 bg-grape-400' : 'w-1.5 bg-white/15'}"></span>
       {/each}
       <span class="ml-auto text-sm text-white/30">modo secundario · Esc para salir</span>
     </div>

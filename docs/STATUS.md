@@ -71,16 +71,30 @@ are as they are.
   settings, backups, Modo secundario and a 940x620 window. What they found
   and was real is fixed (commits `524b3a6` to `e7ea3f8`).
 
+### Checked in the real app on 2026-12-19
+
+With a virtual sound card (PulseAudio null sink) recorded during play, and
+each clip compared against the engine's own rendering of every candidate
+word (espeak-ng: Piper's voice could not be downloaded there).
+
+- **Sound.** New-word cards, review cards, listening and dictation rounds
+  play the clip of their own word or sentence (correlation 0.94 to 1.00
+  with it, under 0.7 with any other). Space and Ctrl+Space replay it.
+  This turned up one bug, fixed: espeak-ng says nothing for a one-letter
+  word ("a", "y", "o") given without a closing newline, so a listening
+  round on "a" was silent, and the silent clip was cached.
+- **Verb conjugation** (forced on in a throwaway build to meet one), **match
+  pairs** (a wrong pair shakes, a right one stays green), **grading a
+  review card** ("Otra vez" lowers stability and adds a lapse, "Fácil" puts
+  it 17 days out) all behave.
+- **Keyboard alone** works for build-a-sentence and match pairs, but only
+  with Tab: the first tile is nine Tabs away (the sidebar comes first), and
+  match pairs takes several more between the columns. Number keys, as the
+  choice rounds have, would be the fix.
+
 ### Never checked in the real app
 
-- **Sound.** The test machine had no sound card. Listening and dictation
-  rounds were never heard; whether the audio matches the word is untested.
-- **Some rounds were barely met** in the last pass: verb conjugation, match
-  pairs, grading a review card, and playing build-a-sentence and match
-  pairs with the keyboard alone.
-- **The last three fixes** (no two wrong answers that say the same, the
-  placement cut, the gloss shortener) are covered by tests; only the
-  Explorar hint and one corrected gloss were looked at on screen.
+- **Piper's voice.** Only espeak-ng was heard; the path is the same.
 - **Windows and macOS.** Everything was built and run on Linux.
 
 ## Known to be imperfect
@@ -89,8 +103,7 @@ are as they are.
   sentence: Tatoeba has no pair with it. A hand-written example would need
   a way to add sentences that the pipeline does not have yet.
 - 75 of the 5,000 commonest words have no usable example.
-- Searching for "ñ" alone lists words that start with "n", because the
-  search folds ñ to n. Typing "ESTÁ" lists *esta* before *estar*.
+- Typing "ESTÁ" in Explorar lists *esta* before *estar*.
 - In "Español primero", two definitions can both sound right when one is
   generic (*que* is "Nexo gramatical para unir una oración con otra").
 - 17 words flagged vulgar among the 3,000 commonest were left out of the
@@ -99,12 +112,11 @@ are as they are.
   fixed by hand. Expect more that miss the everyday word.
 - `round_log.session_id` restarts with the app, so it does not identify a
   session across runs. Nothing reads it.
-- The progress dots in the placement quiz and Modo secundario turn green
-  for every answered question, right or wrong.
-- A long lemma in an Explorar row squeezes its gloss down to a letter or
-  two and "…".
-- A file that is not subtitles is reported as "nothing new", not as "this
-  is not a subtitle file".
+- In a session, a missed dictation shows the right sentence for under a
+  second, then as a pill for 1.4 s. Modo secundario holds it until Enter.
+- Multiple-choice rounds in a session are silent, although a clip is made
+  for each (the Spanish prompt, or the right answer); Modo secundario plays
+  the Spanish prompt.
 - The word database is a 44 MB file committed whole on every rebuild.
   Git LFS, or a release asset, would stop the repository growing.
 
@@ -160,6 +172,14 @@ DISPLAY=:91 xdotool type --delay 80 'tenia'      # typing
   `backups/` beside it.
 - A fresh profile opens on the placement quiz. Keys 1 to 4 pick options.
 - Stop it with `kill $(cat $W/app.pid)`, never by name.
+- Sound: start `pulseaudio -D -n --exit-idle-time=-1 --load="module-null-sink
+  sink_name=out" --load=module-native-protocol-unix` with `XDG_RUNTIME_DIR`
+  set (and the same for the app), and record what the app plays with
+  `parecord -d out.monitor --file-format=wav clip.wav`. Playing a cached
+  wav from `audio_cache/` through the same sink with `paplay` gives a
+  reference to compare a recording against.
+- The GTK file picker's Ctrl+L box completes paths as you type: give the
+  file a path no other file starts like.
 
 ## Running it somewhere other than a desktop
 
