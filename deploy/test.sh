@@ -112,7 +112,7 @@ is_on "$first"
 curl -fsS -u "me:$PASSWORD" "$URL/settings" | grep -q '<html lang="es"' || fail "no screens"
 systemctl is-enabled --quiet tilde tilde-update.timer || fail "won't start with the machine"
 systemctl is-active --quiet tilde-update.timer || fail "no nightly update"
-[ "$(ps -o user= -p "$(systemctl show -P MainPID tilde)")" = tilde ] || fail "runs as somebody else"
+[ "$(stat -c %U "/proc/$(systemctl show -P MainPID tilde)")" = tilde ] || fail "runs as somebody else"
 call word_mark_known '{"wordId":62}' >/dev/null
 progress
 echo "disk in use, with Debian: $(du -shx --exclude=/test --exclude=/srv / 2>/dev/null | cut -f1)"
