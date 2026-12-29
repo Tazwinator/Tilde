@@ -4,8 +4,8 @@
 # in full.
 #
 #   scripts/check.sh           what CI checks
-#   scripts/check.sh --image   and build the server's image and try it the way
-#                              a server runs it (needs Podman; deploy/test.sh)
+#   scripts/check.sh --server  and install it as a server in a throwaway Debian
+#                              machine (needs Podman or Docker; deploy/test.sh)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,16 +40,11 @@ rust() {
   return $bad
 }
 
-image() {
-  run "image" podman build --format docker -t localhost/tilde:test . &&
-    run "image, as a server runs it" deploy/test.sh localhost/tilde:test
-}
-
 frontend & a=$!
 rust & b=$!
 bad=0
 wait $a || bad=1
 wait $b || bad=1
-if [ "${1:-}" = --image ]; then image || bad=1; fi
+if [ "${1:-}" = --server ]; then run "as a server" deploy/test.sh || bad=1; fi
 [ $bad = 0 ] && echo "All checks passed." || echo "Some checks failed." >&2
 exit $bad

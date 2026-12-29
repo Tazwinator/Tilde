@@ -1,0 +1,26 @@
+# tilde-update writes this file again with every update. Settings of your own
+# go in /etc/tilde.env, or with `systemctl edit tilde`.
+[Unit]
+Description=Tilde, the Spanish trainer
+Documentation=https://github.com/Tazwinator/Tilde/blob/master/docs/SERVER.md
+After=network.target
+# never give up on starting it
+StartLimitIntervalSec=0
+
+[Service]
+User=tilde
+ExecStart=/opt/tilde/current/tilde-server
+Environment=TILDE_DATA_DIR=/var/lib/tilde
+Environment=TILDE_CONTENT_DB=/opt/tilde/current/content.db
+Environment=TILDE_WEB_DIR=/opt/tilde/current/web
+Environment=TILDE_TTS_DIR=/opt/tilde/tts
+EnvironmentFile=/opt/tilde/current/version.env
+EnvironmentFile=/etc/tilde.env
+StateDirectory=tilde
+StateDirectoryMode=0700
+NoNewPrivileges=true
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

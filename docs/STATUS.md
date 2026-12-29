@@ -184,27 +184,27 @@ DISPLAY=:91 xdotool type --delay 80 'tenia'      # typing
 ## Running it somewhere other than a desktop
 
 Tilde also runs as a web app: `tilde-server` (`crates/tilde-server`) serves
-the screens and the same commands over HTTP, the `Dockerfile` packages it
-with Piper, and `deploy/` runs it on a server with Podman and systemd and
-updates it from `master` every night. How to set it up, its settings and its
+the screens and the same commands over HTTP, and `deploy/` runs it in a
+Debian container (LXC) of its own and updates it from `master` every night. How to set it up, its settings and its
 limits are in [SERVER.md](SERVER.md). What is different in a browser: no
 folder picker or "show in folder" in Ajustes (backups are downloaded and
 uploaded instead), and one shared profile behind a password.
 
 Decisions, and the reason for each:
 
-- **The server builds the image**, rather than GitHub building it and the
+- **Tilde runs directly under systemd**, not in Podman inside the LXC
+  container, which is what this was first built for. The LXC container
+  already keeps it apart from everything else, Proxmox backs up all of it at
+  once, and Podman inside would need more from Proxmox than its defaults.
+- **The server builds each version**, rather than GitHub building it and the
   server downloading it: no dependence on build minutes or a registry, and
   only the clone's remote changes when the repository moves to a Forgejo.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
-- **The version goes into the image from `tilde-update`**, not as an `ARG`:
-  Podman's build cache takes a changed `ARG` in an `ENV` or `LABEL` for the
-  same thing, and hands back the old image.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an
   older version, a check by date would answer "not modified" and leave the
   browser on pieces that are gone.
 
 Checked: placement, sessions, export as a download, an update and a rollback
-with pages open, in Chromium; and `deploy/test.sh` with rootless Podman 5.7
-and systemd 259.
+with pages open, in Chromium; and `deploy/test.sh`. Not checked: a real
+Proxmox container, since the test's machine is a Podman one.

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Makes this machine a Tilde server that updates itself. It is meant for a
+# Debian 13 container with nothing else in it. As root:
+#
+#   git clone --depth 1 https://github.com/Tazwinator/Tilde /opt/tilde/src
+#   /opt/tilde/src/deploy/install
+#
+# docs/SERVER.md has the steps before these. Running it again does no harm:
+# it keeps the password and the progress.
+set -euo pipefail
+
+ROOT=/opt/tilde
+fail() { echo "$*" >&2; exit 1; }
+
+[ "$(id -u)" = 0 ] || fail "Run this as root."
+[ "$(readlink -f "$(dirname "$0")/..")" = "$ROOT/src" ] || fail "Clone Tilde to $ROOT/src, and run it from there."
+missing=()
+for command in git curl cc npm rustup; do
+  command -v "$command" >/dev/null || missing+=("$command")
+done
+[ ${#missing[@]} = 0 ] || fail "Not installed: ${missing[*]}. The apt line in docs/SERVER.md has everything."
+
+# One user runs Tilde and another builds it, so that somebody who gets into
+# the server can't change what it runs.
+id tilde >/dev/null 2>&1 || useradd --system --home-dir /var/lib/tilde --shell /usr/sbin/nologin tilde
+id tilde-build >/dev/null 2>&1 || useradd --system --home-dir /var/cache/tilde-build --shell /usr/sbin/nologin tilde-build
+install -d -o tilde-build -g tilde-build /var/cache/tilde-build "$ROOT/tts"
+chown -R tilde-build:tilde-build "$ROOT/src"
+
+if [ ! -e /etc/tilde.env ]; then
+  while :; do
+    read -rsp "Choose a password for Tilde; the browser will ask for it: " password; echo
+    read -rsp "Once more: " again; echo
+    if [ -n "$password" ] && [ "$password" = "$again" ]; then break; fi
+    echo "Those were different, or empty."
+  done
+  (
+    umask 077
+    {
+      echo "# Tilde's settings (docs/SERVER.md). After a change: systemctl restart tilde"
+      echo "TILDE_PASSWORD=\"$(sed 's/["\\$`]/\\&/g' <<<"$password")\""
+    } >/etc/tilde.env
+  )
+fi
+
+exec "$ROOT/src/deploy/tilde-update"

@@ -4,8 +4,8 @@
 #   docker build -t tilde .
 #   docker run -d -p 8080:8080 -v tilde-data:/data -e TILDE_PASSWORD=... tilde
 #
-# Progress, backups and the speech cache live in /data. deploy/tilde-update
-# builds this on a server and keeps it up to date. See docs/SERVER.md.
+# Progress, backups and the speech cache live in /data. To run it on a server
+# that keeps itself up to date there is deploy/ instead: see docs/SERVER.md.
 
 # --- The screens --------------------------------------------------------------
 FROM node:22-trixie-slim AS ui

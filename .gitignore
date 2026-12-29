@@ -9,6 +9,7 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /target
+/out
 /data
 src-tauri/resources/*.db-shm
 src-tauri/resources/*.db-wal

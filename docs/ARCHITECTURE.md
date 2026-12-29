@@ -46,7 +46,8 @@ all on disk.
 | `src-tauri/` | The desktop shell (`tilde`): the window, and a Tauri command wrapping each `tilde-app` command |
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
-| `Dockerfile`, `deploy/` | The web shell's image, and what runs and updates it on a server |
+| `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
+| `Dockerfile` | The web shell as an image, to run by hand |
 | `scripts/check.sh` | Every CI check, on your machine |
 | `src-tauri/resources/content.db` | The word database, committed and bundled |
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |

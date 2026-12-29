@@ -1,12 +1,13 @@
 [Unit]
 Description=Update Tilde to the newest version
 Documentation=https://github.com/Tazwinator/Tilde/blob/master/docs/SERVER.md
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=@REPO@/deploy/tilde-update
-# The first build compiles everything.
+ExecStart=/usr/local/sbin/tilde-update
+# It compiles everything, which a small machine takes a while over.
 TimeoutStartSec=1h
 # Building can wait for whatever else the machine is doing.
 Nice=15
-IOSchedulingClass=idle
