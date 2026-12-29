@@ -19,6 +19,8 @@
   let chosen = $state<number | null>(null);
   // never shown, only sent: plain data
   let answers: PlacementAnswer[] = [];
+  // how each answered question went, for its progress dot
+  let marks = $state<("right" | "wrong" | "dontKnow")[]>([]);
   let result = $state<PlacementResult | null>(null);
   let phase = $state<"intro" | "quiz" | "done">("intro");
   // one of the intro's two buttons has been pressed and its call is out
@@ -48,6 +50,7 @@
       items = await api.placementStart();
       idx = 0;
       answers = [];
+      marks = [];
       phase = "quiz";
     } finally {
       starting = false;
@@ -79,6 +82,7 @@
     else if (answer.correct) sfx.correct(0);
     else sfx.wrong();
     const given = [...answers, answer];
+    marks = [...marks, choice === DONT_KNOW ? "dontKnow" : answer.correct ? "right" : "wrong"];
     const reveal = new Promise<void>((resolve) => {
       revealTimer = setTimeout(resolve, REVEAL_MS);
     });
@@ -108,6 +112,7 @@
         if (left) return;
         // back to the last question, unanswered, so it can be given again
         chosen = null;
+        marks = marks.slice(0, idx);
       },
     );
   }
@@ -151,7 +156,11 @@
       {#each items as _, i (i)}
         <span
           class="h-2.5 rounded-full transition-all duration-300
-            {i < idx ? 'w-2.5 bg-lime-500' : i === idx ? 'w-7 bg-grape-400' : 'w-2.5 bg-white/15'}"
+            {i < idx
+            ? `w-2.5 ${marks[i] === 'right' ? 'bg-lime-500' : marks[i] === 'wrong' ? 'bg-coral-500' : 'bg-white/40'}`
+            : i === idx
+              ? 'w-7 bg-grape-400'
+              : 'w-2.5 bg-white/15'}"
         ></span>
       {/each}
     </div>

@@ -708,6 +708,7 @@ fn srt_import(state: tauri::State<AppState>, title: String, text: String) -> Res
     let mut conn = state.user.locked();
 
     let mut added = 0i64;
+    let mut recognised = 0i64;
     let mut word_freq: HashMap<i64, i64> = HashMap::new();
     // sentences already mined, from this file or any earlier import, however
     // they were punctuated there
@@ -726,6 +727,7 @@ fn srt_import(state: tauri::State<AppState>, title: String, text: String) -> Res
             if m.coverage < 0.35 {
                 continue;
             }
+            recognised += 1;
             if !seen.insert(tilde_core::srt::sentence_key(&s.text)) {
                 continue;
             }
@@ -775,6 +777,7 @@ fn srt_import(state: tauri::State<AppState>, title: String, text: String) -> Res
     Ok(ImportReport {
         file_title: title,
         sentences_found: sentences.len() as i64,
+        sentences_recognised: recognised,
         sentences_added: added,
         words_matched: top.len() as i64,
         top_words,
