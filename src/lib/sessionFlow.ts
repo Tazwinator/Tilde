@@ -100,6 +100,8 @@ export interface FlowView {
   summary: SessionSummary | null;
   /** badges earned by an answer, kept for the summary (see mergeBadges) */
   roundBadges: Badge[];
+  /** whether each answered round was right, by its index: the progress dots */
+  results: boolean[];
   /** an answer is in and the next round isn't on screen yet */
   answering: boolean;
   /** the answered round stays up until continue() */
@@ -118,6 +120,7 @@ export function initialView(): FlowView {
     flash: null,
     summary: null,
     roundBadges: [],
+    results: [],
     answering: false,
     held: false,
   };
@@ -290,6 +293,7 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     const round = session.rounds[view.idx];
     if (!round) return;
     view.answering = true;
+    view.results[view.idx] = correct;
     const t0 = clock.now();
     const sessionId = session.sessionId;
     const result: RoundResult = {

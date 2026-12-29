@@ -212,6 +212,22 @@ fn srt_import_matches_words_from_content_db() {
 }
 
 #[test]
+fn a_file_that_is_not_spanish_is_told_apart_from_one_with_nothing_new() {
+    let srt = "1\n00:00:01,000 --> 00:00:03,000\nNo quiero ir a la escuela hoy.\n\n\
+               2\n00:00:04,000 --> 00:00:06,000\nMi hermano vive en Madrid con su mujer.\n";
+    let notes = "The meeting moved to Thursday afternoon at three.\n\
+                 fn main() { println!(\"hello world\"); return; }\n\
+                 name,email,phone number,city of birth\n";
+    let (first, again, other) = with_app(move |app| (mine(app, "a.srt", srt), mine(app, "a.srt", srt), mine(app, "notes.txt", notes)));
+    assert_eq!((first.sentences_recognised, first.sentences_added), (2, 2), "{first:?}");
+    // the same file again: recognised, but nothing new
+    assert_eq!((again.sentences_recognised, again.sentences_added), (2, 0), "{again:?}");
+    // not Spanish: sentences, none of them recognised
+    assert!(other.sentences_found > 0, "{other:?}");
+    assert_eq!((other.sentences_recognised, other.sentences_added), (0, 0), "{other:?}");
+}
+
+#[test]
 fn a_sentence_from_another_file_is_not_mined_twice() {
     let first = "1\n00:00:01,000 --> 00:00:03,000\nNo quiero ir a la escuela hoy.\n\n\
                  2\n00:00:04,000 --> 00:00:06,000\nMi hermano vive en Madrid con su mujer.\n";
@@ -2356,6 +2372,28 @@ fn search_prefers_the_spelling_as_typed() {
         // "está" one of "estar".
         assert_eq!(found(app, "esta", 3), ["esta", "este", "estar"]);
         assert_eq!(found(app, "está", 3), ["esta", "estar", "este"]);
+    });
+}
+
+#[test]
+fn search_with_enye_finds_only_words_that_have_it() {
+    with_app(|app| {
+        // "ñ" alone: the words with it, not every word that starts with "n"
+        let enye = found(app, "ñ", 30);
+        assert!(!enye.is_empty());
+        assert!(enye.iter().all(|lemma| lemma.contains('ñ')), "{enye:?}");
+        // the commonest of them first, though none starts with "ñ": "niño"
+        // starts with "n", but that puts it before no commoner word
+        assert_eq!(enye[..3], ["señor", "año", "mañana"], "{enye:?}");
+        for typed in ["Ñ", " ñ "] {
+            assert_eq!(found(app, typed, 30), enye, "{typed:?}");
+        }
+        // "niñ" is the start of "niño", not of "ninguno" or "ni"
+        let nin = found(app, "niñ", 10);
+        assert_eq!(nin.first().map(String::as_str), Some("niño"));
+        assert!(nin.iter().all(|lemma| lemma.contains('ñ')), "{nin:?}");
+        // accents are still folded around it
+        assert_eq!(found(app, "pequeñisimo", 3), found(app, "pequeñísimo", 3));
     });
 }
 

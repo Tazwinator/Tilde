@@ -165,6 +165,8 @@ export interface WordDetail {
 export interface ImportReport {
   fileTitle: string;
   sentencesFound: number;
+  /** enough of it in words Tilde knows to be mined, new or not */
+  sentencesRecognised: number;
   sentencesAdded: number;
   wordsMatched: number;
   topWords: WordHit[];

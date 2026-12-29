@@ -179,10 +179,12 @@ impl Tts {
         let espeak = self.espeak.as_ref()?;
         self.cached_or_make("espeak-ng", "es", text, |out| {
             // the text goes in on stdin: as an argument, text starting with
-            // "-" would be read as an option
+            // "-" would be read as an option. It ends with a newline: without
+            // one, espeak-ng 1.51 says nothing for a word of one letter ("a",
+            // "y", "o"), and a listening round on it is silent.
             let mut cmd = Command::new(espeak);
             cmd.args(["-v", "es", "-s", "150", "--stdin", "-w"]).arg(out);
-            run(cmd, text, self.timeout)
+            run(cmd, &format!("{text}\n"), self.timeout)
         })
     }
 
@@ -198,13 +200,19 @@ impl Tts {
     /// `synth(path)` on a miss.
     fn cached_or_make(&self, engine: &str, voice: &str, text: &str, synth: impl FnOnce(&Path) -> bool) -> Option<String> {
         let wav = self.wav_path(engine, voice, text);
+        // a silent wav cached before the fix above is made again
+        if std::fs::read(&wav).is_ok_and(|bytes| is_silent_wav(&bytes)) {
+            let _ = std::fs::remove_file(&wav);
+        }
         if !wav.exists() {
             // a private temp name, so two synths of the same text can't collide
             // and a killed run never leaves a truncated wav in the cache
             let mut tmp = wav.clone().into_os_string();
             tmp.push(format!(".{}-{}.tmp", std::process::id(), TMP.fetch_add(1, Ordering::Relaxed)));
             let tmp = PathBuf::from(tmp);
-            let made = synth(&tmp) && tmp.exists() && std::fs::rename(&tmp, &wav).is_ok();
+            let made = synth(&tmp)
+                && std::fs::read(&tmp).is_ok_and(|bytes| !is_silent_wav(&bytes))
+                && std::fs::rename(&tmp, &wav).is_ok();
             let _ = std::fs::remove_file(&tmp);
             if !made {
                 return None;
@@ -214,8 +222,18 @@ impl Tts {
     }
 }
 
+/// A wav with less than 50 ms of sound at 22 kHz: the header of a clip the
+/// engine had nothing to say for. Not speech, so neither played nor cached.
+fn is_silent_wav(bytes: &[u8]) -> bool {
+    const HEADER: usize = 44;
+    bytes.starts_with(b"RIFF") && bytes.len() < HEADER + 22_050 * 2 / 20
+}
+
 fn read_b64(wav: &Path) -> Option<String> {
     let bytes = std::fs::read(wav).ok()?;
+    if is_silent_wav(&bytes) {
+        return None;
+    }
     Some(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
@@ -308,9 +326,36 @@ cat > "$out""#,
         }
     }
 
+    /// What the stand-in engine was given, without espeak's closing newline.
     fn decoded(b64: Option<String>) -> String {
         let bytes = base64::engine::general_purpose::STANDARD.decode(b64.expect("audio")).unwrap();
-        String::from_utf8(bytes).unwrap()
+        String::from_utf8(bytes).unwrap().strip_suffix('\n').expect("a closing newline").to_string()
+    }
+
+    #[test]
+    fn a_word_of_one_letter_is_spoken() {
+        // espeak-ng says nothing for "a" unless a newline follows it
+        let d = dir("one-letter");
+        let tts = tts(&d, None, TIMEOUT);
+        assert_eq!(decoded(tts.speak("a")), "a");
+    }
+
+    #[test]
+    fn a_silent_wav_is_neither_played_nor_kept() {
+        let d = dir("silent");
+        let mut tts = tts(&d, None, TIMEOUT);
+        // what espeak-ng 1.51 made of "a" with no newline: a header and 9 ms
+        let silent = [b"RIFF".as_slice(), &[0; 436]].concat();
+        let wav = tts.wav_path("espeak-ng", "es", "a");
+        std::fs::write(&wav, &silent).unwrap();
+        assert_eq!(tts.cached("a"), None);
+        // asked for, it is made again
+        assert_eq!(decoded(tts.speak("a")), "a");
+        // and an engine that still makes nothing of it leaves nothing behind
+        tts.espeak = Some(script(&d.join("mute-espeak"), r#"printf 'RIFF%0436d' 0 > "$7""#));
+        let _ = std::fs::remove_file(&wav);
+        assert_eq!(tts.speak("a"), None);
+        assert!(!wav.exists());
     }
 
     #[test]
