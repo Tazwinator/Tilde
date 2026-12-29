@@ -3,6 +3,7 @@
   import type { Round } from "$lib/contract";
   import { dealUnaligned, shuffle } from "$lib/deal";
   import { textSize } from "$lib/defs";
+  import { tileFromKey, tileKey } from "$lib/keys";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "match" }>;
@@ -62,13 +63,25 @@
       selectedEs = null;
     }
   }
+
+  // One run of keys over both columns, the left one first. With the same
+  // digits in each, a second thought about the Spanish word would pick a
+  // meaning instead.
+  function onKey(e: KeyboardEvent) {
+    const picked = tileFromKey(e, left.length + right.length);
+    if (picked === null) return;
+    if (picked < left.length) clickEs(left[picked]);
+    else clickEn(right[picked - left.length]);
+  }
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold">Empareja cada palabra</h1>
   <div class="grid grid-cols-2 gap-x-5 gap-y-3">
     <div class="flex flex-col gap-3">
-      {#each left as t (t.wordId)}
+      {#each left as t, i (t.wordId)}
         <button
           class="min-h-16 rounded-2xl border-2 px-4 py-3 {textSize(t.text, 'text-xl')} font-bold transition-all
             {matched.includes(t.wordId)
@@ -79,12 +92,12 @@
           disabled={matched.includes(t.wordId)}
           onclick={() => clickEs(t)}
         >
-          {t.text}
+          <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(i)}</span>{t.text}
         </button>
       {/each}
     </div>
     <div class="flex flex-col gap-3">
-      {#each right as t (t.wordId)}
+      {#each right as t, i (t.wordId)}
         <button
           class="min-h-16 rounded-2xl border-2 px-4 py-3 {textSize(t.text, 'text-xl')} font-bold transition-all
             {matched.includes(t.wordId)
@@ -95,7 +108,7 @@
           disabled={matched.includes(t.wordId)}
           onclick={() => clickEn(t)}
         >
-          {t.text}
+          <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(left.length + i)}</span>{t.text}
         </button>
       {/each}
     </div>

@@ -10,7 +10,7 @@
   import { reportError } from "$lib/errors.svelte";
   import { accuracyRing, sessionMinutes } from "$lib/format";
   import { needsPacking, watchOverflow, type Overflow } from "$lib/overflow";
-  import { comboMilestone, createFlow, initialView, mergeBadges, PLAY_REVEAL_MS, type FlowView } from "$lib/sessionFlow";
+  import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
   import type { RoundFeedback, SessionSummary } from "$lib/contract";
   import Modal from "$lib/components/Modal.svelte";
@@ -60,7 +60,7 @@
       flashText,
       onFeedback,
       onDone,
-      revealMs: (round) => PLAY_REVEAL_MS[round.type],
+      revealMs: playRevealMs,
     },
     { requested },
   );
@@ -267,7 +267,7 @@
             {:else if round.type === "listen"}
               <Listen round={round} onAnswered={flow.answer} />
             {:else if round.type === "listen_type"}
-              <ListenType round={round} onAnswered={flow.answer} />
+              <ListenType round={round} held={view.held} onAnswered={flow.answer} onContinue={flow.continue} />
             {:else if round.type === "build"}
               <Build round={round} onAnswered={flow.answer} />
             {:else if round.type === "cloze"}

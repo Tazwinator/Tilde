@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Round } from "$lib/contract";
   import { norm } from "$lib/grading";
+  import { tileFromKey, tileKey } from "$lib/keys";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "build" }>;
@@ -53,6 +54,20 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    // A tile keeps the key it was dealt with while others come and go, so
+    // the keys of a whole sentence can be read off at once. The key of a
+    // tile already placed does nothing: Backspace takes tiles back.
+    const picked = tileFromKey(e, round.tiles.length);
+    if (picked !== null) {
+      const tile = pool.find((t) => t.id === picked);
+      if (tile) place(tile);
+      return;
+    }
+    if (e.key === "Backspace") {
+      const last = row.at(-1);
+      if (last !== undefined) remove(last);
+      return;
+    }
     // Enter on a focused tile places or removes that tile (its own click);
     // only an Enter with no button focused means "Comprobar"
     if (e.key !== "Enter" || e.target instanceof HTMLButtonElement) return;
@@ -95,7 +110,7 @@
         disabled={checked !== null}
         onclick={() => place(t)}
       >
-        {t.word}
+        <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(t.id)}</span>{t.word}
       </button>
     {/each}
   </div>
@@ -106,8 +121,9 @@
       disabled={row.length === 0}
       onclick={check}
     >
-      Comprobar
+      Comprobar (Enter)
     </button>
+    <p class="mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra</p>
   {:else if !checked}
     <p class="mt-4 text-center text-lg text-white/70">Casi — era: <strong class="text-lime-500">{round.answer}</strong></p>
   {/if}
