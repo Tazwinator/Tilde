@@ -45,8 +45,9 @@ all on disk.
 | `src/` | The UI: SvelteKit in SPA mode (`adapter-static`, `ssr = false`) |
 | `src-tauri/` | The desktop shell (`tilde`): the window, and a Tauri command wrapping each `tilde-app` command |
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
-| `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [DOCKER.md](DOCKER.md)) |
-| `Dockerfile`, `docker-compose.yml` | The web shell's image |
+| `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
+| `Dockerfile`, `deploy/` | The web shell's image, and what runs and updates it on a server |
+| `scripts/check.sh` | Every CI check, on your machine |
 | `src-tauri/resources/content.db` | The word database, committed and bundled |
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |
 | `crates/tilde-pipeline/` | Builds `content.db` from open data; not shipped |

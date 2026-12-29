@@ -29,7 +29,8 @@ use tilde_core::types::{
 // Every command is a plain blocking function over `&AppState`. The desktop
 // shell (src-tauri) runs them on Tauri's thread pool and the web server
 // (crates/tilde-server) on Tokio's blocking pool, so a slow one (TTS, a big
-// subtitle file, a backup) never holds up anything else. Locks are always taken in the order sessions → user → content.
+// subtitle file, a backup) never holds up anything else. Locks are always
+// taken in the order sessions → user → content.
 // `backup_error` is a leaf: held for a moment, never while taking another.
 pub struct AppState {
     pub content: Mutex<ContentDb>,

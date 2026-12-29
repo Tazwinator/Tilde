@@ -1,0 +1,12 @@
+[Unit]
+Description=Update Tilde every night
+
+[Timer]
+# At night, because an update cuts off a session being played.
+OnCalendar=*-*-* 04:30
+RandomizedDelaySec=10min
+# If the machine was off at that hour, once it is back.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

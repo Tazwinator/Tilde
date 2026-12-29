@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Puts the newest Tilde on this machine: fetches master into this clone,
+# builds the image here, and starts it with Podman and systemd, as you, with
+# no sudo. The first run installs it. A timer runs it every night.
+#
+#   systemctl --user start tilde-update     now, instead of tonight
+#   journalctl --user -u tilde-update       what it did
+#
+# Nothing running is touched until the new image is built. Then your progress
+# is copied (to before-update/ in the data volume) and the new version takes
+# over. If it doesn't come up healthy, the old one and that copy are put
+# back, that version isn't tried again, and this fails until there is a newer
+# one, so it shows in `systemctl --user --failed`.
+set -euo pipefail
+
+REPO=$(dirname "$(dirname "$(readlink -f "$0")")")
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+BAD=$REPO/.git/tilde-bad-version
+
+git() { command git -C "$REPO" "$@"; }
+image() { # image TAG: the commit it was built from, nothing if there is none
+  podman image inspect -f '{{index .Labels "org.opencontainers.image.revision"}}' "localhost/tilde:$1" 2>/dev/null || true
+}
+in_volume() { # runs sh in the data volume, with the image Tilde was on
+  podman run --rm --network none -v tilde-data:/data -w /data --entrypoint sh localhost/tilde:previous -euc "$1"
+}
+units() { # the systemd units, as this version has them
+  mkdir -p "$CONFIG/containers/systemd" "$CONFIG/systemd/user"
+  sed "s|@REPO@|$REPO|" "$REPO/deploy/tilde.container" >"$CONFIG/containers/systemd/tilde.container"
+  sed "s|@REPO@|$REPO|" "$REPO/deploy/tilde-update.service" >"$CONFIG/systemd/user/tilde-update.service"
+  cp "$REPO/deploy/tilde-update.timer" "$CONFIG/systemd/user/"
+  systemctl --user daemon-reload
+}
+
+# A function, so that bash has read all of it before git changes this file.
+main() {
+  local old new
+  if ! grep -qE '^TILDE_PASSWORD=.' "$REPO/deploy/.env" 2>/dev/null; then
+    echo "Set TILDE_PASSWORD in $REPO/deploy/.env first (start from .env.example)." >&2
+    return 1
+  fi
+  old=$(image current)
+  git fetch --quiet --depth 1 origin master
+  new=$(git rev-parse FETCH_HEAD)
+
+  if [ "$new" = "$old" ]; then
+    echo "Tilde is on the newest version (${old:0:7})."
+    return 0
+  fi
+  if [ "$new" = "$(cat "$BAD" 2>/dev/null)" ]; then
+    echo "Staying on ${old:0:7}: the newest version, ${new:0:7}, didn't start when it was tried." >&2
+    return 1
+  fi
+
+  echo "Building Tilde ${new:0:7}."
+  git checkout --quiet --detach "$new"
+  # for when the word database is a download rather than in git
+  if [ -x "$REPO/scripts/fetch-content-db.sh" ]; then "$REPO/scripts/fetch-content-db.sh"; fi
+  # The version goes in from here rather than as an ARG in the Dockerfile:
+  # Podman's build cache takes a changed ARG for the same thing, and would
+  # hand back the old image with the old version on it.
+  podman build --quiet --format docker -t localhost/tilde:next \
+    --env TILDE_VERSION="$new" --label org.opencontainers.image.revision="$new" \
+    --layer-label org.opencontainers.image.title=Tilde "$REPO" >/dev/null
+
+  if [ -z "$old" ]; then
+    podman tag localhost/tilde:next localhost/tilde:current
+    units
+    if ! systemctl --user start tilde; then
+      systemctl --user stop tilde
+      podman untag localhost/tilde:current # not installed, so the next run tries again
+      echo "It didn't start. Why: journalctl --user -u tilde" >&2
+      return 1
+    fi
+    systemctl --user enable --quiet --now tilde-update.timer
+    echo "Tilde ${new:0:7} is running, and updates itself every night."
+    if [ "$(loginctl show-user "$(id -un)" -P Linger)" != yes ]; then
+      echo "It stops when you log out, and starts when you log in. To have it always on: loginctl enable-linger"
+    fi
+    return 0
+  fi
+
+  echo "Updating Tilde from ${old:0:7} to ${new:0:7}."
+  podman tag localhost/tilde:current localhost/tilde:previous
+  # until the new one takes over, whatever goes wrong starts the old one again
+  trap 'systemctl --user start tilde' EXIT
+  systemctl --user stop tilde
+  in_volume 'rm -rf before-update; mkdir before-update
+    for f in tilde_user.db tilde_user.db-wal tilde_user.db-shm; do
+      if [ -e $f ]; then cp -p $f before-update/; fi
+    done'
+  trap - EXIT
+  podman tag localhost/tilde:next localhost/tilde:current
+  units
+  if systemctl --user start tilde; then
+    rm -f "$BAD"
+    # The version before this one stays, as tilde:previous. Older ones, and
+    # what builds left behind for the next one to reuse, go after a month.
+    podman image prune --force --filter label=org.opencontainers.image.title=Tilde --filter until=720h >/dev/null
+    echo "Tilde is now on ${new:0:7}."
+    return 0
+  fi
+
+  echo "${new:0:7} didn't start. Its last words:" >&2
+  systemctl --user stop tilde
+  # without Podman's own notes on creating, starting and removing it
+  journalctl --user -u tilde -n 40 -o cat --no-pager | grep -vE '^[0-9-]+ [0-9:.]+ .* (container|image) [a-z_]+ ' | tail -n 15 >&2 || true
+  echo "$new" >"$BAD"
+  in_volume 'rm -f tilde_user.db tilde_user.db-wal tilde_user.db-shm; cp -pr before-update/. .'
+  git checkout --quiet --detach "$old"
+  podman tag localhost/tilde:previous localhost/tilde:current
+  units
+  systemctl --user reset-failed tilde || true
+  systemctl --user start tilde
+  echo "Back on ${old:0:7}, with your progress as it was." >&2
+  return 1
+}
+
+main "$@"
+exit

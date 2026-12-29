@@ -5,8 +5,12 @@ function start(base64: string): Clip | null {
   try {
     const el = new Audio(`data:audio/wav;base64,${base64}`);
     void el.play().catch((e: unknown) => {
-      // pausing a clip before it has started rejects its play(): that was us
-      if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
+      // AbortError: pausing a clip before it has started rejects its play(),
+      // and that was us. NotAllowedError: a browser makes no sound on a page
+      // nobody has touched yet, such as a session just reloaded. The round's
+      // 🔊 plays it.
+      const expected = e instanceof DOMException && ["AbortError", "NotAllowedError"].includes(e.name);
+      if (!expected) throw e;
     });
     return { stop: () => el.pause() };
   } catch {

@@ -10,6 +10,10 @@
 //! - `TILDE_WEB_DIR`    the built UI, `npm run build`'s `build/` (default `./build`)
 //! - `TILDE_PASSWORD`   asks the browser for this password (any user name)
 //! - `TILDE_TTS_DIR`    where Piper and its voice are (see scripts/setup-tts.sh)
+//! - `TILDE_VERSION`    what `/healthz` says is running (the image sets the commit)
+//!
+//! `tilde-server healthcheck` asks a server running with the same settings
+//! whether it is well, for the container's health check.
 //!
 //! There is one profile, as on the desktop. Without `TILDE_PASSWORD`, anyone
 //! who can reach the port plays as you: keep it on a private network or
@@ -17,7 +21,7 @@
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -25,12 +29,33 @@ use axum::{Json, Router};
 use base64::Engine;
 use serde::Deserialize;
 use serde_json::Value;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, tts, AppState};
 use tilde_core::types::{PlacementAnswer, RoundResult, SessionKind, Settings};
 use tower_http::services::{ServeDir, ServeFile};
+
+/// What the request handlers share.
+struct Server {
+    app: AppState,
+    /// Sessions in progress are in memory, so a restart (an update, say)
+    /// forgets them. Ids start here, above any that an earlier run gave out,
+    /// which is how a session cut off by the restart is told apart.
+    first_session: i64,
+    version: String,
+}
+
+impl Server {
+    fn new(app: AppState, version: String) -> Server {
+        let first_session = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |t| t.as_millis() as i64);
+        app.next_session.store(first_session, Ordering::SeqCst);
+        Server { app, first_session, version }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Commands
@@ -118,7 +143,49 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
     (status, Json(Value::String(message.into()))).into_response()
 }
 
-async fn command(State(state): State<Arc<AppState>>, UrlPath(cmd): UrlPath<String>, body: axum::body::Bytes) -> Response {
+/// Why a command can't be let through as it came, if it can't.
+fn refuse(server: &Server, cmd: &str, args: &Value) -> Option<String> {
+    match cmd {
+        // The app itself takes an unknown session for a finished one and
+        // ignores the answer without a word. Here it would go on for the rest
+        // of a session that an update cut off.
+        "round_submit" | "session_finish" => (args["sessionId"].as_i64()? < server.first_session).then(|| {
+            "Tilde se ha reiniciado y esta sesión se ha cortado. Lo que ya habías respondido está guardado; empieza otra sesión."
+                .into()
+        }),
+        // On the desktop the path is the player's own; here it is anybody's
+        // who can reach the port, so only what the screens list.
+        "backup_restore" => match listed_backup(&server.app, Path::new(args["path"].as_str()?)) {
+            Some(_) => None,
+            None => Some("No existe esa copia.".into()),
+        },
+        _ => None,
+    }
+}
+
+/// `path`, if it is a file directly inside the backup folder.
+fn listed_backup(app: &AppState, path: &Path) -> Option<PathBuf> {
+    let folder = backup::folder(&app.app_dir).canonicalize().ok()?;
+    let file = path.canonicalize().ok()?;
+    (file.parent() == Some(folder.as_path()) && file.is_file()).then_some(file)
+}
+
+async fn command(
+    State(server): State<Arc<Server>>,
+    UrlPath(cmd): UrlPath<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    // Any web page can make a browser post a form or plain text here, with
+    // the password it remembers. It can't send JSON without asking first,
+    // and nothing here says yes to that.
+    let json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json"));
+    if !json {
+        return error(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Content-Type: application/json");
+    }
     let args: Value = if body.is_empty() {
         Value::Object(Default::default())
     } else {
@@ -128,7 +195,11 @@ async fn command(State(state): State<Arc<AppState>>, UrlPath(cmd): UrlPath<Strin
         }
     };
     // Every command blocks (SQLite, speech, zip files): off the async threads.
-    let answer = tokio::task::spawn_blocking(move || dispatch(&state, &cmd, args)).await;
+    let answer = tokio::task::spawn_blocking(move || match refuse(&server, &cmd, &args) {
+        Some(why) => Some(Err(why)),
+        None => dispatch(&server.app, &cmd, args),
+    })
+    .await;
     match answer {
         Ok(Some(Ok(value))) => Json(value).into_response(),
         Ok(Some(Err(message))) => error(StatusCode::UNPROCESSABLE_ENTITY, message),
@@ -146,18 +217,12 @@ struct DownloadQuery {
 
 /// A backup from the backup folder, as a download: what "show in folder" is
 /// on the desktop. Only files directly inside that folder.
-async fn backup_download(State(state): State<Arc<AppState>>, Query(q): Query<DownloadQuery>) -> Response {
-    let folder = backup::folder(&state.app_dir);
-    let wanted = PathBuf::from(&q.path);
-    let inside = match (folder.canonicalize(), wanted.canonicalize()) {
-        (Ok(folder), Ok(file)) => file.parent() == Some(folder.as_path()) && file.is_file(),
-        _ => false,
-    };
-    if !inside {
+async fn backup_download(State(server): State<Arc<Server>>, Query(q): Query<DownloadQuery>) -> Response {
+    let Some(file) = listed_backup(&server.app, Path::new(&q.path)) else {
         return error(StatusCode::NOT_FOUND, "No existe esa copia.");
-    }
-    let name = wanted.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "tilde-backup".into());
-    match tokio::fs::read(&wanted).await {
+    };
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "tilde-backup.zip".into());
+    match tokio::fs::read(&file).await {
         Ok(bytes) => {
             let disposition = format!("attachment; filename=\"{}\"", name.replace(['"', '\\'], "_"));
             let mut headers = HeaderMap::new();
@@ -169,6 +234,46 @@ async fn backup_download(State(state): State<Arc<AppState>>, Query(q): Query<Dow
         }
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, format!("No se pudo leer la copia: {e}")),
     }
+}
+
+/// Whether the server and its progress database answer, and which version
+/// this is. Outside the password: the container's health check asks.
+async fn healthz(State(server): State<Arc<Server>>) -> Response {
+    let version = server.version.clone();
+    let well = tokio::task::spawn_blocking(move || {
+        let user = server.app.user.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        tilde_app::db::schema_version(&user)
+    })
+    .await;
+    match well {
+        Ok(Ok(_)) => Json(serde_json::json!({ "ok": true, "version": version })).into_response(),
+        _ => error(StatusCode::SERVICE_UNAVAILABLE, "The progress database does not answer."),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screens
+// ---------------------------------------------------------------------------
+
+/// The built UI. Any address that isn't a file is a screen, which
+/// `index.html` draws, except under `/_app/`: a piece of an older version
+/// that a page still open asks for is gone, and has to say so. That is how
+/// SvelteKit knows to load the new version.
+fn screens(web_dir: &Path) -> Router {
+    let pages = ServeDir::new(web_dir).fallback(ServeFile::new(web_dir.join("index.html")));
+    Router::new().nest_service("/_app", ServeDir::new(web_dir.join("_app"))).fallback_service(pages)
+}
+
+/// Pieces with a hash in their name never change. Everything else is asked
+/// for every time, or an update would leave browsers on an `index.html`
+/// whose pieces are gone. Not `no-cache`: that asks by date, and going back
+/// to an older version would answer "not modified".
+async fn cache_headers(uri: Uri, request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let forever = uri.path().starts_with("/_app/immutable/") && response.status().is_success();
+    let value = if forever { "max-age=31536000, immutable" } else { "no-store" };
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(value));
+    response
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +331,46 @@ fn open_state(app_dir: &Path, content_db: &Path) -> AppState {
     AppState::new(content, opened.conn, tts, app_dir.to_path_buf())
 }
 
+fn router(server: Arc<Server>, web_dir: &Path, password: Option<String>) -> Router {
+    let mut app = Router::new()
+        .route("/api/backup_download", get(backup_download))
+        .route("/api/{cmd}", post(command))
+        // A restore carries a whole backup as JSON numbers.
+        .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
+        .with_state(Arc::clone(&server))
+        .merge(screens(web_dir));
+    if let Some(password) = password {
+        app = app.layer(middleware::from_fn_with_state(Arc::new(password), require_password));
+    }
+    app.merge(Router::new().route("/healthz", get(healthz)).with_state(server))
+        .layer(middleware::from_fn(cache_headers))
+}
+
+/// Asks the server at `addr` for `/healthz`. The image has no curl.
+fn healthcheck(addr: &str) -> Result<(), String> {
+    let mut to: std::net::SocketAddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
+    if to.ip().is_unspecified() {
+        to.set_ip(if to.is_ipv4() { std::net::Ipv4Addr::LOCALHOST.into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
+    }
+    let limit = Duration::from_secs(4);
+    let ask = || -> std::io::Result<String> {
+        let mut stream = std::net::TcpStream::connect_timeout(&to, limit)?;
+        stream.set_read_timeout(Some(limit))?;
+        stream.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer)?;
+        Ok(answer)
+    };
+    let answer = ask().map_err(|e| format!("{to}: {e}"))?;
+    let status = answer.split_whitespace().nth(1).unwrap_or_default();
+    if status == "200" {
+        println!("{}", answer.lines().last().unwrap_or_default());
+        Ok(())
+    } else {
+        Err(answer)
+    }
+}
+
 async fn shutdown() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
@@ -250,10 +395,14 @@ async fn shutdown() {
 #[tokio::main]
 async fn main() {
     let addr = std::env::var("TILDE_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        return healthcheck(&addr).unwrap_or_else(|e| fail(e));
+    }
     let app_dir = env_path("TILDE_DATA_DIR", "data");
     let content_db = env_path("TILDE_CONTENT_DB", "resources/content.db");
     let web_dir = env_path("TILDE_WEB_DIR", "build");
     let password = std::env::var("TILDE_PASSWORD").ok().filter(|p| !p.is_empty());
+    let version = std::env::var("TILDE_VERSION").ok().filter(|v| !v.is_empty()).unwrap_or_else(|| "dev".into());
 
     std::fs::create_dir_all(&app_dir).unwrap_or_else(|e| fail(format!("Cannot create {}: {e}", app_dir.display())));
     // Held until the process ends: two servers (or a server and the desktop
@@ -266,37 +415,32 @@ async fn main() {
         fail(format!("No built UI in {} (run `npm run build`, or set TILDE_WEB_DIR).", web_dir.display()));
     }
 
-    let state = Arc::new(open_state(&app_dir, &content_db));
+    let server = Arc::new(Server::new(open_state(&app_dir, &content_db), version));
     {
         // What a killed run left half-written, as the desktop app does.
         let app_dir = app_dir.clone();
         std::thread::spawn(move || {
-            let hour = std::time::Duration::from_secs(3600);
-            if let Some(hour_ago) = std::time::SystemTime::now().checked_sub(hour) {
+            if let Some(hour_ago) = SystemTime::now().checked_sub(Duration::from_secs(3600)) {
                 backup::sweep_stale(&app_dir, &tts::cache_dir(&app_dir), &backup::folder(&app_dir), hour_ago);
             }
         });
     }
 
-    let api = Router::new()
-        .route("/api/backup_download", get(backup_download))
-        .route("/api/{cmd}", post(command))
-        // A restore carries a whole backup as JSON numbers.
-        .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
-        .with_state(state);
-    let screens = ServeDir::new(&web_dir).fallback(ServeFile::new(web_dir.join("index.html")));
-    let mut app = api.fallback_service(screens);
-    match password {
-        Some(p) => app = app.layer(middleware::from_fn_with_state(Arc::new(p), require_password)),
-        None => eprintln!("TILDE_PASSWORD is not set: anyone who can reach {addr} can use this Tilde."),
+    if password.is_none() {
+        eprintln!("TILDE_PASSWORD is not set: anyone who can reach {addr} can use this Tilde.");
     }
+    let version = server.version.clone();
+    let app = router(server, &web_dir, password);
 
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .unwrap_or_else(|e| fail(format!("Cannot listen on {addr}: {e}")));
-    eprintln!("Tilde is on http://{addr} (data in {})", app_dir.display());
+    eprintln!("Tilde {version} is on http://{addr} (data in {})", app_dir.display());
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown())
         .await
         .unwrap_or_else(|e| fail(e));
 }
+
+#[cfg(test)]
+mod tests;

@@ -100,12 +100,13 @@ shows (`english_forms.tsv`). Each file starts with a comment that says how
 to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
-Svelte and TypeScript types. CI runs all three, plus a build of the UI,
+Svelte and TypeScript types. `scripts/check.sh` runs all that CI does; run it
+before pushing. CI runs all three, plus a build of the UI,
 `cargo clippy` and a `rustfmt` check of the pipeline crate (the only crate
 formatted with it).
 
-To run Tilde in a browser from a home server (Docker, Proxmox), see
-[docs/DOCKER.md](docs/DOCKER.md).
+To run Tilde in a browser from a home server, which then keeps itself up to
+date, see [docs/SERVER.md](docs/SERVER.md).
 
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in

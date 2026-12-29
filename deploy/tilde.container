@@ -1,0 +1,37 @@
+# Tilde as a systemd service, which Podman makes out of this file (a
+# "Quadlet"). tilde-update installs it in ~/.config/containers/systemd/ and
+# keeps it up to date, so put changes of your own in
+# ~/.config/containers/systemd/tilde.container.d/*.conf.
+[Unit]
+Description=Tilde, the Spanish trainer
+Documentation=https://github.com/Tazwinator/Tilde/blob/master/docs/SERVER.md
+
+[Container]
+ContainerName=tilde
+# built here by tilde-update, never downloaded
+Image=localhost/tilde:current
+Pull=never
+PublishPort=8080:8080
+Volume=tilde-data:/data
+EnvironmentFile=@REPO@/deploy/.env
+Timezone=local
+NoNewPrivileges=true
+DropCapability=all
+PodmanArgs=--memory=512m
+# Started means healthy, and a Tilde that stops answering is started again.
+Notify=healthy
+HealthCmd=tilde-server healthcheck
+HealthInterval=2m
+HealthRetries=3
+HealthTimeout=5s
+HealthStartupCmd=tilde-server healthcheck
+HealthStartupInterval=1s
+HealthOnFailure=kill
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

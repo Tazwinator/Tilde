@@ -4,10 +4,11 @@
 #   docker build -t tilde .
 #   docker run -d -p 8080:8080 -v tilde-data:/data -e TILDE_PASSWORD=... tilde
 #
-# Progress, backups and the speech cache live in /data. See docs/DOCKER.md.
+# Progress, backups and the speech cache live in /data. deploy/tilde-update
+# builds this on a server and keeps it up to date. See docs/SERVER.md.
 
 # --- The screens --------------------------------------------------------------
-FROM node:22-bookworm-slim AS ui
+FROM node:22-trixie-slim AS ui
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -17,7 +18,7 @@ COPY static ./static
 RUN npm run build
 
 # --- The server ---------------------------------------------------------------
-FROM rust:1-slim-bookworm AS server
+FROM rust:1-slim-trixie AS server
 WORKDIR /src
 # The whole workspace, so Cargo.lock resolves; only tilde-server and what it
 # uses get built (no Tauri, no WebKit).
@@ -33,7 +34,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # --- Speech -------------------------------------------------------------------
 # Piper and its Castilian voice, pinned and checksummed by setup-tts.sh.
 # Build with --build-arg PIPER=0 to leave it out (espeak-ng is still there).
-FROM debian:bookworm-slim AS tts
+FROM debian:trixie-slim AS tts
 ARG PIPER=1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
@@ -42,7 +43,7 @@ RUN mkdir -p /opt/tilde/tts \
  && if [ "$PIPER" = "1" ]; then TILDE_TTS_DIR=/opt/tilde/tts bash /setup-tts.sh; fi
 
 # --- What runs ----------------------------------------------------------------
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 # espeak-ng: the fallback voice if Piper is missing or fails. tzdata: so TZ
 # sets the day boundaries in stats and the times on backups.
 RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng tzdata \
@@ -63,4 +64,8 @@ ENV TILDE_ADDR=0.0.0.0:8080 \
 USER tilde
 VOLUME /data
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s \
+    CMD ["tilde-server", "healthcheck"]
+LABEL org.opencontainers.image.title=Tilde \
+      org.opencontainers.image.source=https://github.com/Tazwinator/Tilde
 CMD ["tilde-server"]
