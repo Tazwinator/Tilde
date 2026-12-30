@@ -1,5 +1,7 @@
 # Tilde ~
 
+[![CI](https://github.com/Tazwinator/Tilde/actions/workflows/ci.yml/badge.svg)](https://github.com/Tazwinator/Tilde/actions/workflows/ci.yml)
+
 A playful, zero-pressure Spanish trainer for Linux. Built to be picked up
 whenever you feel like it — for three minutes or twenty — with no streaks,
 no daily goals and no guilt mechanics. Absence costs nothing; progress is
@@ -114,8 +116,7 @@ Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
 Svelte and TypeScript types. Run all three before pushing, plus
 `npm run build`, `cargo clippy --workspace --all-targets -- -D warnings` and
 `cargo fmt -p tilde-pipeline --check` (the only crate formatted with
-`rustfmt`). GitHub doesn't run them by itself; the CI workflow has a button
-that does.
+`rustfmt`). CI runs the same on every pull request and on `master`.
 
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in

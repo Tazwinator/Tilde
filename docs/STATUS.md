@@ -69,8 +69,9 @@ are as they are.
   was tested with. `scripts/fetch-content-db.sh` gets it,
   `scripts/publish-content-db.sh` publishes a rebuild. Old versions stay
   in the history of commits before the move.
-- **GitHub runs no checks by itself.** They are run locally before a push,
-  and `ci.yml` starts only from its button.
+- **The checks run twice:** locally before a push, and on GitHub for every
+  pull request and for `master`. GitHub's runners are free for a public
+  repository; if this one goes private, they use up a monthly allowance.
 - **The word database is looked at every couple of weeks**, to see whether
   Wiktionary has enough that is new for a rebuild:
   [WORD_DATABASE.md](WORD_DATABASE.md).

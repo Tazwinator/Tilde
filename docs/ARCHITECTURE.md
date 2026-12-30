@@ -52,7 +52,7 @@ all on disk.
 | `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `tests/` | Frontend unit tests (`node --test`) |
-| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting; started by hand |
+| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting |
 
 ## Runtime
 
@@ -644,8 +644,8 @@ About the Rust tests:
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
-crate. It starts only from its button on the Actions tab: run the same
-checks locally before pushing.
+crate, on every pull request and on `master`. Run the same checks locally
+before pushing.
 
 ## Conventions
 
