@@ -40,7 +40,16 @@ if [ "${1:-}" != --inside ]; then
   case $engine in *podman) options=(--systemd=always) ;; esac
   # shellcheck disable=SC2086
   "$engine" run -d --name "$machine" "${options[@]}" ${TILDE_TEST_RUN:-} -v "$dir:/test:ro" tilde-machine >/dev/null
-  if "$engine" exec "$machine" /test/tilde/deploy/test.sh --inside; then
+  comes_back() { # after the machine restarts
+    echo "--- The machine restarts"
+    "$engine" restart "$machine" >/dev/null
+    for _ in $(seq 30); do
+      if "$engine" exec "$machine" curl -fsS localhost:8080/healthz 2>/dev/null; then echo; return 0; fi
+      sleep 1
+    done
+    return 1
+  }
+  if "$engine" exec "$machine" /test/tilde/deploy/test.sh --inside && comes_back; then
     echo "All good."
   else
     echo "FAILED. What the machine logged last:" >&2
