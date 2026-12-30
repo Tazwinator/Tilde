@@ -43,7 +43,9 @@
       takes me, te or le alike, and the translation is what settles it. -->
     <p class="mt-3 text-lg text-white/55">💡 {round.sentenceEn}</p>
   </div>
-  <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
+  <!-- In a question about grammar the options are short forms of a verb, and
+    what a miss says needs the room, so they stay two in a row on a phone. -->
+  <div class="grid grid-cols-2 gap-4 phone:gap-3 {round.grammar ? '' : 'max-sm:grid-cols-1'}">
     {#each round.options as opt, i (i)}
       <button
         class="@container min-h-16 rounded-3xl border-2 px-5 py-3 text-2xl font-bold transition-all phone:min-h-15

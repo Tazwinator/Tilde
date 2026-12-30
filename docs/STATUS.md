@@ -9,9 +9,11 @@ this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
-sentences and verb tenses now come when the player is ready for them. There
-are mini stories to read, one so far: five more are planned, two for each
-level. The sections below say what changed.
+sentences and verb tenses now come when the player is ready for them.
+Articles and set phrases have rounds of their own, and so do the words that
+keep being missed. There are grammar lessons and mini stories, and of each
+only the first is written: the plan has two stories for each of the three
+levels. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -77,6 +79,33 @@ are as they are.
 - **A verb form says nothing about the verb.** Conjugation rounds used to
   move the verb's own card. Now each tense has review dates, and the verb is
   practised like any other word.
+- **A grammar lesson is finished by playing it to the end**, not by a score.
+  Its points come back until they stick, so a bad start costs nothing; the
+  summary then offers to read it again.
+- **The questions of a lesson are Tatoeba's sentences, never our own**, so
+  each one was written by somebody else, and Tilde can tell who can read it.
+  The explanations are our own. No native speaker has read them: they were
+  compared with two published grammars, and a second Claude answered every
+  question without the key. What it disputed was taken out.
+- **"Permanent or temporary" is not in the lesson on *ser* and *estar*.** It
+  is the rule most courses give, and it fails at once (*está muerto*, *es
+  joven*). The lesson says "qué es" and "cómo está" instead.
+- **An article never counts against its word**, nor a set phrase against
+  the words in it. Each has review dates of its own.
+- **El or la leans on the nouns that need it.** Three in four nouns take
+  the article their ending says, and are asked about now and then so that
+  the exceptions stay exceptions. *La mano* and *el problema* come up twelve
+  times as readily, *la noche* six.
+- **A set phrase waits for a sentence, not only for its words.** Of 1,134
+  phrases, 1,092 are asked about. A simulated player who opens the tenses as
+  advised has 17 of them open at 100 words, 109 at 300, 229 at 500 and 667 at
+  2,000. With every tense open it is 32 at 100 and 140 at 300.
+- **A few in every session, never many:** one question in a quick session,
+  two in a normal one, four in a deep one, in place of games. Whoever wants
+  more has a session of their own for it.
+- **A tricky word is asked in two ways the day it is shown again**, although
+  a word that has slipped is otherwise only read on that day. Its card has
+  just been on the screen, and one way alone is easily learned by heart.
 - **A story is ready at 95 known words in 100**, names among them. Fewer,
   and it is a puzzle more than a read. It is advice: any story can be opened.
 - **Reading a story grades no word.** It gives XP (20, and 10 for each
@@ -220,6 +249,12 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   hand. Expect a few that miss the everyday word.
 - Synonyms and phrases are Wiktionary's. They were read through, and the
   misleading ones listed; a rebuild from newer data can bring new ones.
+- Some nouns have the wrong article in the word database (*disco*), and some
+  phrases a gloss that says too little (*al lado*, "beside" only with *de*).
+  The app leaves them out by name (`NOT_ASKED` in `session/articles.rs` and
+  in `phrases.rs`), but Explorar shows them. The next rebuild should mend
+  them in `curation/genders.tsv` and `curation/bad_phrases.txt`; those two
+  lists say which.
 - "Preguntas dudosas" stays on the player's machine: nobody hears of a
   question until it is copied from there.
 - `round_log.session_id` restarts with the app, so it does not identify a

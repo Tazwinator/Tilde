@@ -7,7 +7,7 @@ use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 
 /// The rounds that are shown and not answered. They count in no session's
 /// rounds, in no accuracy and in no combo, and earn no XP.
-const NOT_ANSWERED: &[&str] = &["new_word"];
+const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase", "tricky_word"];
 
 /// Whether a round of this type is an answer, right or wrong.
 pub fn is_answered(round_type: &str) -> bool {
@@ -39,6 +39,7 @@ pub fn correct_answer_of(round: &Round) -> Option<String> {
         Round::Build { answer, .. } => Some(answer.clone()),
         Round::Cloze { options, answer_index, .. } => options.get(*answer_index as usize).cloned(),
         Round::Conjugation { answer, .. } => Some(answer.clone()),
+        Round::Article { article, noun, .. } => Some(format!("{article} {noun}")),
         _ => None,
     }
 }
@@ -171,5 +172,6 @@ pub fn session_summary(
         new_badges: badges,
         best_combo: session.best_combo,
         tense_check: None,
+        lesson: None,
     }
 }

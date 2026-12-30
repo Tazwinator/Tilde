@@ -4,6 +4,8 @@ import type {
   Badge,
   Disputed,
   ImportReport,
+  LessonInfo,
+  LessonText,
   Phrase,
   PlacementAnswer,
   PlacementItem,
@@ -118,6 +120,21 @@ export const api = {
   /** Five questions that open the tense if they go well ("Ya me lo sé"). */
   async startTenseCheck(key: string): Promise<SessionStart> {
     return invoke<SessionStart>("tense_check_start", { key });
+  },
+
+  /** The grammar lessons, in order, and how ready the player is for each. */
+  async listLessons(): Promise<LessonInfo[]> {
+    return invoke<LessonInfo[]>("lessons_list");
+  },
+
+  /** A lesson to read. */
+  async lesson(id: string): Promise<LessonText> {
+    return invoke<LessonText>("lesson_get", { id });
+  },
+
+  /** The questions of a lesson. Answering them all finishes it. */
+  async startLesson(id: string): Promise<SessionStart> {
+    return invoke<SessionStart>("lesson_start", { id });
   },
 
   /** The mini stories, easiest first. */

@@ -2,7 +2,7 @@
 
 use fsrs::{FSRS, MemoryState, NextStates};
 use rusqlite::{Connection, OptionalExtension};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 pub const DESIRED_RETENTION: f32 = 0.9;
 
@@ -11,6 +11,9 @@ pub const DESIRED_RETENTION: f32 = 0.9;
 /// that. Home, the level estimate, Explore and the stats all mean this.
 /// In parentheses, so it reads as one condition wherever it is put.
 pub const KNOWN: &str = "(state = 2 AND stability >= 21)";
+
+/// When today began, in SQL: a day starts at midnight where the player is.
+pub const TODAY: &str = "CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)";
 
 // Cards are keyed by word id, and a rebuilt dictionary can drop a word. Its
 // card stays in the database, untouched, and works again if the word returns;
@@ -35,6 +38,12 @@ pub enum Subject {
     Item { kind: &'static str, key: String },
 }
 
+impl From<i64> for Subject {
+    fn from(word_id: i64) -> Subject {
+        Subject::Word(word_id)
+    }
+}
+
 /// The FSRS state of a `Subject`, column for column as its row has it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Card {
@@ -49,6 +58,13 @@ pub struct Card {
 }
 
 impl Card {
+    /// Nothing is remembered yet, and it isn't in the deck.
+    const NEW: Card = Card { stability: 0.0, difficulty: 5.0, due_ts: 0.0, last_review_ts: None, reps: 0, lapses: 0, state: 0 };
+
+    pub fn is_due(&self) -> bool {
+        self.due_ts <= now()
+    }
+
     /// What FSRS has to go on. A card that was only introduced has no memory
     /// yet. One marked as known has, though it was never answered: going by
     /// `reps` here would schedule a known word as if it were brand new.
@@ -92,15 +108,7 @@ pub struct Graded {
 /// transaction.
 pub fn grade(conn: &Connection, subject: Subject, quality: i32, given: Option<&str>) -> rusqlite::Result<Graded> {
     let before = load(conn, &subject)?;
-    let card = before.clone().unwrap_or(Card {
-        stability: 0.0,
-        difficulty: 5.0,
-        due_ts: 0.0,
-        last_review_ts: None,
-        reps: 0,
-        lapses: 0,
-        state: 0,
-    });
+    let card = before.clone().unwrap_or(Card::NEW);
     let ns = next_states(&card);
     let chosen = match quality {
         1 => ns.again,
@@ -153,25 +161,26 @@ pub fn ungrade(conn: &Connection, graded: &Graded) -> rusqlite::Result<()> {
 
 const CARD_COLUMNS: &str = "stability, difficulty, due_ts, last_review_ts, reps, lapses, state";
 
+fn card_from_row(r: &rusqlite::Row) -> rusqlite::Result<Card> {
+    Ok(Card {
+        stability: r.get(0)?,
+        difficulty: r.get(1)?,
+        due_ts: r.get(2)?,
+        last_review_ts: r.get(3)?,
+        reps: r.get(4)?,
+        lapses: r.get(5)?,
+        state: r.get(6)?,
+    })
+}
+
 /// The card as it is now; `None` if there is none.
 pub fn load(conn: &Connection, subject: &Subject) -> rusqlite::Result<Option<Card>> {
-    let card = |r: &rusqlite::Row| {
-        Ok(Card {
-            stability: r.get(0)?,
-            difficulty: r.get(1)?,
-            due_ts: r.get(2)?,
-            last_review_ts: r.get(3)?,
-            reps: r.get(4)?,
-            lapses: r.get(5)?,
-            state: r.get(6)?,
-        })
-    };
     match subject {
         Subject::Word(id) => {
-            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE word_id = ?1"), [id], card)
+            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE word_id = ?1"), [id], card_from_row)
         }
         Subject::Item { kind, key } => {
-            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM items WHERE kind = ?1 AND key = ?2"), [kind, key.as_str()], card)
+            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM items WHERE kind = ?1 AND key = ?2"), [kind, key.as_str()], card_from_row)
         }
     }
     .optional()
@@ -208,36 +217,43 @@ fn remove(conn: &Connection, subject: &Subject) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Gives the word the memory of one known for months. On a card that is
-/// already there it only ever adds: a stronger memory or a later due date is
-/// kept, and so are the card's reps and lapses.
-pub fn mark_known(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
-    // the right-hand sides see the card as it was
-    conn.execute(
-        "INSERT INTO cards(word_id, stability, difficulty, due_ts, last_review_ts, reps, lapses, state)
-         VALUES (?1, 120.0, 4.5, ?2, ?3, 3, 0, 2)
-         ON CONFLICT(word_id) DO UPDATE SET
-           stability = MAX(stability, 120.0),
-           difficulty = CASE WHEN stability <= 0 THEN 4.5 ELSE difficulty END,
-           due_ts = MAX(due_ts, excluded.due_ts),
-           last_review_ts = excluded.last_review_ts,
-           state = 2",
-        rusqlite::params![word_id, now() + 180.0 * 86400.0, now()],
-    )?;
-    Ok(())
+/// Gives the word, or whatever it is, the memory of one known for months. On
+/// a card that is already there it only ever adds: a stronger memory or a
+/// later due date is kept, and so are the card's reps and lapses.
+pub fn mark_known(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::Result<()> {
+    let subject = subject.into();
+    let card = load(conn, &subject)?.unwrap_or(Card { reps: 3, ..Card::NEW });
+    let known = Card {
+        stability: card.stability.max(120.0),
+        difficulty: if card.stability <= 0.0 { 4.5 } else { card.difficulty },
+        due_ts: card.due_ts.max(now() + 180.0 * 86400.0),
+        last_review_ts: Some(now()),
+        state: 2,
+        ..card
+    };
+    save(conn, &subject, &known)
 }
 
 pub fn reset(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
     remove(conn, &Subject::Word(word_id))
 }
 
-pub fn introduce(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
-    conn.execute(
-        "INSERT OR IGNORE INTO cards(word_id, stability, difficulty, due_ts, last_review_ts, reps, lapses, state)
-         VALUES (?1, 0.0, 5.0, ?2, NULL, 0, 0, 1)",
-        rusqlite::params![word_id, now()],
-    )?;
+/// Gives a word, or whatever it is, a card that is due now. One that has a
+/// card keeps it.
+pub fn introduce(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::Result<()> {
+    let subject = subject.into();
+    if load(conn, &subject)?.is_none() {
+        save(conn, &subject, &Card { due_ts: now(), state: 1, ..Card::NEW })?;
+    }
     Ok(())
+}
+
+/// The cards of everything of one kind that is learned apart from words, by
+/// key.
+pub fn items(conn: &Connection, kind: &str) -> HashMap<String, Card> {
+    conn.prepare(&format!("SELECT {CARD_COLUMNS}, key FROM items WHERE kind = ?1"))
+        .and_then(|mut stmt| stmt.query_map([kind], |r| Ok((r.get(7)?, card_from_row(r)?)))?.collect())
+        .unwrap_or_default()
 }
 
 /// The `limit` cards due soonest among those due now.
@@ -247,6 +263,13 @@ pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec
         .unwrap();
     stmt.query_map([now()], |r| r.get(0))
         .map(|rows| rows.filter_map(|r| r.ok()).filter(|id| live.contains(id)).take(limit).collect())
+        .unwrap_or_default()
+}
+
+/// What is due now of one kind of `items`, by key, the longest due first.
+pub fn due_items(conn: &Connection, kind: &str) -> Vec<String> {
+    conn.prepare("SELECT key FROM items WHERE kind = ?1 AND due_ts <= ?2 ORDER BY due_ts")
+        .and_then(|mut stmt| stmt.query_map(rusqlite::params![kind, now()], |r| r.get(0))?.collect())
         .unwrap_or_default()
 }
 

@@ -3,16 +3,19 @@
   import { fade } from "svelte/transition";
   import { api } from "$lib/api";
   import { plural } from "$lib/format";
+  import { lessonToPropose } from "$lib/lessons";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
   import { storyToPropose } from "$lib/stories";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
-  import type { Badge, Profile, StoryInfo, TenseInfo } from "$lib/contract";
+  import type { Badge, LessonInfo, Profile, StoryInfo, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
   let badges = $state<Badge[]>([]);
   // a verb tense the player has the words for by now
   let tense = $state<TenseInfo | null>(null);
+  // and a lesson they can read
+  let lesson = $state<LessonInfo | null>(null);
   // a story that is an easy read by now
   let story = $state<StoryInfo | null>(null);
   let loaded = $state(false);
@@ -22,6 +25,8 @@
     { kind: "standard", emoji: "🎯", title: "Sesión normal", desc: "6 min · el dulce punto", mins: 6, accent: "from-grape-500 to-fuchsia-500" },
     { kind: "deep", emoji: "🌊", title: "Sesión profunda", desc: "12 min · sumérgete del todo", mins: 12, accent: "from-sky-500 to-indigo-500" },
     { kind: "review_only", emoji: "🔁", title: "Solo repaso", desc: "Repasa lo que ya casi sabes", mins: 4, accent: "from-emerald-400 to-teal-500" },
+    { kind: "articles_phrases", emoji: "🧲", title: "El, la y frases", desc: "4 min · «la mano», «a veces»…", mins: 4, accent: "from-rose-400 to-pink-600" },
+    { kind: "tricky_words", emoji: "🌶️", title: "Palabras difíciles", desc: "4 min · las que se te resisten", mins: 4, accent: "from-red-500 to-amber-500" },
   ] as const;
 
   $effect(() => {
@@ -29,10 +34,17 @@
   });
 
   async function load() {
-    const [p, b, t, s] = await Promise.all([api.profile(), api.listBadges(), api.listTenses(), api.listStories()]);
+    const [p, b, t, l, s] = await Promise.all([
+      api.profile(),
+      api.listBadges(),
+      api.listTenses(),
+      api.listLessons(),
+      api.listStories(),
+    ]);
     profile = p;
     badges = b;
     tense = tenseToPropose(t);
+    lesson = lessonToPropose(l);
     story = storyToPropose(s);
     loaded = true;
     if (await api.placementStatus() === null) {
@@ -45,6 +57,23 @@
     void goto(`/play?kind=${kind}`);
   }
 </script>
+
+{#snippet proposal(emoji: string, href: string, title: string, text: string)}
+  <button
+    class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
+    onclick={() => {
+      sfx.click();
+      void goto(href);
+    }}
+  >
+    <span class="text-4xl" aria-hidden="true">{emoji}</span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-xl font-extrabold">{title}</span>
+      <span class="block text-lg text-white/80">{text}</span>
+    </span>
+    <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+  </button>
+{/snippet}
 
 {#if loaded && profile}
   <div class="flex flex-col gap-8 phone:gap-6">
@@ -105,6 +134,7 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {#each CARDS as c (c.kind)}
           {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
+          {@const due = c.kind === "articles_phrases" ? profile.articlesPhrasesDue : profile.reviewsDue}
           <button
             class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
             onclick={() => play(c.kind)}
@@ -114,7 +144,11 @@
               <span class="block text-xl font-extrabold">{c.title}</span>
               <span class="block text-base text-white/60">{c.desc}</span>
               <span class="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
-                <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(profile.reviewsDue, "repaso", "repasos")}</span>
+                {#if c.kind === "tricky_words"}
+                  <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🌶️ {plural(profile.trickyWords, "palabra", "palabras")}</span>
+                {:else}
+                  <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(due, "repaso", "repasos")}</span>
+                {/if}
                 {#if fresh > 0}
                   <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-2.5 py-0.5 text-tubo-500">✨ {plural(fresh, "nueva", "nuevas")}</span>
                 {/if}
@@ -141,42 +175,33 @@
       </div>
     </section>
 
-    <!-- A new tense: proposed, and nothing waits for it -->
-    {#if tense}
+    <!-- A new lesson or a new tense, one at a time: proposed, and nothing
+      waits for it -->
+    {#if lesson}
+      {@render proposal(
+        "🧩",
+        `/grammar/lesson?id=${encodeURIComponent(lesson.id)}`,
+        "Una lección nueva",
+        `«${lesson.title.es}». Ya conoces sus palabras.`,
+      )}
+    {:else if tense}
       {@const texts = TENSE_TEXTS[tense.key]}
-      <button
-        class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
-        onclick={() => {
-          sfx.click();
-          void goto("/grammar");
-        }}
-      >
-        <span class="text-4xl" aria-hidden="true">🧩</span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-xl font-extrabold">Un tiempo nuevo: {texts.name.es.toLowerCase()}</span>
-          <span class="block text-lg text-white/80">«{texts.example.es}» Ya tienes palabras para usarlo.</span>
-        </span>
-        <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
-      </button>
+      {@render proposal(
+        "🧩",
+        "/grammar",
+        `Un tiempo nuevo: ${texts.name.es.toLowerCase()}`,
+        `«${texts.example.es}» Ya tienes palabras para usarlo.`,
+      )}
     {/if}
 
     <!-- A story that is an easy read by now, until it has been read -->
     {#if story}
-      {@const id = story.id}
-      <button
-        class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
-        onclick={() => {
-          sfx.click();
-          void goto(`/stories?id=${encodeURIComponent(id)}`);
-        }}
-      >
-        <span class="text-4xl" aria-hidden="true">📖</span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-xl font-extrabold">Una historia para ti: {story.title.es}</span>
-          <span class="block text-lg text-white/80">Ya conoces casi todas sus palabras.</span>
-        </span>
-        <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
-      </button>
+      {@render proposal(
+        "📖",
+        `/stories?id=${encodeURIComponent(story.id)}`,
+        `Una historia para ti: ${story.title.es}`,
+        "Ya conoces casi todas sus palabras.",
+      )}
     {/if}
 
     <!-- Badges strip -->

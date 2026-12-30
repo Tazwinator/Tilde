@@ -1,0 +1,265 @@
+# Ser o estar: qué es y cómo está
+= Ser or estar: what something is, and how it is
+
+En español hay dos verbos para «to be»: *ser* y *estar*. No son iguales.
+= Spanish has two verbs for “to be”: *ser* and *estar*. They are not the same.
+
+Con *ser* decimos qué es una persona o una cosa, y cómo es.
+= With *ser* we say what a person or a thing is, and what they are like.
+- Ana *es* mi amiga.
+= Ana is my friend.
+- Ana *es* alta y divertida.
+= Ana is tall and good fun.
+
+Con *estar* decimos cómo está: bien, mal, cansada, abierta, rota.
+= With *estar* we say how they are: well, unwell, tired, open, broken.
+- Hoy Ana *está* cansada.
+= Ana is tired today.
+- La puerta *está* abierta.
+= The door is open.
+
+Por eso hay dos preguntas:
+= That is why there are two questions:
+- ¿Cómo *es* Ana? Es alta y divertida.
+= What is Ana like? She is tall and good fun.
+- ¿Cómo *está* Ana? Está bien, gracias.
+= How is Ana? She is fine, thank you.
+
+¡Cuidado! El tiempo no importa. Eres joven solo unos años, pero *eres* joven. Un plato roto no cambia nunca, pero *está* roto.
+= Careful! How long it lasts does not matter. You are only young for a few years, but it is *eres*. A broken plate never changes, but it is *está*.
+
+
+## ser-que-es
+
+? Tom [es] mi amigo.
+= Tom is my friend.
+x está / eres / estás
+@ 576768 Shishir
+! Decimos quién es Tom: mi amigo. Para decir quién es alguien, *ser*.
+= We are saying who Tom is: my friend. To say who somebody is, use *ser*.
+
+? [Eres] una buena persona.
+= You are a good person.
+x Estás / Soy / Estoy
+@ 1545315 marcelostockle
+! Decimos qué eres: una persona, y buena. Para decir qué es alguien, *ser*.
+= We are saying what you are: a person, and a good one. To say what somebody is, use *ser*.
+
+? [Es] un problema.
+= It's a problem.
+x Está / Son / Están
+@ 2317262 Shishir
+! Decimos qué es: un problema. Para decir qué es algo, *ser*.
+= We are saying what it is: a problem. To say what something is, use *ser*.
+
+? Esta [es] mi madre.
+= This is my mother.
+x está / son / están
+@ 740598 chinopinyin
+! Decimos quién es: mi madre. Para decir quién es alguien, *ser*.
+= We are saying who she is: my mother. To say who somebody is, use *ser*.
+
+? [Somos] una familia.
+= We are a family.
+x Estamos / Son / Están
+@ 3209949 Dreamk33
+! Decimos qué somos: una familia. Para decir qué es algo, *ser*.
+= We are saying what we are: a family. To say what something is, use *ser*.
+
+? Yo [soy] profesor.
+= I'm a teacher.
+x estoy / eres / estás
+@ 354937 tatoerique
+! El trabajo dice qué es una persona: profesor, médica, actor. Por eso, *ser*.
+= A job says what a person is: a teacher, a doctor, an actor. That is why it is *ser*.
+
+? Ellos [son] médicos.
+= They're doctors.
+x están / es / está
+@ 1649186 alexmarcelo
+! El trabajo dice qué es una persona: médico, profesora, actor. Por eso, *ser*.
+= A job says what a person is: a doctor, a teacher, an actor. That is why it is *ser*.
+
+? Ella [es] estudiante.
+= She's a student.
+x está / soy / estoy
+@ 3084180 rcc
+! Decimos qué es ella: estudiante. No es para siempre, pero es *ser*.
+= We are saying what she is: a student. It is not for ever, but it is still *ser*.
+
+
+## estar-persona
+
+? [Estoy] bien, gracias.
+= I'm fine, thank you.
+x Soy / Estás / Eres
+@ 493008 Shishir
+! Con «bien» y «mal» decimos cómo está una persona. Por eso, *estar*.
+= With “bien” and “mal” we say how a person is. That is why it is *estar*.
+
+? ¿Cómo [están] todos?
+= How is everyone?
+x son / está / es
+@ 576618 Shishir
+! La pregunta es si están bien. «¿Cómo *son*?» es otra pregunta: ¿son altos?, ¿son divertidos?
+= The question is whether they are well. “¿Cómo *son*?” is another question: are they tall? are they fun?
+
+? Ahora [está] solo.
+= He is now on his own.
+x es / estoy / soy
+@ 1331674 Shishir
+! «Solo» dice cómo está él ahora, no cómo es. Por eso, *estar*.
+= “Solo” says how he is now, not what he is like. That is why it is *estar*.
+
+? ¿Cómo [está] tu madre?
+= How is your mother?
+x es / están / son
+@ 1238869 Shishir
+! La pregunta es si está bien. «¿Cómo *es* tu madre?» es otra pregunta: ¿es alta?, ¿es divertida?
+= The question is whether she is well. “¿Cómo *es* tu madre?” is another question: is she tall? is she fun?
+
+? ¿Cómo está la familia?
+= How is the family doing?
+x What is the family like? / Where is the family? / Who is in the family?
+@ 436134 lukaszpp
+! «¿Cómo *está*?» pregunta si todo va bien. «¿Cómo *es*?» pregunta otra cosa: ¿es grande?, ¿es pequeña?
+= “¿Cómo *está*?” asks whether all is well. “¿Cómo *es*?” asks something else: is it big? is it small?
+
+? Ahora [estoy] cansado.
+= I'm tired now.
+x soy / estás / eres
+@ 994275 hundo
+! «Cansado» dice cómo estás ahora, no cómo eres. Por eso, *estar*.
+= “Cansado” says how you are now, not what you are like. That is why it is *estar*.
+
+? Él [está] enfermo.
+= He is ill.
+x es / estoy / soy
+@ 758098 darinmex
+! «Enfermo» dice cómo está él: no está bien. Por eso, *estar*.
+= “Enfermo” says how he is: he is not well. That is why it is *estar*.
+
+? Los niños [están] dormidos.
+= The kids are asleep.
+x son / está / es
+@ 563787 Shishir
+! «Dormidos» dice cómo están los niños, no cómo son. Por eso, *estar*.
+= “Dormidos” says how the children are, not what they are like. That is why it is *estar*.
+
+? ¿[Estás] ocupado hoy?
+= Are you busy today?
+x Eres / Estoy / Soy
+@ 564574 darinmex
+! «Ocupado» dice cómo estás hoy, no cómo eres. Por eso, *estar*.
+= “Ocupado” says how you are today, not what you are like. That is why it is *estar*.
+
+
+## ser-como-es
+
+? Tu casa [es] grande.
+= Your house is big.
+x está / son / están
+@ 602554 Shishir
+! «Grande» dice cómo es la casa. Por eso, *ser*.
+= “Grande” says what the house is like. That is why it is *ser*.
+
+? ¿Cómo [es] tu casa?
+= What is your house like?
+x está / son / están
+@ 941909 Steicxi
+! «¿Cómo *es*?» pregunta por la casa: ¿es grande?, ¿es bonita? «¿Cómo *está*?» pregunta si está bien.
+= “¿Cómo *es*?” asks about the house: is it big? is it pretty? “¿Cómo *está*?” asks whether it is all right.
+
+? [Es] muy importante.
+= It's very important.
+x Está / Son / Están
+@ 838837 Munia
+! «Importante» dice cómo es una cosa. Por eso, *ser*.
+= “Importante” says what a thing is like. That is why it is *ser*.
+
+? ¿Cómo es usted?
+= What do you look like?
+x How are you? / Where are you? / Who are you?
+@ 670845 Natalia_16
+! «¿Cómo *es*?» pregunta por la persona: ¿es alta?, ¿es joven? Para «How are you?» decimos «¿Cómo *está*?».
+= “¿Cómo *es*?” asks about the person: are they tall? are they young? For “How are you?” we say “¿Cómo *está*?”.
+
+? El libro [es] fácil.
+= The book is easy.
+x está / son / están
+@ 536555 Shishir
+! «Fácil» y «difícil» dicen cómo es una cosa. Por eso, *ser*.
+= “Fácil” and “difícil” say what a thing is like. That is why it is *ser*.
+
+? Tu padre [es] alto.
+= Your father is tall.
+x está / son / están
+@ 445794 Shishir
+! «Alto» y «bajo» dicen cómo es una persona. Por eso, *ser*.
+= “Alto” and “bajo” say what a person is like. That is why it is *ser*.
+
+? Sus ojos [son] azules.
+= His eyes are blue.
+x están / es / está
+@ 553609 Shishir
+! El color dice cómo es una cosa: azul, verde, negra. Por eso, *ser*.
+= A colour says what a thing is like: blue, green, black. That is why it is *ser*.
+
+? John [es] inteligente.
+= John is clever.
+x está / eres / estás
+@ 8775695 adaycito
+! «Inteligente» dice cómo es una persona. Por eso, *ser*.
+= “Inteligente” says what a person is like. That is why it is *ser*.
+
+
+## estar-cosa
+
+? Todo [está] bien.
+= It's all right.
+x es / están / son
+@ 583945 darinmex
+! Con «bien» y «mal» decimos cómo está una cosa. Por eso, *estar*.
+= With “bien” and “mal” we say how a thing is. That is why it is *estar*.
+
+? Esto [está] muy mal.
+= This is very wrong.
+x es / están / son
+@ 1508846 marcelostockle
+! Con «bien» y «mal» decimos cómo está una cosa. Por eso, *estar*.
+= With “bien” and “mal” we say how a thing is. That is why it is *estar*.
+
+? Todo [está] listo.
+= Everything is ready.
+x es / están / son
+@ 579765 Shishir
+! «Listo» dice cómo está todo: ya podemos empezar. Por eso, *estar*.
+= “Listo” says how everything is: we can start now. That is why it is *estar*.
+
+? El teléfono [está] roto.
+= The telephone is broken.
+x es / están / son
+@ 1138269 nancy
+! «Roto» dice cómo está el teléfono: tiene un problema. Puede ser para siempre, pero es *estar*.
+= “Roto” says how the telephone is: it has a problem. It may be for ever, but it is *estar*.
+
+? El banco [está] cerrado.
+= The bank is closed.
+x es / están / son
+@ 3892205 marcelostockle
+! «Cerrado» y «abierto» dicen cómo está el banco, no cómo es. Por eso, *estar*.
+= “Cerrado” and “abierto” say how the bank is, not what it is like. That is why it is *estar*.
+
+? La ventana [está] abierta.
+= The window is open.
+x es / están / son
+@ 462989 lukaszpp
+! «Abierta» dice cómo está la ventana, no cómo es. Por eso, *estar*.
+= “Abierta” says how the window is, not what it is like. That is why it is *estar*.
+
+? La botella [está] vacía.
+= The bottle is empty.
+x es / están / son
+@ 2002628 bichodebola
+! «Vacía» y «llena» dicen cómo está la botella, no cómo es. Por eso, *estar*.
+= “Vacía” and “llena” say how the bottle is, not what it is like. That is why it is *estar*.

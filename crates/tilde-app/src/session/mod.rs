@@ -1,22 +1,28 @@
 //! Session generation, scoring and gamification.
 
+pub mod articles;
 mod conjugation;
+mod grammar;
 mod ladder;
 mod options;
+pub mod phrases;
 mod placement;
 mod rounds;
 mod score;
 pub mod teach;
+pub mod tricky;
 #[cfg(test)]
 mod tests;
 
 pub use conjugation::check_passed;
+pub use grammar::{lesson, Reads, LESSON_ROUNDS};
 pub use ladder::{Ladder, Rung};
 pub use placement::{cefr_estimate, placement_items, placement_result};
 pub use score::{answered_sql, award_badge, correct_answer_of, find_badge, is_answered, level_info, level_up, score_round, session_summary, ScoreOutcome};
 
 use crate::content::{ContentDb, Example};
 use crate::deck;
+use crate::lessons::{self, Lesson};
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
 use crate::tts::Tts;
@@ -72,8 +78,18 @@ impl Grades {
     /// What the rounds of an ordinary session are about.
     pub fn of(round: &Round) -> Grades {
         match round {
-            Round::NewWord { .. } => Grades::Nothing,
+            Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } => Grades::Nothing,
             Round::Match { .. } => Grades::Pairs,
+            // what the question is about, and none of its words
+            Round::Choice { grammar: Some(note), .. } | Round::Cloze { grammar: Some(note), .. } => {
+                Grades::One(deck::Subject::Item { kind: lessons::POINT, key: note.point.clone() })
+            }
+            // the phrase, not the words in it
+            Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } => {
+                Grades::One(phrases::subject(&phrase.es))
+            }
+            // the gender, not the word
+            Round::Article { word_id, .. } => Grades::One(articles::subject(*word_id)),
             Round::Choice { word_id, .. }
             | Round::Listen { word_id, .. }
             | Round::ListenType { word_id, .. }
@@ -114,6 +130,8 @@ pub struct Session {
     pub kind: SessionKind,
     /// The tense this session is the check of ("Ya me lo sé"), if it is one.
     pub check: Option<&'static Tense>,
+    /// The lesson this session is the practice of, if it is one.
+    pub lesson: Option<&'static Lesson>,
     pub rounds: Vec<Round>,
     pub round_types: Vec<&'static str>,
     /// What each round grades, by its index.
@@ -197,6 +215,9 @@ pub fn round_count(kind: SessionKind) -> usize {
         SessionKind::Deep => 34,
         SessionKind::Sidecar => 12,
         SessionKind::ReviewOnly => 20,
+        SessionKind::ArticlesPhrases => 12,
+        // at most: a card for each of ten words, and two questions
+        SessionKind::TrickyWords => 30,
     }
 }
 
@@ -204,7 +225,7 @@ pub fn round_count(kind: SessionKind) -> usize {
 /// when the player has enough words in the deck to fill its games.
 fn new_word_count(kind: SessionKind) -> usize {
     match kind {
-        SessionKind::ReviewOnly | SessionKind::Sidecar => 0,
+        SessionKind::ReviewOnly | SessionKind::Sidecar | SessionKind::ArticlesPhrases | SessionKind::TrickyWords => 0,
         _ => (round_count(kind) / 5).max(2),
     }
 }
@@ -281,6 +302,7 @@ fn by_length(sentences: Vec<Candidate>, longest: usize) -> Vec<Candidate> {
 
 struct GenCtx<'a> {
     content: &'a ContentDb,
+    index: &'a ReadingIndex,
     user: &'a Connection,
     tts: &'a Tts,
     definition_lang: String,
@@ -297,6 +319,7 @@ impl<'a> GenCtx<'a> {
     fn new(content: &'a ContentDb, index: &'a ReadingIndex, user: &'a Connection, tts: &'a Tts, definition_lang: &str) -> GenCtx<'a> {
         GenCtx {
             content,
+            index,
             user,
             tts,
             definition_lang: definition_lang.into(),
@@ -369,6 +392,24 @@ pub struct Generated {
     pub to_speak: Vec<String>,
 }
 
+impl Generated {
+    /// `to_speak`: the texts that aren't cached, in any order.
+    fn new(rounds: Rounds, to_speak: Vec<String>) -> Generated {
+        let (rounds, round_types): (Vec<Round>, Vec<_>) = rounds.into_iter().unzip();
+        // Generation order isn't play order (gen_mixed shuffles), so queue the
+        // texts in the order the rounds will be played, each once.
+        let queued: HashSet<String> = to_speak.into_iter().collect();
+        let mut seen = HashSet::new();
+        let to_speak = rounds
+            .iter()
+            .flat_map(spoken_texts)
+            .filter(|t| queued.contains(t) && seen.insert(t.clone()))
+            .collect();
+        let grades = rounds.iter().map(Grades::of).collect();
+        Generated { rounds, round_types, grades, to_speak }
+    }
+}
+
 pub fn generate(
     kind: SessionKind,
     content: &ContentDb,
@@ -382,20 +423,11 @@ pub fn generate(
     let rounds = match kind {
         SessionKind::Sidecar => gen_sidecar(&mut ctx, n),
         SessionKind::ReviewOnly => gen_reviews(&mut ctx, n),
+        SessionKind::ArticlesPhrases => gen_articles_phrases(&mut ctx, n),
+        SessionKind::TrickyWords => tricky::rounds(&mut ctx),
         _ => gen_mixed(&mut ctx, kind),
     };
-    let (rounds, round_types): (Vec<Round>, Vec<_>) = rounds.into_iter().unzip();
-    // Generation order isn't play order (gen_mixed shuffles), so queue the
-    // texts in the order the rounds will be played, each once.
-    let queued: HashSet<String> = ctx.to_speak.take().into_iter().collect();
-    let mut seen = HashSet::new();
-    let to_speak = rounds
-        .iter()
-        .flat_map(spoken_texts)
-        .filter(|t| queued.contains(t) && seen.insert(t.clone()))
-        .collect();
-    let grades = rounds.iter().map(Grades::of).collect();
-    Generated { rounds, round_types, grades, to_speak }
+    Generated::new(rounds, ctx.to_speak.take())
 }
 
 /// The five questions that open a tense for a player who knows it already.
@@ -410,7 +442,9 @@ pub fn tense_check(content: &ContentDb, user: &Connection, tense: &Tense) -> Gen
 /// What the player will hear in a round (what `audio()` was asked for).
 fn spoken_texts(round: &Round) -> Vec<String> {
     match round {
-        Round::NewWord { word, .. } => vec![word.lemma.clone()],
+        Round::NewWord { word, .. } | Round::TrickyWord { word, .. } => vec![word.lemma.clone()],
+        Round::NewPhrase { phrase, .. } => vec![phrase.es.clone()],
+        Round::Article { article, noun, .. } => vec![format!("{article} {noun}")],
         Round::Choice { prompt, prompt_lang, options, answer_index, .. } => {
             if prompt_lang == "es" {
                 vec![prompt.clone()]
@@ -480,6 +514,42 @@ fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
     rounds
 }
 
+/// Up to `n` questions on genders and set phrases, about as many of each, and
+/// more of one where there are too few of the other. First those on phrases
+/// that are new, each after the card that shows it, and then the rest. `ahead`
+/// fills up with what isn't due yet. The rounds are numbered from `first_id`.
+fn articles_and_phrases(ctx: &mut GenCtx, first_id: i64, n: usize, most_new: usize, ahead: bool) -> (Rounds, Rounds) {
+    let nouns = articles::to_ask(ctx, n, ahead);
+    let half = n / 2 + usize::from(n % 2 == 1 && random().is_multiple_of(2));
+    let phrases = phrases::to_ask(ctx, n - half.min(nouns.len()), most_new, ahead);
+    let nouns = nouns.into_iter().take(n - phrases.new.len() - phrases.known.len());
+
+    let mut met = Rounds::new();
+    for phrase in phrases.new {
+        met.extend(phrases::meet(ctx, first_id + met.len() as i64, phrase));
+    }
+    let first_id = first_id + met.len() as i64;
+    let mut asked = Rounds::new();
+    for noun in nouns {
+        asked.push(articles::round(ctx, first_id + asked.len() as i64, &noun));
+    }
+    for phrase in phrases.known {
+        asked.push(phrases::ask(ctx, first_id + asked.len() as i64, phrase));
+    }
+    (met, asked)
+}
+
+/// How many genders and set phrases are due again.
+pub fn articles_phrases_due(user: &Connection, content: &ContentDb) -> usize {
+    articles::due(user, content) + phrases::due(user, content)
+}
+
+fn gen_articles_phrases(ctx: &mut GenCtx, n: usize) -> Rounds {
+    let (mut rounds, asked) = articles_and_phrases(ctx, 0, n, n / 4, true);
+    rounds.extend(shuffle(asked));
+    rounds
+}
+
 /// The games of a session as they are dealt out: each word gets one that it
 /// is ready for (see `ladder`), and the kind that has come up least so far.
 struct Mix {
@@ -524,6 +594,12 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
     // card is created when the intro is answered, so an abandoned session
     // leaves no half-seen words behind.
     let mut head: Rounds = Vec::new();
+    // A few questions on genders and set phrases, out of the games' share.
+    // Chosen before there are new words: a phrase made of those can wait.
+    let extras = (n_games + 1) / 4;
+    let (met, asked) = articles_and_phrases(ctx, 0, extras, extras.div_ceil(3), false);
+    let extras = met.len() / 2 + asked.len();
+    let first_id = (met.len() + asked.len()) as i64;
     let mut game_pool: Vec<WordCard> = Vec::new();
     let planned = planned_new_words(kind, learn_words.len());
     let mut next_words = NextWords::new(ctx.content, &ctx.reader, planned);
@@ -533,7 +609,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
         // it, and so may those of the words that come after
         ctx.reader.meet(w.word_id);
         let (example_es, example_en) = ctx.example_for_card(w.word_id);
-        let id = head.len() as i64;
+        let id = first_id + head.len() as i64;
         let audio_base64 = ctx.audio(&w.lemma);
         head.push((Round::NewWord { id, word: w.clone(), example_es, example_en, audio_base64 }, "new_word"));
         head.push(choice_round(ctx, id + 1, &w, Shown::Meaning));
@@ -545,10 +621,13 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
     // guess, and its answer would be graded as if it weren't. A deck too
     // small to fill the games makes a shorter session.
     game_pool.extend(learn_words);
-    let first_id = head.len() as i64;
+    let first_id = first_id + head.len() as i64;
+    head.extend(met);
     let mut tail = conjugation::practice(ctx, first_id, (n_games / 6).max(1));
+    let next_id = first_id + tail.len() as i64;
+    tail.extend(grammar::practice(ctx, next_id, (n_games / 6).max(1)));
     let mut mix = Mix { dealt: HashMap::new(), dictations_left: (n_games / 6).max(1) };
-    for w in pick(&game_pool, n_games - tail.len()) {
+    for w in pick(&game_pool, n_games.saturating_sub(extras + tail.len())) {
         let id = first_id + tail.len() as i64;
         tail.extend(mix.deal(ctx, id, &w));
     }
@@ -571,6 +650,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
         let id = first_id + tail.len() as i64;
         tail.extend(ctx.review_card(id, word_id));
     }
+    tail.extend(asked);
 
     // the new words first, in their order; the rest in any
     head.extend(shuffle(tail));

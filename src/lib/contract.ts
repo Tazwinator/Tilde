@@ -1,6 +1,12 @@
 // Wire contract mirroring crates/tilde-core/src/types.rs (serde camelCase).
 
-export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only";
+/** A text and its English. */
+export interface Bilingual {
+  es: string;
+  en: string;
+}
+
+export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words";
 
 export interface LevelInfo {
   level: number;
@@ -27,6 +33,8 @@ export interface Profile {
   cefrEstimate: string;
   reviewsDue: number;
   newWordsByKind: Record<string, number>; // per session kind: how many new words it would introduce
+  articlesPhrasesDue: number; // articles and set phrases to go over again; not in reviewsDue
+  trickyWords: number; // words the player keeps missing, as many as a session goes over
   daysSinceLastSession: number;
   sessionsTotal: number;
   badgesCount: number;
@@ -57,25 +65,48 @@ export interface MatchPair {
   en: string;
 }
 
+/** A set phrase in a round, with what it means. */
+export interface PhraseCard {
+  es: string;
+  en: string;
+}
+
+/** The word that another one is mistaken for. */
+export interface MixedUp {
+  word: WordCard;
+  exampleEs: string | null;
+  exampleEn: string | null;
+}
+
 export type Round =
   | ({ type: "new_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
-  | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null })
+  | ({ type: "new_phrase"; id: number; phrase: PhraseCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
+  | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; grammar: GrammarNote | null; phrase: PhraseCard | null })
+  | ({ type: "article"; id: number; wordId: number; noun: string; gloss: string; article: string; gender: string; ending: string | null; exception: boolean; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })
   | ({ type: "listen"; id: number; wordId: number; es: string; audioBase64: string | null; options: string[]; answerIndex: number })
   | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
-  | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number })
+  | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
+
+/** What a question about grammar is about. */
+export interface GrammarNote {
+  point: string;
+  /** why the right answer is right, for whoever missed it */
+  why: Bilingual;
+}
 
 export interface RoundResult {
   roundIndex: number;
   correct: boolean;
   durationMs: number;
   /**
-   * review_card rounds: the FSRS grade, 1..4. new_word rounds: 4 says the
-   * player knows the word already ("Ya me la sé"); any other value, or none,
-   * introduces it.
+   * review_card rounds: the FSRS grade, 1..4. new_word and new_phrase
+   * rounds: 4 says the player knows it already ("Ya me la sé"); any other
+   * value, or none, introduces it.
    */
   quality?: number | null;
   missedWordIds?: number[]; // match rounds: pairs the player got wrong at least once
@@ -122,13 +153,15 @@ export interface SessionSummary {
   rounds: number;
   correct: number;
   minutes: number;
-  newWords: string[];
+  newWords: string[]; // and the new set phrases
   accuracy: number;
   levelUp: LevelInfo | null;
   newBadges: Badge[];
   bestCombo: number;
   /** how it went, if the session was the check of a tense */
   tenseCheck: TenseCheck | null;
+  /** the lesson the session was the practice of, if it was finished */
+  lesson: LessonDone | null;
 }
 
 /** The verb tenses, in the order they open. */
@@ -151,10 +184,39 @@ export interface TenseCheck {
   passed: boolean;
 }
 
-/** A text and its English. */
-export interface Bilingual {
-  es: string;
-  en: string;
+/** A lesson in the list of them, which is in the order to take them in. */
+export interface LessonInfo {
+  id: string;
+  title: Bilingual;
+  finished: boolean;
+  /** how many questions it asks */
+  questions: number;
+  /** how many of those the player could read now: they have met every word */
+  readable: number;
+  /** the key of the tense it opens */
+  opens: string | null;
+}
+
+/** A lesson to read. */
+export interface LessonText {
+  id: string;
+  title: Bilingual;
+  parts: LessonPart[];
+  questions: number;
+  /** who wrote the sentences of its questions, on Tatoeba */
+  authors: string[];
+}
+
+/** A paragraph and its examples. What is between asterisks stands out. */
+export interface LessonPart {
+  text: Bilingual;
+  examples: Bilingual[];
+}
+
+export interface LessonDone {
+  id: string;
+  /** the key of the tense that it opened just now */
+  opened: string | null;
 }
 
 /** A story, as the list of them has it. */

@@ -28,9 +28,13 @@ const both = (es: string, en: string): string => [es, en].filter((s) => s !== ""
 export function describeDisputed(d: Disputed): DisputedText {
   const q = d.question ?? {};
   const options = texts(q.options);
-  const expected = typeof q.answerIndex === "number" ? options[q.answerIndex] : text(q.answer);
+  const expected = typeof q.answerIndex === "number" ? options[q.answerIndex] : text(q.answer) || text(q.article);
   let asked = "";
-  switch (d.roundType) {
+  // a question about a set phrase is one of two kinds of round
+  switch (d.roundType === "phrase" ? text(q.type) : d.roundType) {
+    case "article":
+      asked = both(`¿«El» o «la»? ___ ${text(q.noun)}`, text(q.gloss));
+      break;
     case "choice":
       // the prompt may be English or, with "Español primero", a definition
       asked = `${q.promptLang === "es" ? "¿Qué" : "¿Qué palabra"} significa «${text(q.prompt)}»?`;

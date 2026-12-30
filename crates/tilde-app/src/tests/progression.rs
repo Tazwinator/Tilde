@@ -11,10 +11,10 @@ use crate::tenses::{by_shown, TENSES};
 const DAY: i64 = 86_400;
 
 /// What the dictionary says of the written forms: (word, tag) for each.
-struct Forms(HashMap<String, Vec<(i64, String)>>);
+pub(super) struct Forms(HashMap<String, Vec<(i64, String)>>);
 
 impl Forms {
-    fn read(app: &TestApp) -> Forms {
+    pub(super) fn read(app: &TestApp) -> Forms {
         let content = app.state().content.lock().unwrap();
         let mut stmt = content.conn.prepare("SELECT form, word_id, tag FROM forms").unwrap();
         let mut forms: HashMap<String, Vec<(i64, String)>> = HashMap::new();
@@ -27,7 +27,7 @@ impl Forms {
 
     /// What in a sentence a player who has `met` these words and has these
     /// tenses `open` can't know.
-    fn unknown_in(&self, sentence: &str, met: &HashSet<i64>, open: &HashSet<String>) -> Vec<String> {
+    pub(super) fn unknown_in(&self, sentence: &str, met: &HashSet<i64>, open: &HashSet<String>) -> Vec<String> {
         let is_open = |tag: &str| {
             let table = tag.split('|').next().unwrap();
             TENSES.iter().find(|t| t.tables.contains(&table)).is_none_or(|t| open.contains(t.key))
@@ -50,7 +50,8 @@ fn length(sentence: &str) -> usize {
 /// What thirty days came to.
 #[derive(Default)]
 struct Month {
-    /// Rounds of each kind; a choice that asks for the Spanish is "recall".
+    /// Rounds of each kind; a choice that asks for the Spanish is "recall",
+    /// and one about a set phrase a "phrase", or a "gap" in a sentence.
     rounds: HashMap<String, usize>,
     /// Every sentence shown, and how many times.
     sentences: HashMap<String, usize>,
@@ -58,9 +59,15 @@ struct Month {
     bare_cards: usize,
     cards: usize,
     new_words: Vec<tilde_core::types::WordCard>,
+    /// The set phrases shown, and the day they came up.
+    phrases: HashMap<String, i64>,
     /// How often each tense was asked, and on which day it opened.
     asked: HashMap<String, usize>,
     opened: HashMap<String, i64>,
+    /// The day each lesson was taken, and how often what they taught came
+    /// back.
+    lessons: HashMap<String, i64>,
+    grammar: usize,
 }
 
 impl Month {
@@ -73,9 +80,12 @@ impl Month {
     /// What is promised to everybody, whatever they knew.
     fn check(&self) {
         // some of every kind of round
-        for kind in ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card"] {
-            let n = self.rounds.get(kind).copied().unwrap_or(0);
-            assert!(n >= 12, "{n} {kind} rounds in a month: {:?}", self.rounds);
+        let kinds = ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card", "article"];
+        for (kinds, least) in [(&kinds[..], 12), (&["new_phrase", "phrase", "gap"], 4)] {
+            for kind in kinds {
+                let n = self.rounds.get(*kind).copied().unwrap_or(0);
+                assert!(n >= least, "{n} {kind} rounds in a month: {:?}", self.rounds);
+            }
         }
         // nearly every card with a sentence, and not always the same one
         assert!(self.bare_cards * 20 <= self.cards, "{} of {} cards without a sentence", self.bare_cards, self.cards);
@@ -90,11 +100,16 @@ impl Month {
         for (tense, day) in &self.opened {
             assert!(*day > 20 || self.asked.contains_key(tense), "the {tense} opened on day {day}: {:?}", self.asked);
         }
+        // what a lesson taught comes back, and is not all there is
+        for (lesson, day) in &self.lessons {
+            assert!(*day > 20 || (4..=30).contains(&self.grammar), "{lesson} on day {day}: {} questions since", self.grammar);
+        }
     }
 }
 
 /// Plays a session a day for a month. The player answers 17 questions in 20
-/// right, and opens each tense as soon as they are advised to.
+/// right, and takes each lesson and opens each tense as soon as they are
+/// advised to.
 fn play_a_month(app: &TestApp) -> Month {
     let forms = Forms::read(app);
     let state = app.state();
@@ -109,6 +124,14 @@ fn play_a_month(app: &TestApp) -> Month {
         for key in &open {
             month.opened.entry(key.clone()).or_insert(day);
         }
+        for lesson in lessons_list(state).into_iter().filter(|l| !l.finished && l.readable == l.questions) {
+            let start = lesson_start(state, lesson.id.clone()).unwrap();
+            for i in 0..start.rounds.len() {
+                submit(app, &start, i, i % 5 > 0, 8000, None).unwrap();
+            }
+            session_finish(state, start.session_id).lesson.unwrap();
+            month.lessons.insert(lesson.id, day);
+        }
         // as the day begins: every word met, how well it has stuck, and
         // whether it was ever answered right
         let mut met: HashSet<i64> = user(app, deck::card_ids);
@@ -117,9 +140,9 @@ fn play_a_month(app: &TestApp) -> Month {
             let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             rows.map(|r| r.unwrap()).collect()
         });
-        let recognised: HashSet<i64> = user(app, |conn| {
-            let mut stmt = conn.prepare("SELECT word_id FROM reviews WHERE grade > 1").unwrap();
-            let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        let recognised: HashMap<i64, i64> = user(app, |conn| {
+            let mut stmt = conn.prepare("SELECT word_id, COUNT(*) FROM reviews WHERE grade > 1 GROUP BY word_id").unwrap();
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             rows.map(|r| r.unwrap()).collect()
         });
         let start = session_start(state, SessionKind::Standard);
@@ -128,7 +151,16 @@ fn play_a_month(app: &TestApp) -> Month {
                 assert!(met.insert(word.word_id), "day {day}: {} is introduced again", word.lemma);
                 month.new_words.push(word.clone());
             }
+            let grammar = matches!(round, Round::Choice { grammar: Some(_), .. } | Round::Cloze { grammar: Some(_), .. });
             let sentence = match round {
+                Round::Choice { prompt, .. } if grammar => Some(prompt.clone()),
+                Round::NewPhrase { phrase, example_es, .. } => {
+                    let unknown = forms.unknown_in(&phrase.es, &met, &open);
+                    assert!(unknown.is_empty(), "day {day}, {} words: {unknown:?} in \"{}\"", met.len(), phrase.es);
+                    assert!(month.phrases.insert(phrase.es.clone(), day).is_none(), "day {day}: {} is introduced again", phrase.es);
+                    assert!(example_es.is_some(), "no sentence for {}", phrase.es);
+                    example_es.clone()
+                }
                 Round::NewWord { example_es, .. } | Round::ReviewCard { example_es, .. } => {
                     if day > 1 {
                         month.cards += 1;
@@ -150,14 +182,27 @@ fn play_a_month(app: &TestApp) -> Month {
 
             // the ladder: heard once recognised, written once it has stuck
             let mut kind = serde_json::to_value(round).unwrap()["type"].as_str().unwrap().to_string();
+            if grammar {
+                assert!(!month.lessons.is_empty(), "day {day}: a question about grammar before any lesson");
+                month.grammar += 1;
+                kind = "grammar".into();
+            }
             if matches!(round, Round::Choice { prompt_lang, .. } if prompt_lang == "en") {
                 kind = "recall".into();
+            }
+            // a phrase is shown, then known for its meaning, then missing
+            // from a sentence, on another day
+            if let Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } = round {
+                let shown = month.phrases.get(&phrase.es).unwrap_or_else(|| panic!("day {day}: {} was never shown", phrase.es));
+                kind = if matches!(round, Round::Cloze { .. }) { "gap".into() } else { "phrase".into() };
+                assert!(kind == "phrase" || *shown < day, "day {day}: a gap for a phrase that is new today");
             }
             for word in quizzed(round) {
                 assert!(met.contains(&word), "day {day}: a {kind} for a word never shown");
                 let stability = stuck.get(&word).copied().unwrap_or(0.0);
                 let ready = match kind.as_str() {
-                    "recall" | "listen" | "cloze" => recognised.contains(&word) || stability >= 10.0,
+                    "recall" | "listen" | "cloze" => recognised.contains_key(&word) || stability >= 10.0,
+                    "article" => recognised.get(&word).is_some_and(|times| *times >= 2) || stability >= 10.0,
                     "build" | "listen_type" | "conjugation" => stability >= 4.0,
                     _ => true,
                 };
@@ -171,7 +216,7 @@ fn play_a_month(app: &TestApp) -> Month {
             *month.rounds.entry(kind).or_default() += 1;
 
             answered += 1;
-            let right = matches!(round, Round::NewWord { .. }) || answered * 7 % 20 >= 3;
+            let right = matches!(round, Round::NewWord { .. } | Round::NewPhrase { .. }) || answered * 7 % 20 >= 3;
             let quality = matches!(round, Round::ReviewCard { .. }).then_some(if right { 3 } else { 1 });
             submit(app, &start, i, right, 8000, quality).unwrap();
         }
@@ -213,6 +258,7 @@ fn a_month_from_nothing() {
     assert!((2.7..4.3).contains(&month.length()), "{:.1} words a sentence", month.length());
     assert_eq!(month.opened["presente"], 1);
     assert!(month.opened.len() == 2 && month.opened["perfecto"] > 20, "{:?}", month.opened);
+    assert!(month.lessons.is_empty(), "{:?}", month.lessons);
 }
 
 #[test]
@@ -220,6 +266,7 @@ fn a_month_from_a_few_hundred_words() {
     let month = play_a_month(&player_who_knows(300));
     month.check();
     assert!((4.0..6.5).contains(&month.length()), "{:.1} words a sentence", month.length());
+    assert_eq!(month.lessons["ser-estar"], 1);
 }
 
 #[test]
@@ -227,5 +274,6 @@ fn a_month_from_two_thousand_words() {
     let month = play_a_month(&player_who_knows(2_000));
     month.check();
     assert_eq!(month.opened.len(), TENSES.len());
+    assert_eq!(month.lessons.len(), crate::lessons::all().len());
     assert!(month.length() > 6.2, "{:.1} words a sentence", month.length());
 }

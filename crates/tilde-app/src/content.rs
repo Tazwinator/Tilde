@@ -354,6 +354,27 @@ impl ContentDb {
             .ok()
     }
 
+    /// The ids of the example sentences with these numbers on Tatoeba, by
+    /// number. One that the dictionary doesn't have is left out.
+    pub fn by_tatoeba_number(&self, numbers: impl Iterator<Item = i64>) -> HashMap<i64, i64> {
+        let wanted: HashSet<i64> = numbers.collect();
+        // read through once: there is no index on `reference`
+        self.conn
+            .prepare("SELECT CAST(reference AS INTEGER), id FROM sentences WHERE source = 'tatoeba'")
+            .and_then(|mut stmt| {
+                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.filter(|row| !matches!(row, Ok((number, _)) if !wanted.contains(number))).collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// What an example sentence says, in Spanish and in English.
+    pub fn sentence(&self, sentence_id: i64) -> Option<(String, String)> {
+        self.conn
+            .query_row("SELECT es, COALESCE(en, '') FROM sentences WHERE id = ?1", [sentence_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .ok()
+    }
+
     /// The words that mean the same as this one, under the part of its
     /// meaning they share: "pasar" is "suceder" in "to happen", and no
     /// synonym of it in "to pass". The meanings come in the order its gloss
@@ -411,9 +432,14 @@ impl ContentDb {
             }
         };
         let mut found: Vec<(u8, Phrase)> =
-            self.phrases("ORDER BY p.id", []).into_iter().filter_map(|p| Some((tier(&p)?, p))).collect();
+            self.every_phrase().into_iter().filter_map(|p| Some((tier(&p)?, p))).collect();
         found.sort_by_key(|(tier, _)| *tier);
         found.into_iter().take(limit).map(|(_, phrase)| phrase).collect()
+    }
+
+    /// Every set phrase there is, commonest first.
+    pub fn every_phrase(&self) -> Vec<Phrase> {
+        self.phrases("ORDER BY p.id", [])
     }
 
     fn phrases(&self, rest: &str, params: impl rusqlite::Params) -> Vec<Phrase> {

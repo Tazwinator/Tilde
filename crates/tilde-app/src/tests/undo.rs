@@ -45,7 +45,7 @@ fn with_deck(app: &TestApp, n: usize) {
     });
 }
 
-/// A session of the given rounds, all of them about words.
+/// A session of the given rounds.
 fn session_of(app: &TestApp, rounds: Vec<(Round, &'static str)>) -> SessionStart {
     let start = session_start(app.state(), SessionKind::Standard);
     let (rounds, round_types): (Vec<_>, Vec<_>) = rounds.into_iter().unzip();
@@ -66,6 +66,8 @@ fn choice(id: i64, word_id: i64) -> (Round, &'static str) {
         options: vec!["house".into(), "dog".into()],
         answer_index: 0,
         audio_base64: Some("UklGRg==".into()),
+        grammar: None,
+        phrase: None,
     };
     (round, "choice")
 }
@@ -93,6 +95,34 @@ fn build(id: i64, word_id: i64) -> (Round, &'static str) {
         answer: "Ella come pan.".into(),
     };
     (round, "build")
+}
+
+fn cloze(id: i64, word_id: i64) -> (Round, &'static str) {
+    let round = Round::Cloze {
+        id,
+        word_id,
+        sentence_es: "Ella ___ pan.".into(),
+        sentence_en: "She eats bread.".into(),
+        options: vec!["come".into(), "bebe".into(), "mira".into()],
+        answer_index: 0,
+        grammar: None,
+        phrase: None,
+    };
+    (round, "cloze")
+}
+
+fn conjugation(id: i64, word_id: i64) -> (Round, &'static str) {
+    let round = Round::Conjugation {
+        id,
+        word_id,
+        verb: "comer".into(),
+        tense: "presente".into(),
+        person: "yo".into(),
+        answer: "como".into(),
+        hint: "c___".into(),
+        twins: vec![],
+    };
+    (round, "conjugation")
 }
 
 fn pairs(id: i64, words: &[i64]) -> (Round, &'static str) {
@@ -147,7 +177,7 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
             for (i, round) in start.rounds.iter().enumerate() {
                 // every third one is right, so that the next starts with
                 // something to lose
-                if matches!(round, Round::NewWord { .. }) || i % 3 == 0 {
+                if matches!(round, Round::NewWord { .. } | Round::NewPhrase { .. }) || i % 3 == 0 {
                     answer(app, &start, i, true);
                     continue;
                 }
@@ -167,10 +197,12 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
             }
             session_finish(app.state(), start.session_id);
         }
-        // then each kind for certain, on a card with a past and on one without
+        // then those that chance can leave out, on a card with a past and on
+        // one without
         let words = deck_words(app, 60);
         for word in [words[0], words[59]] {
-            for round in [choice(0, word), dictation(0, word), build(0, word), pairs(0, &[word, words[1], words[2]])] {
+            let several = pairs(0, &[word, words[1], words[2]]);
+            for round in [choice(0, word), cloze(0, word), dictation(0, word), build(0, word), conjugation(0, word), several] {
                 let start = session_of(app, vec![round]);
                 let before = learned(app);
                 give(app, &start, 0, RoundResult { missed_word_ids: vec![word, words[1], words[2]], ..result(false) });
