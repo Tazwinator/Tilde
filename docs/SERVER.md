@@ -135,6 +135,12 @@ downloads a backup, every listed one has a "Descargar" link, and "Restaurar
 desde archivo…" uploads one. A backup from the desktop app restores here and
 the other way round.
 
+Before a new version changes the progress file, it keeps a copy there for
+good, `tilde-before-update-…zip`. An older version can't open the file after
+that. To go back to one, stop Tilde, put the `user.db` in that zip in place of
+`tilde_user.db`, and delete `tilde_user.db-wal` and `tilde_user.db-shm`. What
+was played since the update is lost.
+
 That is one disk. Let Proxmox back the whole container up (Datacenter,
 Backup), or export a backup now and then.
 

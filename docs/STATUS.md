@@ -8,7 +8,8 @@ usual jobs. How the code works is in [ARCHITECTURE.md](ARCHITECTURE.md);
 this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
-(schema 4, 2026-12-30). The sections below say what changed.
+(schema 4, 2026-12-30), and mistakes got kinder in every round. The sections
+below say what changed.
 
 ## What the round of fixes covered
 
@@ -39,6 +40,22 @@ are as they are.
   comes. A right answer keeps it known; a wrong one lowers it.
 - **Known words are practised too.** Games draw on the whole deck, words
   from placement included, and a miss lowers the word's strength.
+- **A miss may be Tilde's fault.** Another word can be right too, a voice
+  can swallow a syllable, a finger can slip. So every round waits after a
+  miss, and "No ha sido culpa mía" is believed without asking why. Saying
+  why is a favour: it lists the question in Ajustes, to be looked into.
+- **An undo keeps the XP and the time**, because a level reached with them
+  has been shown already. It leaves the accuracy as if the round had never
+  been asked: not a miss, and not a right answer either.
+- **A sentence in another order isn't held against its word.** All the words
+  were on the screen, and Spanish order is often free. It is still a miss
+  for the session.
+- **A missing accent is forgiven in a verb form**, unless it makes another
+  form of that verb: *hablo* for *habló* is a different answer, *comio* for
+  *comió* is a slip.
+- **One migration for several features.** `items` and `finished` came before
+  anything uses them, because each change to the progress file is one that
+  an older Tilde can't open.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.
@@ -158,6 +175,8 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   hand. Expect a few that miss the everyday word.
 - Synonyms and phrases are Wiktionary's. They were read through, and the
   misleading ones listed; a rebuild from newer data can bring new ones.
+- "Preguntas dudosas" stays on the player's machine: nobody hears of a
+  question until it is copied from there.
 - `round_log.session_id` restarts with the app, so it does not identify a
   session across runs. Nothing reads it.
 

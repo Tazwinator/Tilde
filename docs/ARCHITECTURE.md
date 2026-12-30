@@ -112,6 +112,9 @@ resolves the app data directory, and:
    - A file is set aside only on proof of damage. One from a newer Tilde is
      refused with a message and left as it is; a check that couldn't run
      proves nothing.
+   - Before a new Tilde changes the schema (`db::migrate`), a copy of the
+     progress as it was goes to the backups (`backup::before_update`). If it
+     can't be written, nothing is changed and Tilde doesn't start.
    - Recovery recovers nothing if the newest backup is one made before a
      reset or a restore. The player's last act was deliberate, and undoing
      it is theirs to choose in Settings; they start fresh and are told so.
@@ -128,7 +131,8 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Area | Commands |
 | --- | --- |
 | Profile and settings | `profile_get`, `settings_get`, `settings_set`, `badges_list` |
-| Play | `session_start`, `round_submit`, `session_finish` |
+| Play | `session_start`, `round_submit`, `round_undo`, `session_finish` |
+| Unfair questions | `disputed_list`, `disputed_remove` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
 | Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
 | Speech | `tts_speak`, `tts_info` |
@@ -141,7 +145,8 @@ Their argument and result types live in `crates/tilde-core/src/types.rs`
 `src/lib/contract.ts`. Two tests read `contract.ts` and fail if the two
 drift apart: `round_wire_format_matches_contract_ts` for the `Round`
 variants, and `stats_word_and_sentence_wire_formats_match_contract_ts` for
-`WordHit`, `SentencePage`, `StatsData`, `BackupProblem` and `BackupFolder`.
+`WordHit`, `SentencePage`, `StatsData`, `Disputed`, `BackupProblem` and
+`BackupFolder`.
 
 Where there is nothing to say yet, the wire says `null` and not a zero that
 would read as an answer: `StatsData.accuracyAllTime` is null until a round
@@ -219,17 +224,23 @@ progress is in this one file, which is why backups are simple.
 | Table | Holds |
 | --- | --- |
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
-| `reviews` | Every grade given, for history and stats |
+| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. Nothing uses it yet: it is there for a noun's gender, set phrases, grammar and tenses. A key is a text or a word's id, never `phrases.id`, which every rebuild of the word database hands out anew |
+| `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
 | `events` | One row per session: XP, seconds played, kind. Total XP is `SUM(xp)` |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
+| `finished` | Lessons and stories got through, a row each time. Nothing uses it yet either |
+| `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
 | `settings` | Key/value: definition language, session length, sound, the placement result and the rank it cut at |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
-`PRAGMA user_version` records how many have run. Today there are two: the
-schema, and a data fix that takes "Termina tu primera sesión" back from a
-player who was given it for the placement quiz alone. `db::migrate` runs
+`PRAGMA user_version` records how many have run. Today there are three: the
+schema, a data fix that takes "Termina tu primera sesión" back from a
+player who was given it for the placement quiz alone, and the tables
+`items`, `finished` and `disputed` with `reviews.given`. `db::TABLES` says
+which version brought each table: a backup is checked against the tables of
+its own version, not of the newest. `db::migrate` runs
 the steps a database has not had in one transaction, and refuses a database
 from a newer Tilde rather than guessing. To change the schema, append a
 step: never edit or reorder an old one.
@@ -271,16 +282,22 @@ when the next session ends.
    - Everything it writes is one transaction (`grade_round`). If that
      fails, nothing is saved, the session in memory is put back as it was
      (`Session::mark` and `rewind`), and the round can be answered again.
-   - It grades the round's word with FSRS (`deck::grade`): right or wrong,
-     or on a review card the grade the player gave (`RoundResult.quality`).
-     A match round grades each pair on its own, so one slip doesn't fail
-     all four.
+   - What a round grades is kept beside it (`session::Grades`): nothing,
+     one `deck::Subject` (a word, or a row of `items`), or each pair of a
+     match round on its own, so that one slip doesn't fail all four.
+     `deck::grade` schedules any subject with FSRS.
+   - The grade is right or wrong, or on a review card the one the player
+     gave (`RoundResult.quality`). Two rounds are fairer than that
+     (`grade_of`): a dictation grades its word by whether that word was
+     written (`RoundResult.wordCorrect`), whatever became of the rest of the
+     sentence, and tiles in the wrong order leave the word as it was.
    - An intro round creates the word's card only now that it has been seen.
      A session abandoned before then leaves no half-met words behind. If
      the player answers the card with "Ya me la sé" (`quality` 4), the word
      is saved as known instead (`deck::mark_known`).
-   - An intro card is shown, not answered: it counts in neither the
-     session's rounds, its accuracy nor the combo, and earns no XP.
+   - An intro card is shown, not answered (`session::is_answered`): it
+     counts in neither the session's rounds, its accuracy nor the combo, and
+     earns no XP.
    - The session's length is the time spent on its rounds: each round
      reports its `duration_ms`, and at most two minutes of it count
      (`session::ROUND_MS_CAP`), so a window left open is not play.
@@ -289,7 +306,20 @@ when the next session ends.
      nothing.
    - Level-ups compare total XP before and after the round.
 
-4. **`session_finish`** checks badges and returns the summary. If the
+4. **`round_undo`** takes back the miss just shown ("No ha sido culpa mía").
+   - The session keeps what that takes (`session::Miss`) until the next
+     answer or the end, so only the last round can be undone, and no grade
+     that came after it is ever overwritten.
+   - The word's card, its `reviews` row and the round's `round_log` row go
+     back to what they were, and so do the accuracy and the combo. The XP
+     and the time stay. A card that has changed since is left alone.
+   - A match round is forgiven the missed pairs only; the others were
+     answered. With a single slip it counted as right, and still does.
+   - The round can't be answered again. The undo can be sent again with a
+     reason: "my answer is right too" and "I couldn't hear it" put the
+     question in `disputed`, a slip of the finger stores nothing.
+
+5. **`session_finish`** checks badges and returns the summary. If the
    player got through at least one round, an intro card included, it also
    writes an automatic backup. The UI calls it when the last round is
    answered, when the player leaves, and at once for a session that
@@ -297,7 +327,9 @@ when the next session ends.
 
 **Answer checking** for typed answers is in the UI (`src/lib/grading.ts`).
 "ñ" is always its own letter, and each round decides whether an answer that
-only misses accent marks counts. `graded_as` in `session/rounds.rs` is the Rust
+only misses accent marks counts. It does in dictation, and for a verb form
+unless the accent makes it another form of that verb: the round brings those
+along (`Conjugation.twins`, "hablo" for "habló"). `graded_as` in `session/rounds.rs` is the Rust
 twin of its `norm`, used to deal build tiles: a change to one is a change
 to both.
 
@@ -328,6 +360,12 @@ to both.
 - **One language per round.** With "Español primero" a round shows Spanish
   definitions if its word has one, and is otherwise in English throughout
   (`meaning_lang`). It never mixes the two.
+- **A miss waits.** Whatever the round, the sidecar's too, it stays up after
+  a miss until the player goes on, with the right answer on screen and "No
+  ha sido culpa mía" beside "Seguir" (`components/Held.svelte`). So does a
+  right answer that only lacked an accent, to show it. Enter or Space goes
+  on (in the sidecar Enter, as Space replays); the undo has no key, so that
+  nobody presses it by accident.
 - **Match** rounds are groups of four words, no two of which share a
   meaning (`match_chunks`). A word with no meaning in the round's language
   is left out.
@@ -336,7 +374,8 @@ to both.
   three options are similar words in the same form (`similar_words`),
   without any the translation names.
 - **Build** tiles are never dealt in an order that is already graded as
-  right (`build_tiles`).
+  right (`build_tiles`). Other orders can be good Spanish too, so a miss
+  says what Tilde expected and isn't held against the word.
 - **Dictation** (hear a sentence, write it) takes a sentence of at most 40
   characters that the session has not used yet. In a normal session it is
   only for a word met before this session, once or twice a session. In the
@@ -432,6 +471,7 @@ a backup, and decides whether it is ever deleted:
 | `tilde-auto-` | the end of every session played, and choosing a backup folder | the newest 10 |
 | `tilde-before-reset-` | "Reiniciar progreso" | always |
 | `tilde-before-restore-` | a restore | always |
+| `tilde-before-update-` | the first start of a Tilde with a newer schema | always |
 
 **Where backups go.** They go to `backups/` in the app data directory, or to
 a folder the player picks, such as a Syncthing or Nextcloud folder. That
@@ -450,7 +490,8 @@ description.
 **Restoring.** A restore checks the backup before touching anything:
 
 1. The zip must contain a Tilde database.
-2. That database must pass `integrity_check` and have the required tables.
+2. That database must pass `integrity_check` and have the tables of its own
+   schema version (`db::tables_at`).
 3. Its schema must not be newer than the app's. An older one is migrated
    while it is still a separate copy.
 
@@ -475,20 +516,22 @@ deletes it in one transaction.
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences |
 | `/stats` | Minutes, XP and vocabulary over time |
-| `/settings` | Definitions language, session length, sound, backups, credits |
+| `/settings` | Definitions language, session length, sound, backups, unfair questions, credits |
 
 Shared pieces in `src/lib/`:
 
 | File | Does |
 | --- | --- |
 | `api.ts` | Calls the commands; a call that never answers fails after 30 s |
-| `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
+| `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, waits after a miss, takes it back, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
 | `celebrate.svelte.ts`, `badgeQueue.ts` | The badge toasts, which the layout shows on every page: at most three at a time, four seconds each, one sound for a batch |
 | `errors.svelte.ts` | The error toast in `+layout.svelte` |
 | `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds |
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
+| `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened |
+| `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
-| `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech, and smaller type for long texts |
+| `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
 | `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, and none that arrives after the player has moved on |
 | `sfx.ts` | Sound effects, muted until the saved setting has been read |
 | `confetti.ts` | The celebrations |
@@ -664,6 +707,7 @@ every couple of weeks.
 | `content.db` missing or damaged | A native dialog, then the app exits; progress untouched |
 | User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is |
 | User DB from a newer Tilde | Refused, with a message; the file is left as it is |
+| User DB from an older Tilde, and no room for a copy of it | Tilde doesn't start and says why; the file is left as it is |
 | Tilde is started twice | The window already open comes forward; failing that, the lock file refuses the second one with a dialog |
 | A write fails (full disk, busy file, damage) | Nothing of the command is saved, the player is told why in plain words, and the round or action can be tried again. `session_finish` is the exception: its summary always comes |
 | An automatic backup fails | Play goes on; Settings shows why until a backup works |
@@ -706,6 +750,8 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 - **The player's progress is sacred.** Anything that replaces or deletes it
   takes a backup first and validates before it replaces.
 - **Schema changes are new migration steps.** Old ones are never edited.
+  Going back to an older Tilde afterwards takes the `before-update` copy:
+  reverting the commit doesn't undo a migration.
 - **A command that writes more than one row does it in one transaction**
   (`db::in_transaction`), `session_finish` aside, and a write that fails is
   reported in the player's language (`db::user_error`).
@@ -727,10 +773,10 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 
 | Change | Files |
 | --- | --- |
-| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), grade it in `grade_round`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`) |
+| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`) and a sentence in `disputed.ts` |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
-| A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also `db::TABLES` and the list `progress_reset` empties |
+| A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |
 | A wrong Spanish definition | A row in `curation/definiciones.tsv`: lemma and definition, or `-` for none |
