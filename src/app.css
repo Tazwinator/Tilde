@@ -33,16 +33,70 @@
 }
 @custom-variant tight (&:where([data-tight], [data-tight] *));
 
+/* `phone:` is a phone held either way up, or a window as small: the nav is a
+   bar at the bottom there. `side:` is everything else, with the nav beside
+   the page. One is the exact opposite of the other, and lib/screen.ts asks
+   the same question from a script. */
+@custom-variant phone {
+  @media (width < 48rem), (height < 500px) {
+    @slot;
+  }
+}
+@custom-variant side {
+  @media (width >= 48rem) and (height >= 500px) {
+    @slot;
+  }
+}
+
 html {
   color-scheme: dark;
-  /* The width of the side nav. The nav, the page beside it and everything
-     centred on the page (feedback pill, badge toasts) all read it here. */
-  --nav-w: 72px;
+  /* Where the page may put things. Whatever has a fixed place in the window
+     (nav, toasts, feedback pill) and the page itself read these, so that
+     they keep clear of each other and of the phone's own bars.
+     The width of the side nav: */
+  --nav-w: 240px;
+  /* the height of the bottom bar, on a phone, while there is one: */
+  --bar-h: 0px;
+  /* what the phone draws over the page at its lower edge. Chrome on Android
+     says how much at most, and moves the bar with it (see .bottom-bar);
+     elsewhere the two are the same. */
+  --edge-b: env(safe-area-max-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* so this much of the window's lower edge is taken: */
+  --bottom: calc(var(--bar-h) + var(--edge-b));
+  /* and the room round the page: */
+  --pad-t: calc(2rem + env(safe-area-inset-top, 0px));
+  --pad-b: calc(2rem + var(--bottom));
+  /* nothing that gets the focus, or is scrolled to, ends up under the bar */
+  scroll-padding-bottom: var(--bottom);
 }
-@media (width >= theme(--breakpoint-md)) {
+@media (width < 48rem), (height < 500px) {
   html {
-    --nav-w: 240px;
+    --nav-w: 0px;
+    --pad-t: calc(1.25rem + env(safe-area-inset-top, 0px));
+    --pad-b: calc(1.5rem + var(--bottom));
   }
+  /* a session has no bar: its ✕ is the way out */
+  html:has(.bottom-bar) {
+    --bar-h: 3.75rem;
+  }
+}
+/* a phone on its side: every line counts */
+@media (height < 500px) {
+  html:has(.bottom-bar) {
+    --bar-h: 2.75rem;
+  }
+}
+
+/* The bar reaches down behind what the phone draws at its lower edge, and
+   past it: iOS 26 can leave a fixed bar a little too high once the keyboard
+   has gone, and the page must not show through underneath. */
+.bottom-bar {
+  bottom: calc(env(safe-area-inset-bottom, 0px) - var(--edge-b));
+  height: calc(var(--bar-h) + var(--edge-b));
+  padding-bottom: var(--edge-b);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  box-shadow: 0 2rem 0 var(--color-night-800);
 }
 
 body {
@@ -53,7 +107,7 @@ body {
     radial-gradient(900px 600px at -10% 110%, rgba(56, 189, 248, 0.16), transparent 55%),
     linear-gradient(160deg, #1b1148 0%, #171040 45%, #120c30 100%);
   background-attachment: fixed;
-  min-height: 100vh;
+  min-height: 100dvh;
   font-size: 17px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -74,10 +128,13 @@ body {
     box-shadow 0.18s ease,
     background 0.18s ease;
 }
-.card-hover:hover {
-  transform: translateY(-3px) scale(1.015);
-  background: rgba(255, 255, 255, 0.09);
-  box-shadow: 0 18px 40px -14px rgba(124, 58, 237, 0.45);
+/* a finger doesn't hover: the card it tapped would stay lifted */
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-3px) scale(1.015);
+    background: rgba(255, 255, 255, 0.09);
+    box-shadow: 0 18px 40px -14px rgba(124, 58, 237, 0.45);
+  }
 }
 
 .pressable {
@@ -201,6 +258,40 @@ body {
 .more-below {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 4.5rem), transparent);
+}
+
+/* ---------- phones ---------- */
+/* What names a key ("Enter", the digit on an option) is for who has keys;
+   a button that does what a key does, for who hasn't. */
+.touch-only {
+  display: none;
+}
+@media (hover: none), (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
+  .touch-only {
+    display: revert;
+  }
+}
+
+/* A line made of a word or two, at its own size if it fits and otherwise as
+   much smaller as it takes for the longest word to stay in one piece. It
+   needs `@container` on a box round it, and `--letters`, the length of that
+   word (`fitWord` in defs.ts). 0.62em is a generous letter of the heaviest
+   type used here. */
+.fit-word {
+  display: block;
+  font-size: clamp(0.8rem, calc(100cqi / (var(--letters) * 0.62)), 1em);
+  overflow-wrap: anywhere;
+}
+
+@layer base {
+  /* two quick taps are two taps, not a zoom */
+  a,
+  button {
+    touch-action: manipulation;
+  }
 }
 
 /* ---------- misc ---------- */

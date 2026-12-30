@@ -4,6 +4,7 @@
   import { api } from "$lib/api";
   import { confettiCenter } from "$lib/confetti";
   import { reportError } from "$lib/errors.svelte";
+  import { fitWord } from "$lib/defs";
   import { plural } from "$lib/format";
   import { choiceFromKey } from "$lib/keys";
   import { answerFor, DONT_KNOW, DONT_KNOW_CHOICE, DONT_KNOW_KEY, startFromScratch } from "$lib/placement";
@@ -126,9 +127,9 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center gap-8 py-6">
+<div class="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center gap-8 py-6 phone:min-h-[60dvh] phone:gap-5 phone:py-0">
   {#if phase === "intro"}
-    <div class="card anim-pop p-8 text-center">
+    <div class="@container card anim-pop p-8 text-center phone:p-5">
       <div class="anim-float mb-4 text-7xl" aria-hidden="true">🎯</div>
       <h1 class="text-4xl font-extrabold">Vamos a ver qué ya sabes</h1>
       <p class="mx-auto mt-3 max-w-md text-lg text-white/70">
@@ -166,13 +167,15 @@
     </div>
 
     {#key idx}
-      <div class="card anim-pop p-8 text-center">
+      <div class="@container card anim-pop p-8 text-center phone:p-5">
         <p class="text-lg font-semibold text-white/50">¿Qué significa…?</p>
-        <h1 class="anim-pop my-4 text-5xl font-black tracking-tight text-grape-400">{item.lemma}</h1>
-        <div class="mt-6 grid gap-3 sm:grid-cols-2">
+        <h1 class="anim-pop my-4 text-5xl font-black tracking-tight text-grape-400 phone:my-2">
+          <span class="fit-word" style={fitWord(item.lemma)}>{item.lemma}</span>
+        </h1>
+        <div class="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 phone:mt-4 phone:gap-2.5">
           {#each item.options as opt, oi (oi)}
             <button
-              class="pressable rounded-2xl border-2 px-5 py-4 text-xl font-bold transition-all
+              class="@container pressable rounded-2xl border-2 px-5 py-4 text-xl font-bold transition-all phone:py-3
                 {chosen === null
                 ? 'border-white/10 bg-white/5 hover:border-grape-400/60 hover:bg-white/10'
                 : oi === item.answerIndex
@@ -183,7 +186,9 @@
               disabled={chosen !== null}
               onclick={() => pick(oi)}
             >
-              <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{oi + 1}</span>{opt}
+              <span class="fit-word" style={fitWord(opt)}>
+                <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{oi + 1}</span>{opt}
+              </span>
             </button>
           {/each}
         </div>
@@ -198,12 +203,12 @@
           disabled={chosen !== null}
           onclick={() => pick(DONT_KNOW)}
         >
-          <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{DONT_KNOW_KEY}</span>No lo sé
+          <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{DONT_KNOW_KEY}</span>No lo sé
         </button>
       </div>
     {/key}
   {:else if phase === "done" && result}
-    <div class="card anim-pop p-8 text-center">
+    <div class="@container card anim-pop p-8 text-center phone:p-5">
       <div class="anim-sparkle mb-4 text-7xl" aria-hidden="true">🎉</div>
       <h1 class="text-4xl font-extrabold">¡Listo para empezar!</h1>
       <p class="mt-3 text-xl text-white/75">

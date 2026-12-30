@@ -2,7 +2,7 @@
   import { onDestroy } from "svelte";
   import type { Round } from "$lib/contract";
   import { dealUnaligned, shuffle } from "$lib/deal";
-  import { textSize } from "$lib/defs";
+  import { fitWord, textSize } from "$lib/defs";
   import { tileFromKey, tileKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
@@ -82,12 +82,12 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold">Empareja cada palabra</h1>
-  <div class="grid grid-cols-2 gap-x-5 gap-y-3">
-    <div class="flex flex-col gap-3">
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Empareja cada palabra</h1>
+  <div class="grid grid-cols-2 gap-x-5 gap-y-3 phone:gap-x-2">
+    <div class="flex min-w-0 flex-col gap-3">
       {#each left as t, i (t.wordId)}
         <button
-          class="min-h-16 rounded-2xl border-2 px-4 py-3 {textSize(t.text, 'text-xl')} font-bold transition-all
+          class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
             {matched.includes(t.wordId)
             ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
             : selectedEs === t.wordId
@@ -96,14 +96,16 @@
           disabled={matched.includes(t.wordId)}
           onclick={() => clickEs(t)}
         >
-          <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(i)}</span>{t.text}
+          <span class="fit-word" style={fitWord(t.text)}>
+            <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(i)}</span>{t.text}
+          </span>
         </button>
       {/each}
     </div>
-    <div class="flex flex-col gap-3">
+    <div class="flex min-w-0 flex-col gap-3">
       {#each right as t, i (t.wordId)}
         <button
-          class="min-h-16 rounded-2xl border-2 px-4 py-3 {textSize(t.text, 'text-xl')} font-bold transition-all
+          class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
             {matched.includes(t.wordId)
             ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
             : wrongShake === t.wordId
@@ -112,7 +114,9 @@
           disabled={matched.includes(t.wordId)}
           onclick={() => clickEn(t)}
         >
-          <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(left.length + i)}</span>{t.text}
+          <span class="fit-word" style={fitWord(t.text)}>
+            <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(left.length + i)}</span>{t.text}
+          </span>
         </button>
       {/each}
     </div>

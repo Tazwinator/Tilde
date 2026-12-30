@@ -1,12 +1,15 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
+  import { pushState } from "$app/navigation";
+  import { page } from "$app/state";
   import { api } from "$lib/api";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
   import type { ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
   import { articleNote, glossText, posLabel } from "$lib/defs";
   import { dueIn } from "$lib/format";
+  import { onPhone } from "$lib/screen";
   import { createWordCard } from "$lib/wordCard";
 
   let query = $state("");
@@ -74,16 +77,56 @@
   // the two buttons on the open one: the last one asked for is the one shown.
   const card = createWordCard(api);
 
+  // On a phone the card takes the place of the list, and the phone's Back
+  // must bring the list back, not leave Explorar. So there each card is an
+  // entry of its own in the history, and Back goes through them.
+  let entry: number | undefined; // the entry we are on: its word, or none for the list
+  let listY = 0; // how far down the list was
+
   async function open(w: { wordId: number }) {
     sfx.click();
-    const answer = await card.open(w.wordId);
-    if (!answer.current) return;
+    const y = window.scrollY;
+    if (!(await show(w.wordId)) || !onPhone()) return;
+    if (entry === undefined) listY = y;
+    entry = w.wordId;
+    pushState("", { word: w.wordId });
+  }
+
+  $effect(() => {
+    const word = page.state.word;
+    untrack(() => {
+      if (word === entry) return;
+      entry = word;
+      if (word === undefined) void closeCard();
+      else void show(word);
+    });
+  });
+
+  function back() {
+    sfx.click();
+    // no entry: the card was opened in a wider window
+    if (entry === undefined) void closeCard();
+    else history.back();
+  }
+
+  async function closeCard() {
+    card.close();
+    detail = null;
+    await tick();
+    window.scrollTo(0, listY);
+  }
+
+  /** Puts a word's card up. False if another was asked for meanwhile, or there is none. */
+  async function show(wordId: number): Promise<boolean> {
+    const answer = await card.open(wordId);
+    if (!answer.current) return false;
     detail = answer.detail;
     activeTense = null;
     // a word the dictionary no longer has: the panel is back to its hint
-    if (!detail) return;
+    if (!detail) return false;
     await tick();
-    if (!detailEl) return;
+    if (!detailEl) return true;
+    if (onPhone()) window.scrollTo(0, 0);
     // In one column the card opens below the list, out of sight. Beside the
     // list its top is already showing, and then the page stays where it is:
     // "nearest" would not do, as it pulls any card taller than the window up
@@ -94,6 +137,7 @@
     }
     // and focus goes with it, so the card's buttons are the next Tab stop
     detailHeading?.focus({ preventScroll: true });
+    return true;
   }
 
   async function markKnown() {
@@ -135,8 +179,10 @@
   {/if}
 {/snippet}
 
-<div class="flex flex-col gap-6">
-  <header>
+<!-- On a phone there is one thing at a time: the search and its list, or a
+  word's card. -->
+<div class="flex flex-col gap-6 phone:gap-4">
+  <header class={detail ? "phone:hidden" : ""}>
     <h1 class="text-4xl font-extrabold">Explorar 🔍</h1>
     <p class="mt-1 text-lg text-white/60">Busca cualquier palabra y mira todo lo que sabemos de ella.</p>
   </header>
@@ -145,14 +191,24 @@
     type="search"
     bind:value={query}
     oninput={onInput}
-    class="w-full rounded-3xl border-2 border-white/15 bg-white/5 px-6 py-4 text-xl font-semibold outline-none transition-colors focus:border-grape-400"
+    onkeydown={(e) => {
+      // the results are there already: this is for the keyboard over them
+      if (e.key === "Enter" && onPhone()) e.currentTarget.blur();
+    }}
+    enterkeyhint="search"
+    autocapitalize="off"
+    autocorrect="off"
+    class="w-full rounded-3xl border-2 border-white/15 bg-white/5 px-6 py-4 text-xl font-semibold text-ellipsis outline-none transition-colors focus:border-grape-400 phone:px-5 phone:py-3 phone:text-lg {detail ? 'phone:hidden' : ''}"
     placeholder="Buscar palabra o forma… (p. ej. hablar, tengo)"
     aria-label="Buscar palabras"
   />
 
-  <div class="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
     <!-- Results list -->
-    <div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1" aria-label="Resultados">
+    <div
+      class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1 phone:max-h-none phone:overflow-visible phone:pr-0 {detail ? 'phone:hidden' : ''}"
+      aria-label="Resultados"
+    >
       {#if searching && results.length + phrases.length === 0}
         <p class="p-4 text-lg text-white/50">Buscando…</p>
       {:else if results.length + phrases.length === 0}
@@ -165,7 +221,7 @@
         <div class="card flex items-start gap-3 p-4">
           <div class="min-w-0 flex-1">{@render phrase(p)}</div>
           <button
-            class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20"
+            class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"
             aria-label={`Escuchar «${p.es}»`}
             onclick={() => void api.speak(p.es)}
           >
@@ -203,12 +259,15 @@
     </div>
 
     <!-- Detail panel -->
-    <div bind:this={detailEl} class="scroll-mt-6">
+    <div bind:this={detailEl} class="scroll-mt-6 {detail ? '' : 'phone:hidden'}">
       {#if detail}
-        <div class="card anim-pop p-6">
+        <button class="pressable mb-3 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 side:hidden" onclick={back}>
+          ← Volver
+        </button>
+        <div class="card anim-pop p-6 phone:p-5">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-              <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere]">
+              <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere] phone:text-3xl">
                 {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
               </h2>
               <p class="mt-0.5 text-base text-white/50">{meta}</p>
@@ -217,7 +276,7 @@
               {/if}
             </div>
             <button
-              class="pressable flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-xl shadow-lg hover:brightness-110"
+              class="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-xl shadow-lg hover:brightness-110"
               aria-label="Pronunciar"
               onclick={() => void api.speak(detail!.word.lemma)}
             >
@@ -249,7 +308,7 @@
                 <span class="text-base text-white/55">{group.meaning}</span>
                 {#each group.words as w (w.wordId)}
                   <button
-                    class="pressable rounded-full bg-white/10 px-3.5 py-1 text-base font-bold hover:bg-white/20"
+                    class="pressable rounded-full bg-white/10 px-3.5 py-1 text-base font-bold hover:bg-white/20 phone:py-2"
                     onclick={() => open(w)}
                   >
                     {w.lemma}
@@ -282,7 +341,7 @@
             <div class="mt-2 flex flex-wrap gap-2">
               {#each tenses as t (t)}
                 <button
-                  class="rounded-full px-4 py-1.5 text-base font-bold transition-colors
+                  class="rounded-full px-4 py-1.5 text-base font-bold transition-colors phone:py-2
                     {shownTense === t ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
                   onclick={() => (activeTense = t)}
                 >
@@ -302,7 +361,7 @@
             </table>
           {/if}
 
-          <div class="mt-6 flex gap-3">
+          <div class="mt-6 flex gap-3 max-sm:flex-col">
             <button
               class="pressable flex-1 rounded-2xl bg-lime-500 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 {detail.word.known ? 'opacity-40' : ''}"
               disabled={detail.word.known}

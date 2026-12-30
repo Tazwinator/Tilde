@@ -3,8 +3,8 @@
 Besides the desktop app, Tilde runs as a small web server, `tilde-server`
 (`crates/tilde-server`). It serves the same screens and answers the same
 commands as the desktop app, by calling the same code in
-`crates/tilde-app`. You play it in any browser, with speech: Piper with its
-Castilian voice, or espeak-ng if Piper is missing.
+`crates/tilde-app`. You play it in any browser, on a computer or a phone, with
+speech: Piper with its Castilian voice, or espeak-ng if Piper is missing.
 
 There is one profile and one password, as on the desktop: everyone who gets
 in plays as you.

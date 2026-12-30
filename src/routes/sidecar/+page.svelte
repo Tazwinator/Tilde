@@ -6,9 +6,10 @@
   import { badgeSound, celebrate } from "$lib/celebrate.svelte";
   import { sfx } from "$lib/sfx";
   import { grade, wroteWord, type Verdict } from "$lib/grading";
-  import { textSize } from "$lib/defs";
+  import { fitWord, textSize } from "$lib/defs";
   import { optionFromKey, typingInto } from "$lib/keys";
   import { reportError } from "$lib/errors.svelte";
+  import { onPhone } from "$lib/screen";
   import { createFlow, initialView, mergeBadges, SIDECAR_REVEAL_MS, type FlowView } from "$lib/sessionFlow";
   import type { Round } from "$lib/contract";
   import Held from "$lib/components/Held.svelte";
@@ -119,6 +120,9 @@
     else sfx.wrong();
     // Only an exact answer moves on by itself: a missing accent shows the
     // sentence, and that takes longer to read than the reveal lasts.
+    // the box keeps the focus, for the keys, and on a phone the keyboard
+    // with it: that would cover the answer
+    if (onPhone()) dictation?.blur();
     void flow.answer(ok, {
       given: typed.trim(),
       wordCorrect: ok || wroteWord(typed, round.form, round.answer),
@@ -163,7 +167,9 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="flex min-h-screen flex-col bg-black/95 px-8 py-6 text-white/90">
+<div
+  class="flex min-h-dvh flex-col bg-black/95 px-8 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+var(--bottom))] text-white/90 phone:gap-4 phone:pl-[max(1rem,env(safe-area-inset-left))] phone:pr-[max(1rem,env(safe-area-inset-right))]"
+>
   {#if view.phase === "loading"}
     <p class="m-auto animate-pulse text-2xl text-white/40">cargando…</p>
   {:else if view.phase === "empty" || view.phase === "error"}
@@ -181,20 +187,23 @@
       {#if view.phase === "empty"}
         <p class="mt-2 text-xl text-white/70">Juega una sesión normal y vuelve.</p>
       {/if}
-      <p class="mt-2 text-lg text-white/50">Esc para salir</p>
+      <p class="key-hint mt-2 text-lg text-white/50">Esc para salir</p>
       <button class="mt-4 rounded-full bg-grape-500 px-6 py-2 text-lg font-bold" onclick={() => goto("/")}>
         volver
       </button>
     </div>
   {:else if view.phase === "playing" && round}
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2 phone:gap-1">
       {#each view.session?.rounds ?? [] as _, i (i)}
-        <span class="h-1.5 rounded-full {i < view.idx ? `w-1.5 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-5 bg-grape-400' : 'w-1.5 bg-white/15'}"></span>
+        <span class="h-1.5 rounded-full {i < view.idx ? `w-1.5 phone:w-1 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-5 bg-grape-400 phone:w-3' : 'w-1.5 bg-white/15 phone:w-1'}"></span>
       {/each}
-      <span class="ml-auto text-sm text-white/30">modo secundario · Esc para salir</span>
+      <!-- a way out for who has no Esc -->
+      <button class="ml-auto shrink-0 rounded-full text-sm text-white/30 hover:text-white/60 phone:-my-2 phone:px-3 phone:py-3 phone:text-white/50" onclick={() => goto("/")}>
+        <span class="max-sm:hidden">modo secundario ·{" "}</span><span class="key-hint">Esc para{" "}</span>salir
+      </button>
     </div>
 
-    <div class="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+    <div class="@container flex flex-1 flex-col items-center justify-center gap-6 text-center phone:gap-4">
       {#if round.type === "listen_type"}
         <div class="w-full max-w-lg">
           <!-- read-only once answered, not disabled: it keeps the focus -->
@@ -207,19 +216,29 @@
             autocapitalize="off"
             autocorrect="off"
             spellcheck="false"
+            enterkeyhint="done"
             class="w-full rounded-2xl border bg-white/5 px-5 py-4 text-center text-2xl outline-none
               {verdict === null ? 'border-white/15 focus:border-grape-400' : verdict === 'wrong' ? 'border-coral-500' : 'border-lime-500'}"
             placeholder="escribe lo que oyes…"
             aria-label="Tu respuesta"
           />
-          {#if verdict === "wrong"}
+          {#if verdict === null}
+            <!-- Enter does it too, but a phone's keyboard may not have one -->
+            <button
+              class="touch-only mt-3 rounded-full bg-white/10 px-10 py-2.5 text-lg hover:bg-white/20 disabled:opacity-40"
+              disabled={typed.trim() === ""}
+              onclick={answerTyped}
+            >
+              comprobar
+            </button>
+          {:else if verdict === "wrong"}
             <p class="mt-3 text-xl text-white/70">era: <strong class="text-lime-500">{round.answer}</strong></p>
           {:else if verdict === "accents"}
             <p class="mt-3 text-xl text-white/70">con sus tildes: <strong class="text-lime-500">{round.answer}</strong></p>
           {/if}
         </div>
       {:else}
-        <p class="text-5xl font-black tracking-tight">{prompt}</p>
+        <p class="w-full text-5xl font-black tracking-tight"><span class="fit-word" style={fitWord(prompt)}>{prompt}</span></p>
       {/if}
       <button
         class="rounded-full bg-white/10 px-5 py-2 text-lg hover:bg-white/20"
@@ -230,7 +249,7 @@
         }}
         aria-label="Reproducir audio de nuevo"
       >
-        🔊 otra vez <span class="text-white/40">({round.type === "listen_type" ? "Ctrl+Espacio" : "Espacio"})</span>
+        🔊 otra vez <span class="key-hint text-white/40">({round.type === "listen_type" ? "Ctrl+Espacio" : "Espacio"})</span>
       </button>
       {#if view.held}
         {#key view.idx}<Held {view} {flow} {round} quiet />{/key}
@@ -238,10 +257,10 @@
     </div>
 
     {#if options.length > 0}
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1 phone:gap-2">
         {#each options as opt, i (i)}
           <button
-            class="rounded-2xl px-5 py-6 {textSize(opt)} font-bold transition-all
+            class="@container rounded-2xl px-5 py-6 {textSize(opt)} font-bold transition-all phone:py-3.5
               {chosen === null
               ? 'bg-white/5 hover:bg-white/12'
               : i === (round.type === 'choice' || round.type === 'listen' ? round.answerIndex : -1)
@@ -251,7 +270,9 @@
                   : 'opacity-30'}"
             onclick={() => answer(i)}
           >
-            <span class="mr-2 text-base font-black text-white/35" aria-hidden="true">{i + 1}</span>{opt}
+            <span class="fit-word" style={fitWord(opt)}>
+              <span class="key-hint mr-2 text-base font-black text-white/35" aria-hidden="true">{i + 1}</span>{opt}
+            </span>
           </button>
         {/each}
       </div>
@@ -261,7 +282,7 @@
       <p class="text-4xl font-black">¡Hecho! ⚡ {view.summary.xp} XP</p>
       <!-- the button is part of the sentence, which must not break before it -->
       <p class="mt-2 whitespace-nowrap text-lg text-white/50">
-        {view.summary.correct}/{view.summary.rounds} aciertos · pulsa Esc o
+        {view.summary.correct}/{view.summary.rounds} aciertos · <span class="key-hint">pulsa Esc o</span>
         <button class="rounded-full bg-grape-500 px-4 py-1 font-bold text-white/90" onclick={() => goto("/")}>volver</button>
       </p>
       {#each badges as b (b.id)}

@@ -177,13 +177,13 @@
 
   {#if settings}
     <!-- Definition language -->
-    <section class="card p-6">
+    <section class="card p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold">Idioma de definiciones</h2>
       <p class="mt-1 text-base text-white/60">
         ¿Traducciones en inglés o definiciones en español? Las definiciones vienen del Wikcionario; si una palabra aún no
         tiene, sale en inglés.
       </p>
-      <div class="mt-4 flex gap-3">
+      <div class="mt-4 flex gap-3 max-sm:flex-col">
         <button
           class="pressable rounded-2xl px-6 py-3 text-lg font-extrabold transition-colors
             {settings.definitionLang === 'en' ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
@@ -208,9 +208,9 @@
     </section>
 
     <!-- Session length -->
-    <section class="card p-6">
+    <section class="card p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold">Sesión por defecto</h2>
-      <div class="mt-4 flex gap-3">
+      <div class="mt-4 flex gap-3 max-sm:flex-col">
         {#each [{ id: "quick", label: "Rápida · 3 min" }, { id: "standard", label: "Normal · 6 min" }, { id: "deep", label: "Profunda · 12 min" }] as opt (opt.id)}
           <button
             class="pressable rounded-2xl px-5 py-3 text-lg font-bold transition-colors
@@ -227,7 +227,7 @@
     </section>
 
     <!-- Sound -->
-    <section class="card flex items-center justify-between p-6">
+    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
       <div>
         <h2 class="text-2xl font-extrabold">🔊 Sonidos</h2>
         <p class="mt-1 text-base text-white/60">Chispitas sintéticas al acertar (100% local).</p>
@@ -249,7 +249,7 @@
     </section>
 
     <!-- Target language + TTS -->
-    <section class="card p-6">
+    <section class="card p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold">🌍 Idioma objetivo</h2>
       <p class="mt-2 inline-block rounded-full bg-tubo-500/15 px-4 py-1.5 text-lg font-bold text-tubo-500">Español (España)</p>
       <p class="mt-2 text-base text-white/50">más idiomas pronto…</p>
@@ -262,7 +262,7 @@
     </section>
 
     <!-- Backup -->
-    <section class="card p-6">
+    <section class="card p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold">💾 Copias de seguridad</h2>
       <p class="mt-1 text-base text-white/60">
         Tilde guarda una copia sola al terminar cada sesión (se quedan las 10 últimas) y otra antes de restaurar, de
@@ -324,30 +324,31 @@
         <h3 class="mt-6 text-lg font-extrabold">Copias en la carpeta</h3>
         <ul class="mt-2 flex flex-col gap-2">
           {#each shownBackups as b (b.path)}
-            <li class="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-2.5">
+            <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/5 px-4 py-2.5">
               <span class="font-bold">{when(b)}</span>
               <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{KIND_LABEL[b.kind] ?? b.kind}</span>
-              {#if inBrowser}
-                <a
-                  class="pressable ml-auto rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10"
-                  href={api.backupDownloadUrl(b.path)}
-                  download
+              <span class="ml-auto flex gap-3">
+                {#if inBrowser}
+                  <a
+                    class="pressable rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10 phone:py-2.5"
+                    href={api.backupDownloadUrl(b.path)}
+                    download
+                  >
+                    Descargar
+                  </a>
+                {/if}
+                <button
+                  class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5"
+                  onclick={() => (restoreFrom = { label: `${KIND_LABEL[b.kind] ?? b.kind} · ${when(b)}`, run: () => api.restoreBackup(b.path) })}
                 >
-                  Descargar
-                </a>
-              {/if}
-              <button
-                class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10"
-                class:ml-auto={!inBrowser}
-                onclick={() => (restoreFrom = { label: `${KIND_LABEL[b.kind] ?? b.kind} · ${when(b)}`, run: () => api.restoreBackup(b.path) })}
-              >
-                Restaurar
-              </button>
+                  Restaurar
+                </button>
+              </span>
             </li>
           {/each}
         </ul>
         {#if folder.backups.length > 5}
-          <button class="mt-2 text-base font-bold text-white/50 hover:text-white/80" onclick={() => (showAllBackups = !showAllBackups)}>
+          <button class="mt-2 text-base font-bold text-white/50 hover:text-white/80 phone:py-2.5" onclick={() => (showAllBackups = !showAllBackups)}>
             {showAllBackups ? "Ver menos" : `Ver todas (${folder.backups.length})`}
           </button>
         {/if}
@@ -356,7 +357,7 @@
 
     {#if disputed.length > 0}
       <!-- Questions the player found unfair -->
-      <section class="card p-6">
+      <section class="card p-6 phone:p-5">
         <h2 class="text-2xl font-extrabold">🙋 Preguntas dudosas</h2>
         <p class="mt-1 text-base text-white/60">
           Las que marcaste con «No ha sido culpa mía». No cuentan como fallos. Cópialas para avisar del error, o quítalas.
@@ -378,10 +379,10 @@
                 <span class="text-sm text-white/50">{whenAt(d.at)}</span>
                 <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{t.reason}</span>
                 <span class="ml-auto flex gap-1">
-                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10" onclick={() => void copyDisputed([d])}>
+                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5" onclick={() => void copyDisputed([d])}>
                     Copiar
                   </button>
-                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10" onclick={() => void removeDisputed(d)}>
+                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10 phone:py-2.5" onclick={() => void removeDisputed(d)}>
                     Quitar
                   </button>
                 </span>
@@ -400,14 +401,14 @@
     {/if}
 
     {#if credits}
-      <section class="card p-6">
+      <section class="card p-6 phone:p-5">
         <h2 class="text-2xl font-extrabold">📚 Créditos de los datos</h2>
-        <p class="mt-2 text-base text-white/60">{credits}</p>
+        <p class="mt-2 text-base text-white/60 [overflow-wrap:anywhere]">{credits}</p>
       </section>
     {/if}
 
     <!-- Danger zone -->
-    <section class="card border-coral-500/40 p-6">
+    <section class="card border-coral-500/40 p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold text-coral-500">⚠️ Zona de peligro</h2>
       <p class="mt-1 text-base text-white/60">Borra todo tu progreso. Antes guardamos una copia en tu carpeta, por si cambias de idea.</p>
       <button
@@ -422,13 +423,13 @@
   {/if}
 
   {#if errorMsg}
-    <div class="anim-pop fixed bottom-8 left-1/2 z-50 max-w-xl -translate-x-1/2 rounded-3xl bg-coral-500 px-8 py-3 text-lg font-bold text-white shadow-2xl" role="alert">
+    <div class="anim-pop fixed bottom-[calc(2rem+var(--bottom))] left-1/2 z-50 w-max max-w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 rounded-3xl bg-coral-500 px-8 py-3 text-lg font-bold text-white shadow-2xl phone:px-5" role="alert">
       {errorMsg}
     </div>
   {/if}
 
   {#if savedFlash || copiedFlash}
-    <div class="anim-pop fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-full bg-lime-500 px-8 py-3 text-xl font-black text-night-900 shadow-2xl" role="status">
+    <div class="anim-pop fixed bottom-[calc(2rem+var(--bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-lime-500 px-8 py-3 text-xl font-black text-night-900 shadow-2xl" role="status">
       {copiedFlash ? "¡Copiado! ✓" : "¡Guardado! ✓"}
     </div>
   {/if}
