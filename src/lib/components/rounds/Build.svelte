@@ -79,11 +79,11 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
-  <h1 class="mb-2 text-center text-3xl font-extrabold">Construye la frase 🧩</h1>
-  <p class="mb-6 text-center text-lg text-white/55">💡 {round.sentenceEn}</p>
+  <h1 class="mb-2 text-center text-3xl font-extrabold phone:text-2xl">Construye la frase 🧩</h1>
+  <p class="mb-6 text-center text-lg text-white/55 phone:mb-4">💡 {round.sentenceEn}</p>
 
   <div
-    class="mb-5 flex flex-wrap content-start items-start gap-2.5 rounded-3xl border-2 border-dashed p-4 transition-colors
+    class="mb-5 flex flex-wrap content-start items-start gap-2.5 rounded-3xl border-2 border-dashed p-4 transition-colors phone:gap-2 phone:p-3
       {checked === null ? 'border-white/15 bg-white/[0.03]' : checked ? 'border-lime-500/70 bg-lime-500/10' : 'anim-shake border-coral-500/70 bg-coral-500/10'}"
     aria-label="Tu frase"
   >
@@ -94,7 +94,7 @@
     {/if}
     {#each row as tileId (tileId)}
       <button
-        class="anim-pop rounded-2xl bg-grape-500/40 px-4 py-2.5 text-xl font-bold ring-1 ring-grape-400/50 hover:bg-coral-500/40"
+        class="anim-pop rounded-2xl bg-grape-500/40 px-4 py-2.5 text-xl font-bold ring-1 ring-grape-400/50 hover:bg-coral-500/40 phone:px-3.5"
         title="Quitar palabra"
         disabled={checked !== null}
         onclick={() => remove(tileId)}
@@ -104,14 +104,14 @@
     {/each}
   </div>
 
-  <div class="flex flex-wrap gap-2.5">
+  <div class="flex flex-wrap gap-2.5 phone:gap-2">
     {#each pool as t (t.id)}
       <button
-        class="rounded-2xl border border-white/10 bg-white/8 px-4 py-2.5 text-xl font-bold hover:bg-white/15"
+        class="rounded-2xl border border-white/10 bg-white/8 px-4 py-2.5 text-xl font-bold hover:bg-white/15 phone:px-3.5"
         disabled={checked !== null}
         onclick={() => place(t)}
       >
-        <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(t.id)}</span>{t.word}
+        <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(t.id)}</span>{t.word}
       </button>
     {/each}
   </div>
@@ -122,9 +122,9 @@
       disabled={row.length === 0}
       onclick={check}
     >
-      Comprobar (Enter)
+      Comprobar <span class="key-hint">(Enter)</span>
     </button>
-    <p class="mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra</p>
+    <p class="key-hint mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra</p>
   {:else if !checked}
     <!-- "esperaba", not "era": the order of a Spanish sentence is often free,
       and the player's may be as good. It isn't held against the word. -->

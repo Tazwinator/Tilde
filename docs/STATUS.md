@@ -56,6 +56,9 @@ are as they are.
 - **One migration for several features.** `items` and `finished` came before
   anything uses them, because each change to the progress file is one that
   an older Tilde can't open.
+- **On a phone the nav is a bar at the bottom, and a session has none.** The
+  bar would take a tenth of the screen, and a thumb that lands on it would
+  end the session without asking.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.
@@ -157,6 +160,10 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 
 - **Piper's voice.** Only espeak-ng was heard; the path is the same.
 - **Windows and macOS.** Everything was built and run on Linux.
+- **A real phone.** The phone screens were checked in Chromium made to act as
+  one (320 to 412 px wide, upright and on its side, with the space an iPhone
+  keeps for itself), and in WebKit on Linux at 360 px. Neither shows what the
+  on-screen keyboard does.
 
 ## Known to be imperfect
 
