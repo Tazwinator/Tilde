@@ -470,7 +470,7 @@ Shared pieces in `src/lib/`:
 | `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
 | `celebrate.svelte.ts`, `badgeQueue.ts` | The badge toasts, which the layout shows on every page: at most three at a time, four seconds each, one sound for a batch |
 | `errors.svelte.ts` | The error toast in `+layout.svelte` |
-| `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks |
+| `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds |
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
 | `grading.ts` | Answer checking |
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech, and smaller type for long texts |

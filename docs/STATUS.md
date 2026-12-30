@@ -97,10 +97,9 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   pairs** (a wrong pair shakes, a right one stays green), **grading a
   review card** ("Otra vez" lowers stability and adds a lapse, "Fácil" puts
   it 17 days out) all behave.
-- **Keyboard alone** works for build-a-sentence and match pairs, but only
-  with Tab: the first tile is nine Tabs away (the sidebar comes first), and
-  match pairs takes several more between the columns. Number keys, as the
-  choice rounds have, would be the fix.
+- **Keyboard alone** worked for build-a-sentence and match pairs only with
+  Tab, the first tile nine Tabs away. Both have keys of their own now,
+  printed on the tiles.
 
 ### Never checked in the real app
 
@@ -122,11 +121,6 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   fixed by hand. Expect more that miss the everyday word.
 - `round_log.session_id` restarts with the app, so it does not identify a
   session across runs. Nothing reads it.
-- In a session, a missed dictation shows the right sentence for under a
-  second, then as a pill for 1.4 s. Modo secundario holds it until Enter.
-- Multiple-choice rounds in a session are silent, although a clip is made
-  for each (the Spanish prompt, or the right answer); Modo secundario plays
-  the Spanish prompt.
 
 ## Finding data problems
 

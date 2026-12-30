@@ -59,6 +59,18 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   listen_type: 900,
 };
 
+/** Time to hear the word a choice round says once it is answered. */
+export const SPOKEN_ANSWER_REVEAL_MS = 1200;
+
+/**
+ * The reveal on the play page. A choice that asks for the Spanish word says
+ * it as the answer is given, and the next round's audio would cut it short.
+ */
+export function playRevealMs(round: Round): number {
+  if (round.type === "choice" && round.promptLang !== "es") return SPOKEN_ANSWER_REVEAL_MS;
+  return PLAY_REVEAL_MS[round.type];
+}
+
 export const SIDECAR_REVEAL_MS = 650;
 
 /**
@@ -387,6 +399,9 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
   function resume(): void {
     if (left || !view.held) return;
     view.held = false;
+    // the right answer has been up for as long as the player wanted: the
+    // pill would only say it again, over the next round
+    if (answered && !answered.correct) answered = null;
     advance();
   }
 
