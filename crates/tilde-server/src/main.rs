@@ -128,7 +128,7 @@ macro_rules! commands {
 
 commands! {
     profile_get() Plain,
-    session_start(kind: SessionKind) Plain,
+    session_start(kind: SessionKind, can_record: Option<bool>) Plain,
     round_submit(session_id: i64, round_id: i64, result: RoundResult) Fallible,
     round_undo(session_id: i64, round_id: i64, reason: Option<UndoReason>) Fallible,
     session_finish(session_id: i64) Plain,

@@ -117,6 +117,7 @@ fn settings(conn: &Connection) -> Settings {
         definition_lang: db::get_setting(conn, "definition_lang").unwrap_or_else(|| "en".into()),
         session_length: db::get_setting(conn, "session_length").unwrap_or_else(|| "standard".into()),
         sound_enabled: db::get_setting(conn, "sound_enabled").map(|v| v == "1").unwrap_or(true),
+        speaking_enabled: db::get_setting(conn, "speaking_enabled").map(|v| v == "1").unwrap_or(true),
         target_lang: "es".into(),
     }
 }
@@ -196,12 +197,15 @@ pub fn profile_get(state: &AppState) -> Profile {
     }
 }
 
-pub fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
+/// `can_record`: the page has a microphone, so the session may ask the player
+/// to say something. Not given is no.
+pub fn session_start(state: &AppState, kind: SessionKind, can_record: Option<bool>) -> SessionStart {
     let generated = {
         let conn = state.user.locked();
         let s = settings(&conn);
         let content = state.content.locked();
-        session::generate(kind, &content, &conn, &state.tts, &s.definition_lang)
+        let can_speak = can_record == Some(true) && s.speaking_enabled;
+        session::generate(kind, can_speak, &content, &conn, &state.tts, &s.definition_lang)
     };
     begin(state, kind, None, generated)
 }
@@ -600,6 +604,7 @@ fn match_round_id(r: &Round) -> i64 {
         | Round::Build { id, .. }
         | Round::Cloze { id, .. }
         | Round::Conjugation { id, .. }
+        | Round::Speak { id, .. }
         | Round::ReviewCard { id, .. } => *id,
     }
 }
@@ -617,6 +622,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
             level_up: None,
             new_badges: vec![],
             best_combo: 0,
+            spoken: 0,
             tense_check: None,
         };
     };
@@ -642,9 +648,9 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     let award = |id: &str| session::award_badge(&user, id).unwrap_or(false);
     let mut badges = Vec::new();
     // Here and not on the first answer: the badge is for finishing, and this
-    // is where the summary can show it. It takes an answer, though: new
-    // words looked at and nothing more is a summary of no rounds.
-    if session.total_graded > 0 && award("first-session") {
+    // is where the summary can show it. It takes an answer or a sentence said,
+    // though: new words looked at and nothing more is a summary of nothing.
+    if session.total_graded + session.spoken() > 0 && award("first-session") {
         badges.push(session::find_badge("first-session"));
     }
     let sessions_total: i64 = user
@@ -1249,7 +1255,8 @@ pub fn settings_set(state: &AppState, settings: Settings) -> Result<Settings, St
     db::in_transaction(&mut conn, |tx| {
         db::set_setting(tx, "definition_lang", &settings.definition_lang)?;
         db::set_setting(tx, "session_length", &settings.session_length)?;
-        db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })
+        db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })?;
+        db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })
     })
     .map_err(|e| db::user_error(&e))?;
     Ok(self::settings(&conn))

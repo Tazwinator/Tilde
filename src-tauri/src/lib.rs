@@ -25,8 +25,8 @@ fn profile_get(state: State<AppState>) -> Profile {
 }
 
 #[tauri::command(async)]
-fn session_start(state: State<AppState>, kind: SessionKind) -> SessionStart {
-    tilde_app::session_start(&state, kind)
+fn session_start(state: State<AppState>, kind: SessionKind, can_record: Option<bool>) -> SessionStart {
+    tilde_app::session_start(&state, kind, can_record)
 }
 
 #[tauri::command(async)]

@@ -1,6 +1,6 @@
 // Wire contract mirroring crates/tilde-core/src/types.rs (serde camelCase).
 
-export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases";
+export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "speaking";
 
 export interface LevelInfo {
   level: number;
@@ -75,6 +75,7 @@ export type Round =
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; phrase: PhraseCard | null })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
+  | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
 
 export interface RoundResult {
@@ -136,6 +137,8 @@ export interface SessionSummary {
   levelUp: LevelInfo | null;
   newBadges: Badge[];
   bestCombo: number;
+  /** sentences said aloud; they are no answers, and not among the rounds */
+  spoken: number;
   /** how it went, if the session was the check of a tense */
   tenseCheck: TenseCheck | null;
 }
@@ -295,6 +298,8 @@ export interface Settings {
   definitionLang: string; // "en" | "es"
   sessionLength: string; // "quick" | "standard" | "deep"
   soundEnabled: boolean;
+  /** whether ordinary sessions may ask for a sentence said aloud */
+  speakingEnabled: boolean;
   targetLang: string;
 }
 

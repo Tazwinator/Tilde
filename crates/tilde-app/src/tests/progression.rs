@@ -77,7 +77,7 @@ impl Month {
     fn check(&self) {
         // some of every kind of round
         let kinds = ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card", "article"];
-        for (kinds, least) in [(&kinds[..], 12), (&["new_phrase", "phrase", "gap"], 4)] {
+        for (kinds, least) in [(&kinds[..], 12), (&["speak"], 5), (&["new_phrase", "phrase", "gap"], 4)] {
             for kind in kinds {
                 let n = self.rounds.get(*kind).copied().unwrap_or(0);
                 assert!(n >= least, "{n} {kind} rounds in a month: {:?}", self.rounds);
@@ -128,7 +128,7 @@ fn play_a_month(app: &TestApp) -> Month {
             let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             rows.map(|r| r.unwrap()).collect()
         });
-        let start = session_start(state, SessionKind::Standard);
+        let start = super::super::session_start(state, SessionKind::Standard, Some(true));
         for (i, round) in start.rounds.iter().enumerate() {
             if let Round::NewWord { word, .. } = round {
                 assert!(met.insert(word.word_id), "day {day}: {} is introduced again", word.lemma);
@@ -150,6 +150,13 @@ fn play_a_month(app: &TestApp) -> Month {
                     example_es.clone()
                 }
                 Round::Build { answer, .. } | Round::ListenType { answer, .. } => Some(answer.clone()),
+                Round::Speak { sentence_es, .. } => {
+                    // not one with a word that was met today
+                    let sure = met.iter().filter(|word| recognised.contains_key(word) || stuck.get(word).is_some_and(|s| *s >= 10.0));
+                    let unsure = forms.unknown_in(sentence_es, &sure.copied().collect(), &open);
+                    assert!(unsure.is_empty(), "day {day}: say \"{sentence_es}\", with {unsure:?}");
+                    Some(sentence_es.clone())
+                }
                 Round::Cloze { sentence_es, options, answer_index, .. } => {
                     Some(sentence_es.replace("___", &options[*answer_index as usize]))
                 }
@@ -180,6 +187,7 @@ fn play_a_month(app: &TestApp) -> Month {
                     "recall" | "listen" | "cloze" => recognised.contains_key(&word) || stability >= 10.0,
                     "article" => recognised.get(&word).is_some_and(|times| *times >= 2) || stability >= 10.0,
                     "build" | "listen_type" | "conjugation" => stability >= 4.0,
+                    "speak" => stability >= 10.0,
                     _ => true,
                 };
                 assert!(ready, "day {day}: a {kind} for a word that is known for {stability} days");

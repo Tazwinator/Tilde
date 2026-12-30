@@ -5,9 +5,13 @@ use crate::deck;
 use rusqlite::Connection;
 use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 
-/// The rounds that are shown and not answered. They count in no session's
-/// rounds, in no accuracy and in no combo, and earn no XP.
-const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase"];
+/// The rounds that nobody can get wrong: a card that is shown, a sentence that
+/// is said aloud. They count in no session's rounds, in no accuracy and in no
+/// combo.
+const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase", "speak"];
+
+/// What saying a sentence is worth, however it sounded.
+const SPEAK_XP: i32 = 10;
 
 /// Whether a round of this type is an answer, right or wrong.
 pub fn is_answered(round_type: &str) -> bool {
@@ -78,7 +82,9 @@ pub fn score_round(
         }
     }
 
-    let xp: i32 = if !is_answered(round_type) {
+    let xp: i32 = if round_type == "speak" {
+        SPEAK_XP
+    } else if !is_answered(round_type) {
         0
     } else if round_type == "review_card" {
         match quality.unwrap_or(3) {
@@ -171,6 +177,7 @@ pub fn session_summary(
         level_up,
         new_badges: badges,
         best_combo: session.best_combo,
+        spoken: session.spoken(),
         tense_check: None,
     }
 }

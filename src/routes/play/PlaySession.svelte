@@ -8,12 +8,13 @@
   import { confetti } from "$lib/confetti";
   import { pillShape } from "$lib/defs";
   import { reportError } from "$lib/errors.svelte";
-  import { accuracyRing, sessionMinutes } from "$lib/format";
+  import { accuracyRing, plural, sessionMinutes } from "$lib/format";
+  import { micWelcome } from "$lib/mic";
   import { needsPacking, watchOverflow, type Overflow } from "$lib/overflow";
   import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
-  import { checkResult } from "$lib/tenses";
-  import type { RoundFeedback, SessionSummary } from "$lib/contract";
+  import { checkResult, type Bilingual } from "$lib/tenses";
+  import type { RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -27,6 +28,7 @@
   import Build from "$lib/components/rounds/Build.svelte";
   import Cloze from "$lib/components/rounds/Cloze.svelte";
   import Conjugation from "$lib/components/rounds/Conjugation.svelte";
+  import Speak from "$lib/components/rounds/Speak.svelte";
   import ReviewCard from "$lib/components/rounds/ReviewCard.svelte";
 
   // One session, from "Preparando la mesa…" to the summary. The play page
@@ -58,8 +60,11 @@
   const flow = createFlow(
     view,
     {
-      // a check is played like any other session, and only starts otherwise
-      api: checked ? { ...api, startSession: () => api.startTenseCheck(checked) } : api,
+      api: {
+        ...api,
+        // a check is played like any other session, and only starts otherwise
+        startSession: async (kind) => (checked ? api.startTenseCheck(checked) : api.startSession(kind, await micWelcome())),
+      },
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -79,6 +84,8 @@
 
   function flashText(fb: RoundFeedback): string {
     if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
+    // nobody but the player knows how it sounded
+    if (round?.type === "speak") return "¡Dicho!";
     return PRAISE[(Math.random() * PRAISE.length) | 0];
   }
 
@@ -93,12 +100,17 @@
 
   function onDone(summary: SessionSummary) {
     // a check that wasn't passed is no party, however it went
-    if (summary.tenseCheck ? summary.tenseCheck.passed : summary.accuracy >= 0.8) {
+    if (summary.tenseCheck ? summary.tenseCheck.passed : onlySpoken(summary) || summary.accuracy >= 0.8) {
       confetti(window.innerWidth / 2, window.innerHeight * 0.3, 160);
       sfx.fanfare();
     }
     // the summary lists them, so no toast: just the sound
     if (summary.newBadges.length > 0) badgeSound();
+  }
+
+  /** A session of sentences said aloud has no answers, so no accuracy either. */
+  function onlySpoken(summary: SessionSummary): boolean {
+    return summary.rounds === 0 && summary.spoken > 0;
   }
 
   onMount(() => void flow.start());
@@ -117,8 +129,8 @@
     stopAudio();
   });
 
-  // a miss that was taken back is neither
-  const DOT = { right: "bg-lime-500/70", miss: "bg-coral-500/70", undone: "bg-white/40" };
+  // a miss that was taken back is neither, and nor is a round that was skipped
+  const DOT = { right: "bg-lime-500/70", miss: "bg-coral-500/70", undone: "bg-white/40", skipped: "bg-white/40" };
 
   const round = $derived(view.session?.rounds[view.idx] ?? null);
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
@@ -132,6 +144,22 @@
 
   let showExit = $state(false);
   let english = $state(false);
+
+  // Why there is nothing to play, in the sessions that wait for some words.
+  const EMPTY: Partial<Record<SessionKind, Bilingual & { title: string }>> = {
+    articles_phrases: {
+      title: "Aquí todavía no hay nada",
+      es: "«El», «la» y las frases hechas salen de las palabras que ya conoces. Juega una sesión normal y vuelve.",
+      en: "«El», «la» and the set phrases come from the words you already know. Play a normal session and come back.",
+    },
+    speaking: {
+      title: "Todavía no hay frases",
+      es: "Primero conoce algunas palabras. Después las dices en voz alta. Juega una sesión normal y vuelve.",
+      en: "Get to know some words first. Then you say them aloud. Play a normal session and come back.",
+    },
+  };
+  const empty = $derived(view.kind ? EMPTY[view.kind] : undefined);
+
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -174,6 +202,14 @@
     showExit = false;
     await flow.exit();
     void goto(home.href);
+  }
+
+  // "Ahora no puedo hablar": the session goes on without speaking. A session
+  // that is all speaking ends here, with its summary if something was said.
+  function skipSpeaking() {
+    const said = view.results.includes("right");
+    if (!said && view.session?.rounds.every((r) => r.type === "speak")) void exitSession();
+    else flow.skip();
   }
 
   function accuracyColor(a: number): string {
@@ -221,13 +257,13 @@
 {:else if view.phase === "empty"}
   <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">🌿</p>
-    <h1 class="text-3xl font-extrabold">{view.kind === "articles_phrases" ? "Aquí todavía no hay nada" : "Nada que repasar ahora mismo"}</h1>
-    {#if view.kind === "articles_phrases"}
+    <h1 class="text-3xl font-extrabold">{empty?.title ?? "Nada que repasar ahora mismo"}</h1>
+    {#if empty}
       <div class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
-          <p class="text-lg text-white/60">«El», «la» y las frases hechas salen de las palabras que ya conoces. Juega una sesión normal y vuelve.</p>
+          <p class="text-lg text-white/60">{empty.es}</p>
           {#if english}
-            <p class="mt-1 text-base text-tubo-500/90" lang="en">«El», «la» and the set phrases come from the words you already know. Play a normal session and come back.</p>
+            <p class="mt-1 text-base text-tubo-500/90" lang="en">{empty.en}</p>
           {/if}
         </div>
         <EnglishButton bind:shown={english} />
@@ -315,6 +351,8 @@
               <Cloze round={round} onAnswered={flow.answer} />
             {:else if round.type === "conjugation"}
               <Conjugation round={round} onAnswered={flow.answer} />
+            {:else if round.type === "speak"}
+              <Speak round={round} interrupted={showExit} onAnswered={flow.answer} onSkip={skipSpeaking} />
             {:else if round.type === "review_card"}
               <ReviewCard round={round} onAnswered={flow.answer} />
             {/if}
@@ -357,6 +395,8 @@
   {@const check = summary.tenseCheck && { ...summary.tenseCheck, ...checkResult(summary.tenseCheck.key, summary.tenseCheck.passed, summary.correct) }}
   {@const ring = accuracyRing(summary.rounds, summary.accuracy)}
   {@const time = sessionMinutes(summary.minutes)}
+  {@const spokenOnly = onlySpoken(summary)}
+  {@const said = `Has dicho ${plural(summary.spoken, "frase", "frases")} en voz alta`}
   <!-- Session summary. Never taller than the window (less the
     layout's padding above and below), so that "Otra" and "Inicio" are always
     in view. When there is a lot to list, this is what gives way, in order:
@@ -390,26 +430,26 @@
           class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 sm:tight:shrink-0"
           viewBox="0 0 120 120"
           role="img"
-          aria-label={ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
+          aria-label={spokenOnly ? said : ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
         >
           <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="12" />
           <!-- no arc at all without an answer: a zero-length one still draws its round cap -->
-          {#if ring.fill !== null}
+          {#if spokenOnly || ring.fill !== null}
             <circle
               class="anim-ring"
               cx="60"
               cy="60"
               r="50"
               fill="none"
-              stroke={accuracyColor(summary.accuracy)}
+              stroke={accuracyColor(spokenOnly ? 1 : summary.accuracy)}
               stroke-width="12"
               stroke-linecap="round"
-              stroke-dasharray="{(ring.fill * 2 * Math.PI * 50).toFixed(1)} 999"
+              stroke-dasharray="{((ring.fill ?? 1) * 2 * Math.PI * 50).toFixed(1)} 999"
               transform="rotate(-90 60 60)"
             />
           {/if}
-          <text x="60" y="66" text-anchor="middle" font-size="28" font-weight="800" fill="#fff">{ring.label}</text>
-          <text x="60" y="84" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.5)">precisión</text>
+          <text x="60" y="66" text-anchor="middle" font-size="28" font-weight="800" fill="#fff">{spokenOnly ? summary.spoken : ring.label}</text>
+          <text x="60" y="84" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.5)">{spokenOnly ? "en voz alta" : "precisión"}</text>
         </svg>
 
         <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center sm:tight:w-auto sm:tight:min-w-0 sm:tight:flex-1 phone:gap-2">
@@ -438,6 +478,10 @@
           </div>
           <EnglishButton bind:shown={english} />
         </div>
+      {/if}
+
+      {#if summary.spoken > 0}
+        <p class="shrink-0 text-center text-lg font-bold text-white/70">🎙️ {said}</p>
       {/if}
 
       {#if summary.newWords.length > 0}

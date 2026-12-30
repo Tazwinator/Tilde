@@ -121,7 +121,7 @@ fn memory(user: &Connection, tense: &Tense) -> Option<deck::Card> {
 /// tense that is due, or that was never asked, comes before one that isn't.
 pub(super) fn practice(ctx: &GenCtx, first_id: i64, n: usize) -> Vec<(Round, &'static str)> {
     let commonest = ctx.content.verbs(COMMONEST).into_iter();
-    let mut verbs = shuffle(commonest.filter(|v| ctx.ladder.of(v.word_id) == Rung::Make).collect());
+    let mut verbs = shuffle(commonest.filter(|v| ctx.ladder.of(v.word_id) >= Rung::Make).collect());
     let open = shuffle(TENSES.iter().filter(|t| ctx.reader.open().has(t)).collect());
     let mut asked: Vec<(&Tense, Option<deck::Card>)> = open.into_iter().map(|t| (t, memory(ctx.user, t))).collect();
     asked.sort_by_key(|(_, card)| card.as_ref().is_some_and(|c| c.due_ts > deck::now()));

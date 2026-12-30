@@ -3,7 +3,7 @@
 //! once it has stuck do they write with it.
 
 use rusqlite::Connection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How well a word has stuck, in days until FSRS expects one time in ten that
 /// it is forgotten, for the player to write with it.
@@ -14,7 +14,7 @@ const STUCK: f64 = 4.0;
 pub(super) const SLIPPED: f64 = 1.0;
 
 /// A word that has stuck this long is one the player knows, whether they
-/// learned it here or said that they already did.
+/// learned it here or said that they already did: they can say it aloud.
 pub(super) const KNOWN_ALREADY: f64 = 10.0;
 
 /// The rungs, lowest first. Each word climbs by itself, and goes back down
@@ -29,6 +29,8 @@ pub enum Rung {
     /// It has stuck for some days: build sentences, write them down, use its
     /// forms.
     Make,
+    /// They know it: say it in a sentence of their own voice.
+    Say,
 }
 
 /// A kind of round that asks about one word. (Cards and match rounds are
@@ -43,6 +45,8 @@ pub enum Game {
     Cloze,
     Build,
     Dictation,
+    /// Read a sentence aloud, and compare.
+    Speak,
 }
 
 impl Rung {
@@ -51,6 +55,7 @@ impl Rung {
             Rung::Meet => &[Game::Read],
             Rung::Hear => &[Game::Recall, Game::Listen, Game::Cloze],
             Rung::Make => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Dictation],
+            Rung::Say => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Dictation, Game::Speak],
         }
     }
 }
@@ -60,7 +65,7 @@ impl Game {
     /// are ready for come up more, for those that are.
     pub fn weight(self) -> f64 {
         match self {
-            Game::Build | Game::Dictation => 2.0,
+            Game::Build | Game::Dictation | Game::Speak => 2.0,
             _ => 1.0,
         }
     }
@@ -93,11 +98,18 @@ impl Ladder {
     pub fn of(&self, word_id: i64) -> Rung {
         self.0.get(&word_id).copied().unwrap_or(Rung::Meet)
     }
+
+    /// The words that are on this rung or a higher one.
+    pub fn from(&self, rung: Rung) -> HashSet<i64> {
+        self.0.iter().filter(|(_, on)| **on >= rung).map(|(word, _)| *word).collect()
+    }
 }
 
 /// `before_today`: the word was answered right on an earlier day.
 fn rung(stability: f64, before_today: bool) -> Rung {
-    if stability >= KNOWN_ALREADY || (before_today && stability >= STUCK) {
+    if stability >= KNOWN_ALREADY {
+        Rung::Say
+    } else if before_today && stability >= STUCK {
         Rung::Make
     } else if before_today && stability >= SLIPPED {
         Rung::Hear
@@ -134,6 +146,10 @@ mod tests {
         assert_eq!(now(), Rung::Hear);
         answer(3);
         assert_eq!(now(), Rung::Make);
+        later(5.0);
+        answer(3);
+        assert_eq!(now(), Rung::Say);
+        assert_eq!(Ladder::read(&user).from(Rung::Say), HashSet::from([1]));
         later(3.0);
         answer(1);
         assert!(now() < Rung::Make);
@@ -144,14 +160,18 @@ mod tests {
         assert_eq!(Ladder::read(&user).of(2), Rung::Meet);
         // a word the player says they know needs no climbing
         deck::mark_known(&user, 3).unwrap();
-        assert_eq!(Ladder::read(&user).of(3), Rung::Make);
+        assert_eq!(Ladder::read(&user).of(3), Rung::Say);
+        assert_eq!(Ladder::read(&user).from(Rung::Meet).len(), 3);
     }
 
     #[test]
     fn each_rung_has_what_the_one_below_it_has_and_more() {
-        assert!(Rung::Meet < Rung::Hear && Rung::Hear < Rung::Make);
-        assert!(Rung::Hear.games().iter().all(|game| Rung::Make.games().contains(game)));
+        assert!(Rung::Meet < Rung::Hear && Rung::Hear < Rung::Make && Rung::Make < Rung::Say);
+        for (lower, higher) in [(Rung::Hear, Rung::Make), (Rung::Make, Rung::Say)] {
+            assert!(lower.games().iter().all(|game| higher.games().contains(game)));
+        }
         let writing = [Game::Build, Game::Dictation];
         assert!(!Rung::Hear.games().iter().any(|game| writing.contains(game)));
+        assert!(!Rung::Make.games().contains(&Game::Speak));
     }
 }

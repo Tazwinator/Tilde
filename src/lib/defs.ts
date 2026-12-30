@@ -93,5 +93,6 @@ export const GAME_LABELS: Record<string, string> = {
   article: "El o la",
   phrase: "Frases hechas",
   conjugation: "Conjugación",
+  speak: "En voz alta",
   review_card: "Repasos",
 };

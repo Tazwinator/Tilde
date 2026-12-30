@@ -243,7 +243,7 @@ progress is in this one file, which is why backups are simple.
 | `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
-| `settings` | Key/value: definition language, session length, sound, the placement result and the rank it cut at |
+| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, the placement result and the rank it cut at |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
 `PRAGMA user_version` records how many have run. Today there are three: the
@@ -283,9 +283,13 @@ when the next session ends.
      the page says to play a session first.
    - `gen_articles_phrases` ("El, la y frases") asks twelve questions about
      articles and set phrases, up to three phrases in it new.
+   - `gen_speaking` (Hablar) is eight sentences to say aloud, on the words
+     the player knows best. Without a speech engine it has no rounds.
 
-   It also drops the sessions nobody has answered for six hours
-   (`session::STALE_S`): ones whose page went away without finishing them.
+   The page says whether it can record (`can_record`): an ordinary session
+   has nothing to say aloud unless it can. It also drops the sessions nobody
+   has answered for six hours (`session::STALE_S`): ones whose page went away
+   without finishing them.
 
    **`tense_check_start`** starts the check of a verb tense: five
    conjugation rounds that grade nothing (`session::tense_check`). To the
@@ -318,7 +322,8 @@ when the next session ends.
      is saved as known instead (`deck::mark_known`).
    - An intro card is shown, not answered (`session::is_answered`): it
      counts in neither the session's rounds, its accuracy nor the combo, and
-     earns no XP.
+     earns no XP. Neither is a sentence said aloud, but taking part earns
+     what a right answer does without a combo.
    - The session's length is the time spent on its rounds: each round
      reports its `duration_ms`, and at most two minutes of it count
      (`session::ROUND_MS_CAP`), so a window left open is not play.
@@ -376,9 +381,11 @@ to both.
   | `Meet` | with its card | read the word and pick its meaning; match |
   | `Hear` | answered right on an earlier day | also pick the word for a meaning, listening, cloze |
   | `Make` | FSRS expects it to last four days | also build, dictation, and its forms if it is a verb |
+  | `Say` | ten days, or the player said they know it | also a sentence to say aloud |
 
-  A word that has lasted ten days, or that the player said they know, is on
-  the top rung whatever its history. Review cards are for every word.
+  A word that will last ten days is on the top rung whatever its history.
+  Review cards are for every word. What a word can do from some rung on is
+  asked with `>=`: there may be another rung above.
 - **The verb tenses open one at a time** (`tenses.rs`): presente, perfecto,
   pretérito, imperfecto, futuro, condicional, imperativo, subjuntivo. The
   present always is open. The player opens the others in Gramática, by
@@ -388,7 +395,7 @@ to both.
 - **A tense has review dates of its own.** A conjugation round grades the
   tense, not the verb. One that is due, or was never asked, comes first; it
   is asked for *yo*, *tú* and *él* until it has stuck for four days, and
-  then for every person. The verbs are common ones on the top rung.
+  then for every person. The verbs are common ones, on `Make` or higher.
 - **A noun's article is asked for once its meaning is known**: after two
   right answers about the word (`session/articles.rs`). It has review dates
   of its own, so *el mano* says nothing against knowing what *mano* means.
@@ -480,13 +487,21 @@ alone.
   the person (*el/la cliente*), that people disagree on (*azúcar*) or that
   change their meaning with it (*la orden*) are not asked about.
 - **Dictation** (hear a sentence, write it) takes a sentence of at most 40
-  characters that the session has not used yet. It is for words on the top
-  rung only, once or twice in a normal session; in the sidecar every third
+  characters that the session has not used yet. It is for words on `Make` or
+  higher only, once or twice in a normal session; in the sidecar every third
   round may be one.
+- **Speaking** (say a sentence, then hear Tilde and yourself) grades nothing
+  and is no judge of anything: the player is. In an ordinary session it comes
+  once at most, or twice in a deep one, and every word of the sentence was recognised
+  on an earlier day; "Hablar" takes any sentence the player can read when
+  those run out. The recording never leaves the page and is gone with the
+  round. "Ahora no puedo hablar" sends nothing, and takes the other sentences
+  out of the session too.
 - **Conjugation** hints at the first letter of each word of the answer. The
   perfecto is asked whole, "he comido".
 - **Without a speech engine** no listening round and no dictation is
-  generated in any session: the word is quizzed in writing instead.
+  generated in any session: the word is quizzed in writing instead. Nor is a
+  sentence to say, which would have nothing to be compared with.
 
 ### Scheduling and progression
 
@@ -497,7 +512,7 @@ alone.
   `crates/tilde-core/src/lib.rs`. Badges are awarded where their condition
   can change: in `score_round` (combos), `session_finish` and `srt_import`.
   - "Termina tu primera sesión" takes a finished session with at least one
-    answer in it; intro cards alone are not one.
+    answer in it, or a sentence said aloud; intro cards alone are not one.
   - The "Aprende N palabras" badges count known words the player has
     answered at least once (`deck::learned_count`). Placement and "Marcar
     como conocida" say a word is known; they don't make it one learned here.
@@ -623,7 +638,7 @@ deletes it in one transaction.
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences |
 | `/stats` | Minutes, XP and vocabulary over time |
-| `/settings` | Definitions language, session length, sound, backups, unfair questions, credits |
+| `/settings` | Definitions language, session length, sound, speaking, backups, unfair questions, credits |
 
 Shared pieces in `src/lib/`:
 
@@ -641,7 +656,9 @@ Shared pieces in `src/lib/`:
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
-| `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, and none that arrives after the player has moved on |
+| `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, or several in turn (`playInTurn`), and none that arrives after the player has moved on |
+| `mic.ts`, `recorder.ts` | The microphone. `recorder.ts` is the order of things: asking, recording, thirty seconds at most, and what went wrong. `mic.ts` is what the browser does, whether it can (`canRecord`), and turning a recording into sound (`readRecording`) |
+| `voice.ts` | A recording as numbers: the silence cut off, made as loud as Tilde's voice, drawn as bars, written as a WAV |
 | `sfx.ts` | Sound effects, muted until the saved setting has been read |
 | `confetti.ts` | The celebrations |
 | `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
@@ -657,13 +674,19 @@ Most of these have no runtime imports (types only), so that `node --test`
 can load them as they are. Logic worth testing goes in such a module and
 the Svelte file stays thin. Where logic needs Svelte or the commands, the
 testable part is split off: `celebrate.svelte.ts` wraps `badgeQueue.ts`,
-`audio.ts` wraps `clipPlayer.ts`.
+`audio.ts` wraps `clipPlayer.ts`, `mic.ts` is given to `recorder.ts`.
 
 Around the pages:
 
 - **Sound** follows the saved setting and nothing else. `+layout.svelte`
   reads the settings when the app starts and switches `sfx.ts` on from
   them; the setting is kept in the user database only.
+- **The microphone** is on from "Grabar" to "Parar" and never otherwise: a
+  dialog, another tab in front and leaving the round all let go of it. A
+  browser gives one only to a page that came over HTTPS, or from the same
+  computer. Where there is none nothing asks for one: no speaking rounds, no
+  "Hablar" on Home, and Ajustes says why. The desktop app counts as having
+  none, because the web view it uses on Linux doesn't.
 - **The nav** has its width in one place, `--nav-w` in `src/app.css`, which
   the page, the feedback pill and the badge toasts all read. The bar beside
   the active link is one element that slides between the links, placed by
@@ -850,7 +873,8 @@ every couple of weeks.
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
 | A command never answers | The UI gives up after 30 s and shows an error |
 | A speech engine hangs or breaks | Killed after 10 s; Piper is dropped after two failures |
-| No speech engine at all | Rounds carry no audio, and listening rounds become written ones |
+| No speech engine at all | Rounds carry no audio, listening rounds become written ones, and nothing is asked for aloud |
+| The microphone is refused, missing or in use, or hears nothing | The round says which in plain words and can be tried again or skipped. Once it is refused in the browser, sessions stop asking |
 | A session is never finished | What it earned was saved round by round; it is dropped from memory once it is six hours stale |
 | A bad or foreign backup | Rejected before anything is replaced |
 | A crash mid-write | Backups, the content DB and audio files are written under temporary names and renamed; what a killed run left behind is swept at the next start |
@@ -860,7 +884,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:

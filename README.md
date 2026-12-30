@@ -55,6 +55,9 @@ on two evidence-based ideas:
 - **Offline text-to-speech** — a real Castilian neural voice (Piper), with
   every word and sentence speakable. Without Piper, or if it stops working,
   Tilde uses `espeak-ng` when it's installed.
+- **Hear yourself next to it** — say a sentence aloud, then hear Tilde and
+  yourself, one after the other. No marks, and nothing is recorded to disk. In
+  a browser only, and over HTTPS.
 - **Kind about mistakes** — a miss waits until you have read the answer, and
   "No ha sido culpa mía" takes it back when it wasn't your fault.
 - **Stats without shame** — weekly minutes, XP, vocabulary growth curves.

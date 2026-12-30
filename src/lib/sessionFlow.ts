@@ -10,12 +10,12 @@
 import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
-export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases";
+export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases" | "speaking";
 
 const LENGTHS: readonly string[] = ["quick", "standard", "deep"];
 
 function isPlayKind(kind: string | null | undefined): kind is PlayKind {
-  return kind === "review_only" || kind === "articles_phrases" || (kind != null && LENGTHS.includes(kind));
+  return kind === "review_only" || kind === "articles_phrases" || kind === "speaking" || (kind != null && LENGTHS.includes(kind));
 }
 
 /**
@@ -45,13 +45,14 @@ export function mergeBadges(...lists: Badge[][]): Badge[] {
 
 /**
  * How long a round answered right stays up before the next one appears (a
- * miss stays until the player goes on). An intro card and a self-graded card
- * have nothing to reveal.
+ * miss stays until the player goes on). An intro card, a self-graded card and
+ * a sentence said aloud have nothing to reveal.
  */
 export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   new_word: 0,
   new_phrase: 0,
   review_card: 0,
+  speak: 0,
   choice: 700,
   cloze: 700,
   article: 1200, // "la mano" is said as the answer is given
@@ -132,7 +133,7 @@ export interface FlowView {
   /** badges earned by an answer, kept for the summary (see mergeBadges) */
   roundBadges: Badge[];
   /** how each answered round went, by its index: the progress dots */
-  results: ("right" | "miss" | "undone")[];
+  results: ("right" | "miss" | "undone" | "skipped")[];
   /** an answer is in and the next round isn't on screen yet */
   answering: boolean;
   /** the answered round stays up until continue() */
@@ -206,6 +207,12 @@ export interface Flow {
    */
   answer(correct: boolean, details?: AnswerDetails): Promise<void>;
   continue(): void;
+  /**
+   * The player can't do this kind of round now ("Ahora no puedo hablar"). It
+   * goes by without an answer, and the ones of its kind that were still to
+   * come are left out.
+   */
+  skip(): void;
   /**
    * "No ha sido culpa mía": the miss on screen no longer counts. The round
    * still stays up until continue(). Called again with a reason, it saves
@@ -427,6 +434,17 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     }, FLASH_MS);
   }
 
+  function skip(): void {
+    if (left || finished || !session || view.phase !== "playing" || view.answering || view.held) return;
+    const { type } = session.rounds[view.idx];
+    // the backend knows a round by its id: those that move up are still found
+    session = { ...session, rounds: session.rounds.filter((round, i) => i <= view.idx || round.type !== type) };
+    view.session = session;
+    view.results[view.idx] = "skipped";
+    view.answering = true;
+    advance();
+  }
+
   function resume(): void {
     // an undo on its way must get there before the next answer does
     if (left || !view.held || view.undoing) return;
@@ -548,5 +566,5 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       .catch(() => {});
   }
 
-  return { start, answer, continue: resume, undo, setPaused, exit, leave };
+  return { start, answer, continue: resume, skip, undo, setPaused, exit, leave };
 }

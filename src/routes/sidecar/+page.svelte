@@ -75,7 +75,7 @@
     return [];
   });
   // a miss that was taken back is neither
-  const DOT = { right: "bg-lime-500/60", miss: "bg-coral-500/60", undone: "bg-white/35" };
+  const DOT = { right: "bg-lime-500/60", miss: "bg-coral-500/60", undone: "bg-white/35", skipped: "bg-white/35" };
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
   function playCurrent(r: Round | null = round) {

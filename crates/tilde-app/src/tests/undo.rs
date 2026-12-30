@@ -406,7 +406,7 @@ fn what_is_learned_apart_from_words_is_graded_and_taken_back_the_same_way() {
 fn a_round_is_answered_if_it_grades_something_and_only_then() {
     with_app(|app| {
         with_deck(app, 40);
-        for kind in [SessionKind::Deep, SessionKind::Sidecar, SessionKind::ReviewOnly] {
+        for kind in [SessionKind::Deep, SessionKind::Sidecar, SessionKind::ReviewOnly, SessionKind::Speaking] {
             let start = session_start(app.state(), kind);
             let sessions = app.state().sessions.lock().unwrap();
             let s = &sessions[&start.session_id];
@@ -417,7 +417,7 @@ fn a_round_is_answered_if_it_grades_something_and_only_then() {
         }
         // and the statistics leave out the same ones
         user(app, |conn| {
-            for ty in ["new_word", "choice", "match", "review_card"] {
+            for ty in ["new_word", "speak", "choice", "match", "review_card"] {
                 let counted: bool = conn
                     .query_row(&format!("SELECT {} FROM (SELECT ?1 AS round_type)", session::answered_sql()), [ty], |r| r.get(0))
                     .unwrap();

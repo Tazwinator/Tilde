@@ -77,6 +77,8 @@ const intro = (id) => ({
   audioBase64: null,
 });
 
+const speak = (id) => ({ type: "speak", id, wordId: id, sentenceEs: "Hay una casa.", sentenceEn: "There is a house.", audioBase64: null });
+
 const sessionOf = (n, sessionId = 7) => ({ sessionId, kind: "quick", rounds: Array.from({ length: n }, (_, i) => choice(100 + i)) });
 
 /**
@@ -1191,6 +1193,7 @@ test("every round type has its reveal time", () => {
     new_word: 0,
     new_phrase: 0,
     review_card: 0,
+    speak: 0,
     choice: 700,
     cloze: 700,
     article: 1200,
@@ -1207,4 +1210,73 @@ test("a choice that says its answer leaves time to hear it", () => {
   // the Spanish prompt was heard as the question
   assert.equal(playRevealMs({ type: "choice", promptLang: "es" }), PLAY_REVEAL_MS.choice);
   assert.equal(playRevealMs({ type: "build" }), PLAY_REVEAL_MS.build);
+});
+
+/** A session with these rounds, on screen. */
+async function inRounds(rounds, options) {
+  const t = setup(options);
+  void t.flow.start();
+  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard" });
+  t.open.start[0].resolve({ sessionId: 7, kind: "quick", rounds });
+  await settle();
+  return t;
+}
+
+test("skipping a round sends nothing and leaves out the others of its kind", async () => {
+  const t = await inRounds([speak(1), choice(2), speak(3), choice(4)]);
+  t.flow.skip();
+  await settle();
+  assert.deepEqual(t.view.session.rounds.map((r) => r.id), [1, 2, 4]);
+  assert.deepEqual([t.view.idx, t.view.results, t.view.answering], [1, ["skipped"], false]);
+  assert.equal(t.open.submit.length, 0);
+  assert.equal(t.view.flash, null);
+  // the rounds after it go on, and are sent with their own ids
+  void t.flow.answer(true);
+  t.open.submit[0].resolve(feedback());
+  await settle();
+  t.clock.tick(700);
+  void t.flow.answer(true);
+  assert.deepEqual(t.log.filter(([call]) => call === "submitRound").map(([, , id]) => id), [2, 4]);
+  t.open.submit[1].resolve(feedback());
+  await settle();
+  t.clock.tick(700);
+  assert.equal(t.open.finish.length, 1);
+});
+
+test("skipping the last round, or all there is, ends the session", async () => {
+  const t = await inRounds([speak(1), speak(2)]);
+  t.flow.skip();
+  assert.equal(t.open.finish.length, 1);
+  t.flow.skip();
+  t.open.finish[0].resolve(summaryOf({ rounds: 0 }));
+  await settle();
+  assert.equal(t.view.phase, "done");
+  assert.equal(t.open.finish.length, 1);
+});
+
+test("a round can't be skipped once it is answered, nor while it waits", async () => {
+  const t = await inRounds([choice(1), choice(2)]);
+  void t.flow.answer(false);
+  t.flow.skip();
+  t.open.submit[0].resolve(feedback());
+  await settle();
+  assert.equal(t.view.held, true);
+  t.flow.skip();
+  assert.deepEqual([t.view.idx, t.view.results, t.view.session.rounds.length], [0, ["miss"], 2]);
+});
+
+test("a skip under the exit dialog waits for it to close", async () => {
+  const t = await inRounds([speak(1), choice(2)]);
+  t.flow.setPaused(true);
+  t.flow.skip();
+  assert.equal(t.view.idx, 0);
+  t.flow.setPaused(false);
+  assert.equal(t.view.idx, 1);
+});
+
+test("a sentence said aloud moves on at once, and can be a session of its own", async () => {
+  assert.equal(PLAY_REVEAL_MS.speak, 0);
+  assert.equal(resolveKind("speaking", "quick"), "speaking");
+  // but not the default one
+  assert.equal(resolveKind(null, "speaking"), "standard");
 });
