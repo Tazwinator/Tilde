@@ -1,0 +1,182 @@
+# Tilde on a server, in a browser
+
+Besides the desktop app, Tilde runs as a small web server, `tilde-server`
+(`crates/tilde-server`). It serves the same screens and answers the same
+commands as the desktop app, by calling the same code in
+`crates/tilde-app`. You play it in any browser, with speech: Piper with its
+Castilian voice, or espeak-ng if Piper is missing.
+
+There is one profile and one password, as on the desktop: everyone who gets
+in plays as you.
+
+## In a container of its own, updating itself
+
+This is for a Debian 13 container (LXC) on Proxmox with nothing else in it.
+Any other Debian 13 machine works the same. Tilde runs there directly, as a
+systemd service, and `deploy/` keeps it on the newest `master`. The
+container builds each version itself, so nothing depends on a registry or
+on somebody else's build minutes.
+
+### The container
+
+| | |
+| --- | --- |
+| Template | `debian-13-standard` |
+| Unprivileged | yes |
+| Nesting | yes, because systemd in Debian 13 needs it |
+| Cores | 2 |
+| Memory, swap | 2048 MB, 512 MB. Only building needs that much |
+| Disk | 8 GB |
+| Network | an address that stays the same: a static one, or DHCP with a reservation |
+| Start at boot | yes (Options, once it exists) |
+
+If Proxmox answers "unsupported debian version", update Proxmox: the
+template is newer than it is.
+
+### Installing
+
+In the container, as root:
+
+```sh
+apt update && apt full-upgrade -y
+apt install -y --no-install-recommends git curl ca-certificates build-essential rustup nodejs npm espeak-ng
+timedatectl set-timezone Europe/London
+git clone --depth 1 https://github.com/Tazwinator/Tilde /opt/tilde/src
+/opt/tilde/src/deploy/install
+```
+
+It asks you for a password, builds Tilde in a few minutes, and says where
+to open it. Any user name works.
+
+The time zone (yours; a new container is on UTC) decides when the day ends
+for your statistics, and when the night is for updates.
+
+### What is where
+
+| | |
+| --- | --- |
+| `/etc/tilde.env` | The password, and any other [setting](#settings-of-tilde-server) |
+| `/var/lib/tilde/` | Your progress, backups and the speech cache |
+| `/opt/tilde/current` | The version that is running, in `releases/`. The one before it is kept there too |
+| `/opt/tilde/src/` | A clone to build from. Not one to work in |
+| `/opt/tilde/tts/` | Piper and its voice |
+| `/usr/local/sbin/tilde-update` | The updater |
+| `/etc/systemd/system/tilde*` | `tilde.service`, and the updater's service and timer |
+
+Every update writes the last two again. Tilde runs as the user `tilde` and
+is built by another, `tilde-build`, so that somebody who gets into the
+server can't change what it runs.
+
+### Looking after it
+
+```sh
+systemctl status tilde                # is it well?
+journalctl -u tilde                   # what it says
+systemctl start tilde-update          # update now, not tonight
+journalctl -u tilde-update            # what the updates did
+systemctl list-timers tilde-update    # when the next one is
+systemctl --failed                    # an update that failed is here
+curl localhost:8080/healthz           # which commit is running
+nano /etc/tilde.env                   # another password; then:
+systemctl restart tilde
+```
+
+Debian's own updates (`apt update && apt upgrade`) are yours to do.
+
+### What an update does
+
+Every night at about 04:30 it fetches `master`. If there is something new:
+
+1. It builds it. If that fails, nothing else happens.
+2. It stops Tilde and copies your progress to
+   `/var/lib/tilde/before-update/`.
+3. It starts the new version and waits until it answers.
+4. If it doesn't, the old version and that copy are put back. The version
+   that failed isn't tried again, and `tilde-update` shows as failed until
+   there is a newer one.
+
+An update cuts off a session that is being played. What was already
+answered is saved, and the page says what happened.
+
+To go back a version by hand: `git revert` on `master` and update.
+
+To follow another repository (a Forgejo of your own, say), change the
+clone's remote:
+
+```sh
+runuser -u tilde-build -- git -C /opt/tilde/src remote set-url origin <url>
+```
+
+## With Docker or Podman, by hand
+
+The `Dockerfile` packages the same thing as an image. Nothing here updates
+it.
+
+```sh
+docker build -t tilde .
+docker run -d --name tilde -p 8080:8080 --restart unless-stopped \
+  -e TILDE_PASSWORD='something long' -e TZ=Europe/London \
+  -v tilde-data:/data tilde
+```
+
+`--build-arg PIPER=0` leaves Piper out and speaks with espeak-ng only.
+
+## Your progress
+
+It is all in `/var/lib/tilde` (the volume, with Docker): `tilde_user.db`, and `backups/` with an automatic
+backup after every session (the newest 10). In Ajustes, "Exportar ahora"
+downloads a backup, every listed one has a "Descargar" link, and "Restaurar
+desde archivo…" uploads one. A backup from the desktop app restores here and
+the other way round.
+
+That is one disk. Let Proxmox back the whole container up (Datacenter,
+Backup), or export a backup now and then.
+
+One data directory is used by one Tilde at a time: a second server on the
+same one refuses to start.
+
+## Reaching it from outside your network
+
+The password goes over plain HTTP, so it is as private as your network. To
+play away from home, use a VPN such as Tailscale or WireGuard. If it has to
+be on the internet, put a reverse proxy with HTTPS in front (Caddy, Traefik)
+and let only the proxy reach Tilde's port.
+
+## Settings of `tilde-server`
+
+In `/etc/tilde.env`, one `NAME=value` on each line, and then
+`systemctl restart tilde`. With Docker, `-e NAME=value`.
+
+| Variable | In the container | In the image | What it does |
+| --- | --- | --- | --- |
+| `TILDE_PASSWORD` | asked for | not set | What the browser asks for. Without it, anyone who can reach the port plays as you |
+| `TILDE_ADDR` | `0.0.0.0:8080` | `0.0.0.0:8080` | Where it listens |
+| `TZ` | the container's | UTC | Where the day ends for statistics, and the times on backups |
+| `TILDE_DATA_DIR` | `/var/lib/tilde` | `/data` | Progress, backups and the speech cache |
+| `TILDE_CONTENT_DB` | `/opt/tilde/current/content.db` | `/opt/tilde/content.db` | The word database |
+| `TILDE_WEB_DIR` | `/opt/tilde/current/web` | `/opt/tilde/web` | The built screens |
+| `TILDE_TTS_DIR` | `/opt/tilde/tts` | `/opt/tilde/tts` | Piper and its voice |
+| `TILDE_VERSION` | the commit | not set | What `/healthz` and the log call this version |
+
+## Working on it
+
+```sh
+npm ci && npm run build
+TILDE_CONTENT_DB=src-tauri/resources/content.db cargo run -p tilde-server
+```
+
+It looks for Piper in `$TILDE_TTS_DIR`, `<data>/tts` and
+`~/.local/share/tilde/tts`, where `scripts/setup-tts.sh` puts it.
+
+`src/lib/api.ts` is the only place the screens reach the Rust side. In the
+desktop app it uses Tauri's `invoke`. In a browser it sends
+`POST /api/<command>` with the same arguments as JSON, and the server
+answers with the same JSON, or an error message with a 4xx/5xx status.
+`inBrowser` from the same file hides what only the desktop can do. A new
+command needs a line in the `commands!` table in `crates/tilde-server`,
+beside its wrapper in `src-tauri`; a test fails if it is missing.
+
+`scripts/check.sh --server` installs Tilde in a throwaway Debian 13
+machine, with the commands above (`deploy/test.sh`), and gives it an
+update, a version that breaks the progress and dies, and the one that fixes
+it. It needs Podman or Docker.

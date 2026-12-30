@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Builds what a server runs into out/: tilde-server, the screens and the
+# word database. tilde-update runs the one that comes with each version.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# for when the word database is a download instead of a file in git
+if [ -x scripts/fetch-content-db.sh ]; then scripts/fetch-content-db.sh; fi
+
+npm ci --no-audit --no-fund
+npm run build
+
+# Debian's own Rust is older than Tilde needs; rustup keeps a current one
+if command -v rustup >/dev/null; then
+  export RUSTUP_TOOLCHAIN=stable
+  rustup toolchain install stable --profile minimal --no-self-update
+fi
+cargo build --release --locked -p tilde-server
+
+rm -rf out
+mkdir out
+cp "${CARGO_TARGET_DIR:-target}/release/tilde-server" src-tauri/resources/{content.db,CONTENT_LICENSE.md} out/
+cp -r build out/web

@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core";
 import type {
   BackupFolder,
   Badge,
@@ -21,11 +21,36 @@ import type {
   WordHit,
 } from "./contract";
 
-// Thin typed wrapper over the Tauri commands in src-tauri/src/lib.rs.
-// Run the UI with `npm run tauri dev`; there is no browser-only backend.
+// Thin typed wrapper over the commands in crates/tilde-app/src/lib.rs.
+// Inside the desktop app they are Tauri commands; in a browser the same
+// commands answer over HTTP from tilde-server (crates/tilde-server), as
+// `POST /api/<command>` with the same arguments as JSON.
+
+/** True in a browser talking to tilde-server, false in the desktop app.
+ * Screens use it to hide what only the desktop can do (native folder
+ * pickers, "show in folder"). */
+export const inBrowser = !isTauri();
 
 // The slowest command is speech: two engines with a 10 s limit each.
 const TIMEOUT_MS = 30_000;
+
+/** A command over HTTP. Fails with the command's own message, as a Tauri
+ * command's `Err` does, so callers can't tell the two apart. */
+async function httpInvoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/${cmd}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args ?? {}),
+    });
+  } catch {
+    throw new Error("No se puede conectar con Tilde.");
+  }
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw typeof body === "string" ? body : `Tilde ha fallado (${res.status}).`;
+  return body as T;
+}
 
 /** `invoke`, but a call that never answers (a command that crashed) fails
  * after a while instead of leaving a spinner up forever. */
@@ -34,8 +59,9 @@ async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`Tilde no ha respondido (${cmd}).`)), TIMEOUT_MS);
   });
+  const call = inBrowser ? httpInvoke<T>(cmd, args) : tauriInvoke<T>(cmd, args);
   try {
-    return await Promise.race([tauriInvoke<T>(cmd, args), timeout]);
+    return await Promise.race([call, timeout]);
   } finally {
     clearTimeout(timer);
   }
@@ -157,6 +183,12 @@ export const api = {
 
   async importBackup(bytes: Uint8Array): Promise<void> {
     return invoke<void>("backup_import", { bytes: Array.from(bytes) });
+  },
+
+  /** In a browser: where to download a backup listed by backupFolder() or
+   * written by exportBackup(). */
+  backupDownloadUrl(path: string): string {
+    return `/api/backup_download?path=${encodeURIComponent(path)}`;
   },
 
   /** Restores a backup listed by backupFolder(). */

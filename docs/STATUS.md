@@ -177,25 +177,28 @@ DISPLAY=:91 xdotool type --delay 80 'tenia'      # typing
 
 ## Running it somewhere other than a desktop
 
-Tilde is a desktop app, not a web app. The screens are web technology
-(Svelte), but they run inside the app's own window and reach the Rust side
-through Tauri's in-process calls, not over HTTP. There is no server to put
-in a container as it stands. Two ways to get there:
+Tilde also runs as a web app: `tilde-server` (`crates/tilde-server`) serves
+the screens and the same commands over HTTP, and `deploy/` runs it in a
+Debian container (LXC) of its own and updates it from `master` every night. How to set it up, its settings and its
+limits are in [SERVER.md](SERVER.md). What is different in a browser: no
+folder picker or "show in folder" in Ajustes (backups are downloaded and
+uploaded instead), and one shared profile behind a password.
 
-1. **The desktop app in a container, shown in a browser** (a virtual
-   display with KasmVNC or noVNC). No code changes. It is a remote desktop:
-   one user, some lag, and sound needs a stream of its own, which matters
-   because listening rounds are a large part of a session.
-2. **A web mode.** A small HTTP server in front of the same Rust code, and
-   a version of `src/lib/api.ts` that uses `fetch` when it is not inside
-   Tauri. What helps: all 27 commands are called from that one file, and
-   speech already reaches the UI as audio data that the page plays. What
-   needs work: the commands take Tauri's state and must become plain
-   functions; Settings uses a native folder picker and "show in folder";
-   backups need download and upload instead of paths; and there is no
-   login, and one shared profile, so it wants a password or a reverse
-   proxy in front. The image would be small: one binary, `content.db`,
-   the built UI and a Piper voice, with the progress folder as a volume.
+Decisions, and the reason for each:
 
-The second is the one worth building if the point is to use Tilde from a
-phone or another computer. Neither has been started.
+- **Tilde runs directly under systemd**, not in Podman inside the LXC
+  container, which is what this was first built for. The LXC container
+  already keeps it apart from everything else, Proxmox backs up all of it at
+  once, and Podman inside would need more from Proxmox than its defaults.
+- **The server builds each version**, rather than GitHub building it and the
+  server downloading it: no dependence on build minutes or a registry, and
+  only the clone's remote changes when the repository moves to a Forgejo.
+- **Updates at night**, because sessions in progress are in memory and a
+  restart cuts them off.
+- **`index.html` is `no-store`**, not `no-cache`: after going back to an
+  older version, a check by date would answer "not modified" and leave the
+  browser on pieces that are gone.
+
+Checked: placement, sessions, export as a download, an update and a rollback
+with pages open, in Chromium; and `deploy/test.sh`. Not checked: a real
+Proxmox container, since the test's machine is a Podman one.
