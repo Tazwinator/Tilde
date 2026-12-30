@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 
 pub const TARGET_LANG: &str = "es";
 
+/// A text and its English.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bilingual {
+    pub es: String,
+    pub en: String,
+}
+
 // ---------------------------------------------------------------------------
 // Profile / gamification
 // ---------------------------------------------------------------------------
@@ -137,6 +145,9 @@ pub enum Round {
         options: Vec<String>,
         answer_index: i32,
         audio_base64: Option<String>,
+        /// Set when the question is about grammar and not about the word:
+        /// `word_id` is 0 then.
+        grammar: Option<GrammarNote>,
         /// The set phrase it asks about, if it isn't about a word. The word
         /// is then one of the phrase's.
         phrase: Option<PhraseCard>,
@@ -205,6 +216,7 @@ pub enum Round {
         options: Vec<String>,
         answer_index: i32,
         /// As in `Choice`.
+        grammar: Option<GrammarNote>,
         phrase: Option<PhraseCard>,
     },
     /// Conjugate a verb: "tú ___ (hablar, presente)".
@@ -243,6 +255,16 @@ pub enum Round {
         example_en: Option<String>,
         audio_base64: Option<String>,
     },
+}
+
+/// What a question about grammar is about.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrammarNote {
+    /// What the answer is a review of: a key in `items`.
+    pub point: String,
+    /// Why the right answer is right, for whoever missed it.
+    pub why: Bilingual,
 }
 
 /// A set phrase in a round, with what it means.
@@ -358,6 +380,8 @@ pub struct SessionSummary {
     pub spoken: i64,
     /// How it went, if the session was the check of a tense.
     pub tense_check: Option<TenseCheck>,
+    /// The lesson the session was the practice of, if it was finished.
+    pub lesson: Option<LessonDone>,
 }
 
 // ---------------------------------------------------------------------------
@@ -387,6 +411,53 @@ pub struct TenseInfo {
 pub struct TenseCheck {
     pub key: String,
     pub passed: bool,
+}
+
+// ---------------------------------------------------------------------------
+// Grammar lessons
+// ---------------------------------------------------------------------------
+
+/// A lesson in the list of them, which is in the order to take them in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonInfo {
+    pub id: String,
+    pub title: Bilingual,
+    pub finished: bool,
+    /// How many questions it asks.
+    pub questions: i64,
+    /// How many of those the player could read now: they have met every word.
+    pub readable: i64,
+    /// The key of the tense it opens.
+    pub opens: Option<String>,
+}
+
+/// A lesson to read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonText {
+    pub id: String,
+    pub title: Bilingual,
+    pub parts: Vec<LessonPart>,
+    pub questions: i64,
+    /// Who wrote the sentences of its questions, on Tatoeba.
+    pub authors: Vec<String>,
+}
+
+/// A paragraph and its examples. What is between asterisks stands out.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonPart {
+    pub text: Bilingual,
+    pub examples: Vec<Bilingual>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LessonDone {
+    pub id: String,
+    /// The key of the tense that it opened just now.
+    pub opened: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

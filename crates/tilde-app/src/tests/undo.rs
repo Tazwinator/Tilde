@@ -66,6 +66,7 @@ fn choice(id: i64, word_id: i64) -> (Round, &'static str) {
         options: vec!["house".into(), "dog".into()],
         answer_index: 0,
         audio_base64: Some("UklGRg==".into()),
+        grammar: None,
         phrase: None,
     };
     (round, "choice")
@@ -104,6 +105,7 @@ fn cloze(id: i64, word_id: i64) -> (Round, &'static str) {
         sentence_en: "She eats bread.".into(),
         options: vec!["come".into(), "bebe".into(), "mira".into()],
         answer_index: 0,
+        grammar: None,
         phrase: None,
     };
     (round, "cloze")

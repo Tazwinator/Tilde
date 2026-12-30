@@ -13,8 +13,9 @@
   import { needsPacking, watchOverflow, type Overflow } from "$lib/overflow";
   import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
-  import { checkResult, type Bilingual } from "$lib/tenses";
-  import type { RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
+  import { lessonResult } from "$lib/lessons";
+  import { checkResult, TENSE_TEXTS } from "$lib/tenses";
+  import type { Bilingual, RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
@@ -39,12 +40,15 @@
   let {
     requested,
     tense,
+    lesson,
     onAgain,
   }: {
     /** `?kind=` from the URL, unchecked */
     requested: string | null;
     /** `?tense=`, unchecked too: the session is the check of this verb tense */
     tense: string | null;
+    /** `?lesson=`, unchecked as well: it is the questions of this grammar lesson */
+    lesson: string | null;
     /** start another session like this one */
     onAgain: () => void;
   } = $props();
@@ -76,16 +80,14 @@
   // destructure it.
   const view = $state<FlowView>(initialView());
 
-  // svelte-ignore state_referenced_locally -- `requested` and `tense` are fixed for this instance's lifetime (the page keys on them)
-  const [checked, asked] = [tense, requested];
+  // svelte-ignore state_referenced_locally -- these are fixed for this instance's lifetime (the page keys on them)
+  const [checked, taken, asked] = [tense, lesson, requested];
+  // Both are played like any other session, and only start otherwise.
+  const start = checked ? () => api.startTenseCheck(checked) : taken ? () => api.startLesson(taken) : null;
   const flow = createFlow(
     view,
     {
-      api: {
-        ...api,
-        // a check is played like any other session, and only starts otherwise
-        startSession: async (kind) => (checked ? api.startTenseCheck(checked) : api.startSession(kind, await micWelcome())),
-      },
+      api: { ...api, startSession: start ?? (async (kind) => api.startSession(kind, await micWelcome())) },
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -98,10 +100,10 @@
       onDone,
       revealMs: playRevealMs,
     },
-    { requested: asked, fixedKind: checked ? "quick" : undefined },
+    { requested: asked, fixedKind: start ? "quick" : undefined },
   );
   /** where the session was started from, and where leaving it goes */
-  const home = checked ? { href: "/grammar", label: "🧩 Gramática" } : { href: "/", label: "🏠 Inicio" };
+  const home = start ? { href: "/grammar", label: "🧩 Gramática" } : { href: "/", label: "🏠 Inicio" };
 
   function flashText(fb: RoundFeedback): string {
     if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
@@ -401,10 +403,13 @@
 {:else if view.phase === "done" && view.summary}
   {@const summary = view.summary}
   {@const check = summary.tenseCheck && { ...summary.tenseCheck, ...checkResult(summary.tenseCheck.key, summary.tenseCheck.passed, summary.correct) }}
+  {@const opened = summary.lesson?.opened}
+  {@const taught = summary.lesson && lessonResult(summary.correct, summary.rounds, (opened && TENSE_TEXTS[opened]?.name) || null)}
+  {@const said = check || taught}
   {@const ring = accuracyRing(summary.rounds, summary.accuracy)}
   {@const time = sessionMinutes(summary.minutes)}
   {@const spokenOnly = onlySpoken(summary)}
-  {@const said = `Has dicho ${plural(summary.spoken, "frase", "frases")} en voz alta`}
+  {@const aloud = `Has dicho ${plural(summary.spoken, "frase", "frases")} en voz alta`}
   <!-- Session summary. Never taller than the window (less the
     layout's padding above and below), so that "Otra" and "Inicio" are always
     in view. When there is a lot to list, this is what gives way, in order:
@@ -416,7 +421,7 @@
     class="mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
-    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">{check?.title ?? "¡Sesión completada! 🎊"}</h1>
+    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">{said?.title ?? "¡Sesión completada! 🎊"}</h1>
 
     <!-- A box that scrolls must take the keyboard's focus, or only a mouse
       wheel reaches what is below: the arrow keys scroll what has the focus. -->
@@ -438,7 +443,7 @@
           class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 sm:tight:shrink-0"
           viewBox="0 0 120 120"
           role="img"
-          aria-label={spokenOnly ? said : ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
+          aria-label={spokenOnly ? aloud : ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
         >
           <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="12" />
           <!-- no arc at all without an answer: a zero-length one still draws its round cap -->
@@ -476,12 +481,12 @@
         </div>
       </div>
 
-      {#if check}
+      {#if said}
         <div class="flex w-full shrink-0 items-start gap-3">
           <div class="min-w-0 flex-1">
-            <p class="text-lg text-white/80">{check.text.es}</p>
+            <p class="text-lg text-white/80">{said.text.es}</p>
             {#if english}
-              <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{check.text.en}</p>
+              <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{said.text.en}</p>
             {/if}
           </div>
           <EnglishButton bind:shown={english} />
@@ -489,7 +494,7 @@
       {/if}
 
       {#if summary.spoken > 0}
-        <p class="shrink-0 text-center text-lg font-bold text-white/70">🎙️ {said}</p>
+        <p class="shrink-0 text-center text-lg font-bold text-white/70">🎙️ {aloud}</p>
       {/if}
 
       {#if summary.newWords.length > 0}
@@ -528,16 +533,18 @@
     </div>
 
     <div class="flex w-full shrink-0 gap-3">
-      <!-- a tense that is open needs no other check: on to playing with it -->
+      <!-- a tense that is open needs no other check, nor a lesson that went
+        well another round: on to playing with it -->
       <button
         class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
         onclick={() => {
           sfx.click();
-          if (check?.passed) void goto("/play");
+          if (taught?.readAgain) void goto(`/grammar/lesson?id=${encodeURIComponent(taken ?? "")}`);
+          else if (taught || check?.passed) void goto("/play");
           else onAgain();
         }}
       >
-        {check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
+        {taught?.readAgain ? "📖 Leer otra vez" : taught || check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
       </button>
       <button
         class="pressable flex-1 rounded-3xl bg-white/10 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"

@@ -2,6 +2,7 @@
 
 pub mod articles;
 mod conjugation;
+mod grammar;
 mod ladder;
 mod options;
 pub mod phrases;
@@ -14,12 +15,14 @@ pub mod tricky;
 mod tests;
 
 pub use conjugation::check_passed;
+pub use grammar::{lesson, Reads, LESSON_ROUNDS};
 pub use ladder::{Ladder, Rung};
 pub use placement::{cefr_estimate, placement_items, placement_result};
 pub use score::{answered_sql, award_badge, correct_answer_of, find_badge, is_answered, level_info, level_up, score_round, session_summary, ScoreOutcome};
 
 use crate::content::{ContentDb, Example};
 use crate::deck;
+use crate::lessons::{self, Lesson};
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
 use crate::tts::Tts;
@@ -78,6 +81,10 @@ impl Grades {
         match round {
             Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } | Round::Speak { .. } => Grades::Nothing,
             Round::Match { .. } => Grades::Pairs,
+            // what the question is about, and none of its words
+            Round::Choice { grammar: Some(note), .. } | Round::Cloze { grammar: Some(note), .. } => {
+                Grades::One(deck::Subject::Item { kind: lessons::POINT, key: note.point.clone() })
+            }
             // the phrase, not the words in it
             Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } => {
                 Grades::One(phrases::subject(&phrase.es))
@@ -124,6 +131,8 @@ pub struct Session {
     pub kind: SessionKind,
     /// The tense this session is the check of ("Ya me lo sé"), if it is one.
     pub check: Option<&'static Tense>,
+    /// The lesson this session is the practice of, if it is one.
+    pub lesson: Option<&'static Lesson>,
     pub rounds: Vec<Round>,
     pub round_types: Vec<&'static str>,
     /// What each round grades, by its index.
@@ -410,6 +419,24 @@ pub struct Generated {
     pub to_speak: Vec<String>,
 }
 
+impl Generated {
+    /// `to_speak`: the texts that aren't cached, in any order.
+    fn new(rounds: Rounds, to_speak: Vec<String>) -> Generated {
+        let (rounds, round_types): (Vec<Round>, Vec<_>) = rounds.into_iter().unzip();
+        // Generation order isn't play order (gen_mixed shuffles), so queue the
+        // texts in the order the rounds will be played, each once.
+        let queued: HashSet<String> = to_speak.into_iter().collect();
+        let mut seen = HashSet::new();
+        let to_speak = rounds
+            .iter()
+            .flat_map(spoken_texts)
+            .filter(|t| queued.contains(t) && seen.insert(t.clone()))
+            .collect();
+        let grades = rounds.iter().map(Grades::of).collect();
+        Generated { rounds, round_types, grades, to_speak }
+    }
+}
+
 /// `can_speak`: an ordinary session may ask for a sentence said aloud. There
 /// is a microphone, and the player hasn't switched that off.
 pub fn generate(
@@ -431,18 +458,7 @@ pub fn generate(
         SessionKind::Speaking => gen_speaking(&mut ctx, n),
         _ => gen_mixed(&mut ctx, kind, can_speak),
     };
-    let (rounds, round_types): (Vec<Round>, Vec<_>) = rounds.into_iter().unzip();
-    // Generation order isn't play order (gen_mixed shuffles), so queue the
-    // texts in the order the rounds will be played, each once.
-    let queued: HashSet<String> = ctx.to_speak.take().into_iter().collect();
-    let mut seen = HashSet::new();
-    let to_speak = rounds
-        .iter()
-        .flat_map(spoken_texts)
-        .filter(|t| queued.contains(t) && seen.insert(t.clone()))
-        .collect();
-    let grades = rounds.iter().map(Grades::of).collect();
-    Generated { rounds, round_types, grades, to_speak }
+    Generated::new(rounds, ctx.to_speak.take())
 }
 
 /// The five questions that open a tense for a player who knows it already.
@@ -668,6 +684,8 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let first_id = first_id + head.len() as i64;
     head.extend(met);
     let mut tail = conjugation::practice(ctx, first_id, (n_games / 6).max(1));
+    let next_id = first_id + tail.len() as i64;
+    tail.extend(grammar::practice(ctx, next_id, (n_games / 6).max(1)));
     let hardest = (n_games / 6).max(1);
     let mut mix = Mix { dealt: HashMap::new(), dictations_left: hardest, to_say_left: if can_speak { hardest } else { 0 } };
     for w in pick(&game_pool, n_games.saturating_sub(extras + tail.len())) {

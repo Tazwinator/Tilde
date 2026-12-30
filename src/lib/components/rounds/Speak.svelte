@@ -1,14 +1,13 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { api } from "$lib/api";
-  import { playInTurn, playRoundAudio, readyAudio, stopAudio } from "$lib/audio";
-  import type { Round } from "$lib/contract";
+  import { playInTurn, playRoundAudio, stopAudio } from "$lib/audio";
+  import type { Bilingual, Round } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { activates, optionFromKey } from "$lib/keys";
   import { openMic, readRecording, readVoice, type Clip } from "$lib/mic";
   import { createRecorder, initialRecorderView, type MicProblem, type RecorderView } from "$lib/recorder";
   import type { OnAnswered } from "$lib/sessionFlow";
-  import type { Bilingual } from "$lib/tenses";
   import { bars } from "$lib/voice";
 
   type RoundT = Extract<Round, { type: "speak" }>;
@@ -112,9 +111,8 @@
   const both = () => play(["tilde", "own"]);
 
   function record() {
-    // Quiet, or the microphone would hear it. And ready: what is heard after
-    // the recording starts without a tap.
-    readyAudio();
+    // or the microphone would hear it
+    stopAudio();
     void recorder.start();
   }
 

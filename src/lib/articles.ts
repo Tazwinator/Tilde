@@ -3,8 +3,7 @@
  * an ending is one that no line breaks at. No runtime imports: `node --test`
  * loads it as it is.
  */
-import type { Round } from "./contract";
-import type { Bilingual } from "./tenses";
+import type { Bilingual, Round } from "./contract";
 
 type Article = Extract<Round, { type: "article" }>;
 

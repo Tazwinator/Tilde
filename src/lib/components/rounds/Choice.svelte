@@ -23,7 +23,9 @@
   const answerText = $derived(round.options[round.answerIndex]);
   const promptText = $derived(
     round.promptLang === "es"
-      ? `¿Qué significa «${round.prompt}»?`
+      ? round.grammar
+        ? "¿Qué significa?" // a whole sentence, below
+        : `¿Qué significa «${round.prompt}»?`
       : definitionLang === "es" && !round.phrase // a phrase's meaning is always in English
         ? `¿Qué palabra significa «${round.prompt}»?` // the prompt is a Spanish definition
         : `¿Cómo se dice «${round.prompt}»?`,
@@ -58,6 +60,9 @@
 
 <div class="mx-auto max-w-xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{promptText}</h1>
+  {#if round.grammar}
+    <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed phone:mb-4 phone:p-4 phone:text-xl">{round.prompt}</p>
+  {/if}
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}
       <button

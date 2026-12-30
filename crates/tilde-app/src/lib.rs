@@ -6,6 +6,7 @@ pub mod backup;
 pub mod content;
 pub mod db;
 pub mod deck;
+pub mod lessons;
 pub mod phrases;
 pub mod reading;
 pub mod session;
@@ -16,6 +17,7 @@ pub mod tts;
 mod tests;
 
 use content::ContentDb;
+use lessons::Lesson;
 use rusqlite::Connection;
 use session::{Generated, Grades, Miss, Session};
 use serde::{Deserialize, Serialize};
@@ -28,7 +30,7 @@ use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
-    TenseCheck, TenseInfo, TenseList,
+    TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -208,11 +210,18 @@ pub fn session_start(state: &AppState, kind: SessionKind, can_record: Option<boo
         let can_speak = can_record == Some(true) && s.speaking_enabled;
         session::generate(kind, can_speak, &content, &conn, &state.tts, &s.definition_lang)
     };
-    begin(state, kind, None, generated)
+    begin(state, kind, None, None, generated)
 }
 
-/// Opens a session with these rounds, for the player to play.
-fn begin(state: &AppState, kind: SessionKind, check: Option<&'static Tense>, generated: Generated) -> SessionStart {
+/// Opens a session with these rounds, for the player to play. It may be the
+/// check of a tense, or the practice of a lesson.
+fn begin(
+    state: &AppState,
+    kind: SessionKind,
+    check: Option<&'static Tense>,
+    lesson: Option<&'static Lesson>,
+    generated: Generated,
+) -> SessionStart {
     // synthesize the audio the rounds will want, in play order, while the
     // player gets going; rounds fetch anything not ready yet on demand
     if !generated.to_speak.is_empty() {
@@ -229,6 +238,7 @@ fn begin(state: &AppState, kind: SessionKind, check: Option<&'static Tense>, gen
     let session = Session {
         kind,
         check,
+        lesson,
         rounds: generated.rounds.clone(),
         round_types: generated.round_types,
         grades: generated.grades,
@@ -626,6 +636,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
             best_combo: 0,
             spoken: 0,
             tense_check: None,
+            lesson: None,
         };
     };
     let user = state.user.locked();
@@ -732,6 +743,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
         key: tense.key.into(),
         passed: finish_check(&user, &session, tense),
     });
+    summary.lesson = session.lesson.and_then(|lesson| finish_lesson(&user, &session, lesson));
     if played {
         match backup::write(&user, &backup::folder(&state.app_dir), backup::Kind::Auto) {
             Ok(_) => state.backup_worked(),
@@ -800,7 +812,72 @@ pub fn tense_check_start(state: &AppState, key: String) -> Result<SessionStart, 
         session::tense_check(&state.content.locked(), &conn, tense)
     };
     // to everything else it is a session like any other, and a short one
-    Ok(begin(state, SessionKind::Quick, Some(tense), generated))
+    Ok(begin(state, SessionKind::Quick, Some(tense), None, generated))
+}
+
+// --- lessons ---
+
+/// Notes that the lesson the session was the practice of is finished, however
+/// it went. One left half-way is not.
+fn finish_lesson(user: &Connection, session: &Session, lesson: &Lesson) -> Option<LessonDone> {
+    if session.answered.len() < session.rounds.len() {
+        return None;
+    }
+    // of the answers that count: all of them may have been taken back
+    let score = session.correct as f64 / session.total_graded.max(1) as f64;
+    match lessons::finish(user, lesson, score) {
+        Ok(opened) => Some(LessonDone { id: lesson.id.clone(), opened: opened.map(|tense| tense.key.into()) }),
+        Err(e) => {
+            eprintln!("could not save that a lesson is finished: {e}");
+            None
+        }
+    }
+}
+
+fn lesson(id: &str) -> Result<&'static Lesson, String> {
+    lessons::by_id(id).ok_or_else(|| format!("No existe la lección «{id}»."))
+}
+
+/// The grammar lessons, in the order to take them in.
+pub fn lessons_list(state: &AppState) -> Vec<LessonInfo> {
+    let conn = state.user.locked();
+    let content = state.content.locked();
+    let finished = lessons::finished(&conn);
+    let (index, met) = (content.reading(), deck::card_ids(&conn));
+    let reads = session::Reads::new(&content, &index, &met, tenses::open(&conn));
+    lessons::all()
+        .iter()
+        .map(|lesson| LessonInfo {
+            id: lesson.id.clone(),
+            title: lesson.title.clone(),
+            finished: finished.contains(&lesson.id),
+            questions: session::LESSON_ROUNDS as i64,
+            readable: reads.count(lesson) as i64,
+            opens: lesson.opens.map(|tense| tense.key.into()),
+        })
+        .collect()
+}
+
+/// A lesson to read.
+pub fn lesson_get(_state: &AppState, id: String) -> Result<LessonText, String> {
+    lesson(&id).map(|lesson| LessonText {
+        id: lesson.id.clone(),
+        title: lesson.title.clone(),
+        parts: lesson.parts.clone(),
+        questions: session::LESSON_ROUNDS as i64,
+        authors: lesson.authors(),
+    })
+}
+
+/// Starts the questions of a lesson: a session that `session_finish` notes
+/// the lesson as finished for, and opens its tense, if it teaches one.
+pub fn lesson_start(state: &AppState, id: String) -> Result<SessionStart, String> {
+    let lesson = lesson(&id)?;
+    let generated = {
+        let conn = state.user.locked();
+        session::lesson(&state.content.locked(), &conn, &state.tts, lesson)
+    };
+    Ok(begin(state, SessionKind::Quick, None, Some(lesson), generated))
 }
 
 // --- placement ---

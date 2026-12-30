@@ -179,5 +179,6 @@ pub fn session_summary(
         best_combo: session.best_combo,
         spoken: session.spoken(),
         tense_check: None,
+        lesson: None,
     }
 }

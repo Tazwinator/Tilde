@@ -11,7 +11,8 @@ Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. The sections below say what changed.
+keep being missed. There are grammar lessons, of which only the first is
+written. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -77,6 +78,17 @@ are as they are.
 - **A verb form says nothing about the verb.** Conjugation rounds used to
   move the verb's own card. Now each tense has review dates, and the verb is
   practised like any other word.
+- **A grammar lesson is finished by playing it to the end**, not by a score.
+  Its points come back until they stick, so a bad start costs nothing; the
+  summary then offers to read it again.
+- **The questions of a lesson are Tatoeba's sentences, never our own**, so
+  each one was written by somebody else, and Tilde can tell who can read it.
+  The explanations are our own. No native speaker has read them: they were
+  compared with two published grammars, and a second Claude answered every
+  question without the key. What it disputed was taken out.
+- **"Permanent or temporary" is not in the lesson on *ser* and *estar*.** It
+  is the rule most courses give, and it fails at once (*está muerto*, *es
+  joven*). The lesson says "qué es" and "cómo está" instead.
 - **An article never counts against its word**, nor a set phrase against
   the words in it. Each has review dates of its own.
 - **El or la leans on the nouns that need it.** Three in four nouns take
@@ -215,6 +227,11 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   place of one, as well as refused, missing and silent. Safari and Firefox
   have not been tried, nor has a phone, where the browser decides how loud
   things play after recording.
+- **The installed app, on a phone.** It was installed and opened in Chromium
+  on Linux. An iPhone's rule for sound was imitated in Chromium: every round
+  is silent without `speaker.ts`, and speaks with it. For a real iPhone are
+  left how the app asks for the password, the sound after a while in the
+  background, and the status bar.
 
 ## Known to be imperfect
 
@@ -341,6 +358,12 @@ Decisions, and the reason for each:
   under it, because something is wrong and has to be understood.
 - **The updater sends its messages itself**, with curl from a script, and
   not through `tilde-server`, which may be what doesn't start.
+- **The manifest and the icons are outside the password.** With them behind
+  it, Chromium finds no manifest and offers no app.
+- **An iPhone's status bar is left as it comes.** `black-translucent` would
+  let the page reach up behind it, but
+  [WebKit has open bugs](https://bugs.webkit.org/show_bug.cgi?id=313800) that
+  leave a strip of the screen empty.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an
   older version, a check by date would answer "not modified" and leave the
   browser on pieces that are gone.

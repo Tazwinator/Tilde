@@ -4,6 +4,8 @@ import type {
   Badge,
   Disputed,
   ImportReport,
+  LessonInfo,
+  LessonText,
   Phrase,
   PlacementAnswer,
   PlacementItem,
@@ -24,6 +26,7 @@ import type {
   WordDetail,
   WordHit,
 } from "./contract";
+import { startClip } from "./speaker";
 
 // Thin typed wrapper over the commands in crates/tilde-app/src/lib.rs.
 // Inside the desktop app they are Tauri commands; in a browser the same
@@ -119,6 +122,21 @@ export const api = {
     return invoke<SessionStart>("tense_check_start", { key });
   },
 
+  /** The grammar lessons, in order, and how ready the player is for each. */
+  async listLessons(): Promise<LessonInfo[]> {
+    return invoke<LessonInfo[]>("lessons_list");
+  },
+
+  /** A lesson to read. */
+  async lesson(id: string): Promise<LessonText> {
+    return invoke<LessonText>("lesson_get", { id });
+  },
+
+  /** The questions of a lesson. Answering them all finishes it. */
+  async startLesson(id: string): Promise<SessionStart> {
+    return invoke<SessionStart>("lesson_start", { id });
+  },
+
   async placementStatus(): Promise<PlacementResult | null> {
     return invoke<PlacementResult | null>("placement_status");
   },
@@ -161,13 +179,7 @@ export const api = {
 
   async speak(text: string): Promise<void> {
     const b64 = await invoke<string | null>("tts_speak", { text });
-    if (b64) {
-      try {
-        void new Audio(`data:audio/wav;base64,${b64}`).play();
-      } catch {
-        /* audio device unavailable */
-      }
-    }
+    if (b64) startClip(b64);
   },
 
   async ttsInfo(): Promise<TtsInfo> {
