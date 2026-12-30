@@ -38,6 +38,13 @@ on two evidence-based ideas:
   tap away, then ten questions, and a wrong answer says why. What a lesson
   taught comes back in your sessions days later. One so far: *ser* or
   *estar*.
+- **El or la, and set phrases** — the article of nouns you know, most of all
+  the ones that break the rule (*la mano*, *el problema*), and phrases such as
+  *darse cuenta*, once you have met the words in them. A few come up in every
+  session, and they have one of their own.
+- **Tricky words** — up to ten words you keep missing, shown again and then
+  asked in two ways. If you take one word for another, you see the two side
+  by side.
 - **Placement quiz** — ten questions, asked once, to mark the commonest
   words as known if you know them already. "No lo sé" beats guessing, and
   you can skip the quiz and start from zero.

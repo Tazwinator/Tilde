@@ -32,6 +32,11 @@ pub struct Profile {
     /// New words each kind of session would introduce right now, keyed by
     /// the session kind ("quick", "standard", "deep", "review_only").
     pub new_words_by_kind: std::collections::BTreeMap<String, i64>,
+    /// Articles and set phrases to go over again: they have review dates of
+    /// their own, which `reviews_due` doesn't count.
+    pub articles_phrases_due: i64,
+    /// Words the player keeps missing, as many as a session goes over.
+    pub tricky_words: i64,
     pub days_since_last_session: i64,
     pub sessions_total: i64,
     pub badges_count: i64,
@@ -70,6 +75,10 @@ pub enum SessionKind {
     Deep,
     Sidecar,
     ReviewOnly,
+    /// El or la, and set phrases.
+    ArticlesPhrases,
+    /// The words the player keeps missing.
+    TrickyWords,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -105,6 +114,26 @@ pub enum Round {
         example_en: Option<String>,
         audio_base64: Option<String>,
     },
+    /// Intro card shown the first time a set phrase comes up.
+    NewPhrase {
+        id: i64,
+        phrase: PhraseCard,
+        example_es: Option<String>,
+        example_en: Option<String>,
+        audio_base64: Option<String>,
+    },
+    /// The card of a word that the player keeps missing, shown again. With
+    /// `mixed_up`, next to the word they keep taking it for.
+    TrickyWord {
+        id: i64,
+        word: WordCard,
+        example_es: Option<String>,
+        example_en: Option<String>,
+        /// Words the player has met that mean the same.
+        synonyms: Vec<String>,
+        mixed_up: Option<Box<MixedUp>>,
+        audio_base64: Option<String>,
+    },
     /// Multiple-choice: translate a word (either direction).
     Choice {
         id: i64,
@@ -117,6 +146,27 @@ pub enum Round {
         /// Set when the question is about grammar and not about the word:
         /// `word_id` is 0 then.
         grammar: Option<GrammarNote>,
+        /// The set phrase it asks about, if it isn't about a word. The word
+        /// is then one of the phrase's.
+        phrase: Option<PhraseCard>,
+    },
+    /// "El" or "la" for a noun whose meaning is known.
+    Article {
+        id: i64,
+        word_id: i64,
+        noun: String,
+        /// Its meaning, always shown: "la frente" and "el frente" are two.
+        gloss: String,
+        /// "el" or "la": what the player picks.
+        article: String,
+        /// "m" or "f": "el agua" is feminine.
+        gender: String,
+        /// How it ends, if that says something about its gender ("ción").
+        ending: Option<String>,
+        /// The ending says the other gender: "la mano", "el problema".
+        exception: bool,
+        /// The noun with its article.
+        audio_base64: Option<String>,
     },
     /// Match several ES words to EN glosses.
     Match {
@@ -165,6 +215,7 @@ pub enum Round {
         answer_index: i32,
         /// As in `Choice`.
         grammar: Option<GrammarNote>,
+        phrase: Option<PhraseCard>,
     },
     /// Conjugate a verb: "tú ___ (hablar, presente)".
     Conjugation {
@@ -205,6 +256,23 @@ pub struct GrammarNote {
     pub why: Bilingual,
 }
 
+/// A set phrase in a round, with what it means.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PhraseCard {
+    pub es: String,
+    pub en: String,
+}
+
+/// The word that another one is mistaken for.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MixedUp {
+    pub word: WordCard,
+    pub example_es: Option<String>,
+    pub example_en: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MatchPair {
@@ -220,7 +288,7 @@ pub struct RoundResult {
     pub correct: bool,
     pub duration_ms: i64,
     /// For ReviewCard rounds: FSRS grade 1=Again 2=Hard 3=Good 4=Easy.
-    /// For NewWord rounds: 4 says the player knows the word already.
+    /// For NewWord and NewPhrase rounds: 4 says the player knows it already.
     #[serde(default)]
     pub quality: Option<i32>,
     /// For Match rounds: the pairs the player got wrong at least once. The
@@ -290,6 +358,7 @@ pub struct SessionSummary {
     pub rounds: i64,
     pub correct: i64,
     pub minutes: f64,
+    /// The new words, and the new set phrases.
     pub new_words: Vec<String>,
     pub accuracy: f32,
     pub level_up: Option<LevelInfo>,

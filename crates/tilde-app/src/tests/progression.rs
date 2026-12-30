@@ -50,7 +50,8 @@ fn length(sentence: &str) -> usize {
 /// What thirty days came to.
 #[derive(Default)]
 struct Month {
-    /// Rounds of each kind; a choice that asks for the Spanish is "recall".
+    /// Rounds of each kind; a choice that asks for the Spanish is "recall",
+    /// and one about a set phrase a "phrase", or a "gap" in a sentence.
     rounds: HashMap<String, usize>,
     /// Every sentence shown, and how many times.
     sentences: HashMap<String, usize>,
@@ -58,6 +59,8 @@ struct Month {
     bare_cards: usize,
     cards: usize,
     new_words: Vec<tilde_core::types::WordCard>,
+    /// The set phrases shown, and the day they came up.
+    phrases: HashMap<String, i64>,
     /// How often each tense was asked, and on which day it opened.
     asked: HashMap<String, usize>,
     opened: HashMap<String, i64>,
@@ -77,9 +80,12 @@ impl Month {
     /// What is promised to everybody, whatever they knew.
     fn check(&self) {
         // some of every kind of round
-        for kind in ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card"] {
-            let n = self.rounds.get(kind).copied().unwrap_or(0);
-            assert!(n >= 12, "{n} {kind} rounds in a month: {:?}", self.rounds);
+        let kinds = ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card", "article"];
+        for (kinds, least) in [(&kinds[..], 12), (&["new_phrase", "phrase", "gap"], 4)] {
+            for kind in kinds {
+                let n = self.rounds.get(*kind).copied().unwrap_or(0);
+                assert!(n >= least, "{n} {kind} rounds in a month: {:?}", self.rounds);
+            }
         }
         // nearly every card with a sentence, and not always the same one
         assert!(self.bare_cards * 20 <= self.cards, "{} of {} cards without a sentence", self.bare_cards, self.cards);
@@ -134,9 +140,9 @@ fn play_a_month(app: &TestApp) -> Month {
             let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             rows.map(|r| r.unwrap()).collect()
         });
-        let recognised: HashSet<i64> = user(app, |conn| {
-            let mut stmt = conn.prepare("SELECT word_id FROM reviews WHERE grade > 1").unwrap();
-            let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        let recognised: HashMap<i64, i64> = user(app, |conn| {
+            let mut stmt = conn.prepare("SELECT word_id, COUNT(*) FROM reviews WHERE grade > 1 GROUP BY word_id").unwrap();
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
             rows.map(|r| r.unwrap()).collect()
         });
         let start = session_start(state, SessionKind::Standard);
@@ -148,6 +154,13 @@ fn play_a_month(app: &TestApp) -> Month {
             let grammar = matches!(round, Round::Choice { grammar: Some(_), .. } | Round::Cloze { grammar: Some(_), .. });
             let sentence = match round {
                 Round::Choice { prompt, .. } if grammar => Some(prompt.clone()),
+                Round::NewPhrase { phrase, example_es, .. } => {
+                    let unknown = forms.unknown_in(&phrase.es, &met, &open);
+                    assert!(unknown.is_empty(), "day {day}, {} words: {unknown:?} in \"{}\"", met.len(), phrase.es);
+                    assert!(month.phrases.insert(phrase.es.clone(), day).is_none(), "day {day}: {} is introduced again", phrase.es);
+                    assert!(example_es.is_some(), "no sentence for {}", phrase.es);
+                    example_es.clone()
+                }
                 Round::NewWord { example_es, .. } | Round::ReviewCard { example_es, .. } => {
                     if day > 1 {
                         month.cards += 1;
@@ -177,11 +190,19 @@ fn play_a_month(app: &TestApp) -> Month {
             if matches!(round, Round::Choice { prompt_lang, .. } if prompt_lang == "en") {
                 kind = "recall".into();
             }
+            // a phrase is shown, then known for its meaning, then missing
+            // from a sentence, on another day
+            if let Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } = round {
+                let shown = month.phrases.get(&phrase.es).unwrap_or_else(|| panic!("day {day}: {} was never shown", phrase.es));
+                kind = if matches!(round, Round::Cloze { .. }) { "gap".into() } else { "phrase".into() };
+                assert!(kind == "phrase" || *shown < day, "day {day}: a gap for a phrase that is new today");
+            }
             for word in quizzed(round) {
                 assert!(met.contains(&word), "day {day}: a {kind} for a word never shown");
                 let stability = stuck.get(&word).copied().unwrap_or(0.0);
                 let ready = match kind.as_str() {
-                    "recall" | "listen" | "cloze" => recognised.contains(&word) || stability >= 10.0,
+                    "recall" | "listen" | "cloze" => recognised.contains_key(&word) || stability >= 10.0,
+                    "article" => recognised.get(&word).is_some_and(|times| *times >= 2) || stability >= 10.0,
                     "build" | "listen_type" | "conjugation" => stability >= 4.0,
                     _ => true,
                 };
@@ -195,7 +216,7 @@ fn play_a_month(app: &TestApp) -> Month {
             *month.rounds.entry(kind).or_default() += 1;
 
             answered += 1;
-            let right = matches!(round, Round::NewWord { .. }) || answered * 7 % 20 >= 3;
+            let right = matches!(round, Round::NewWord { .. } | Round::NewPhrase { .. }) || answered * 7 % 20 >= 3;
             let quality = matches!(round, Round::ReviewCard { .. }).then_some(if right { 3 } else { 1 });
             submit(app, &start, i, right, 8000, quality).unwrap();
         }

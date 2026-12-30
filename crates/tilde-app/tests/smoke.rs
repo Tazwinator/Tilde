@@ -32,14 +32,20 @@ fn generates_every_session_kind() {
     let content = content_db();
     let user = user_db("kinds");
     let tts = Tts::off(&std::env::temp_dir());
-    // something due, so ReviewOnly has a card to show
-    deck::introduce(&user, content.new_candidates(1, &Default::default())[0].word_id).unwrap();
+    // something due, so ReviewOnly has a card to show, and enough known to
+    // ask about its articles and phrases
+    let words = content.new_candidates(201, &Default::default());
+    deck::introduce(&user, words[0].word_id).unwrap();
+    for w in &words[1..] {
+        deck::mark_known(&user, w.word_id).unwrap();
+    }
     for kind in [
         tilde_core::types::SessionKind::Quick,
         tilde_core::types::SessionKind::Standard,
         tilde_core::types::SessionKind::Deep,
         tilde_core::types::SessionKind::Sidecar,
         tilde_core::types::SessionKind::ReviewOnly,
+        tilde_core::types::SessionKind::ArticlesPhrases,
     ] {
         let g = session::generate(kind, &content, &user, &tts, "en");
         assert!(!g.rounds.is_empty(), "{kind:?} generated no rounds");
@@ -80,7 +86,7 @@ fn full_session_lifecycle() {
     let mut combo = 0i32;
     let mut best = 0i32;
     for (i, (round, ty)) in g.rounds.iter().zip(g.round_types.iter()).enumerate() {
-        if *ty == "new_word" {
+        if !session::is_answered(ty) {
             continue;
         }
         let feedback = session::score_round(&user, ty, true, Some(3), &mut combo, &mut best, &mut xp).unwrap();
