@@ -249,5 +249,7 @@ Decisions, and the reason for each:
   browser on pieces that are gone.
 
 Checked: placement, sessions, export as a download, an update and a rollback
-with pages open, in Chromium; and `deploy/test.sh`. Not checked: a real
-Proxmox container, since the test's machine is a Podman one.
+with pages open, in Chromium; and `deploy/test.sh`. In a real Proxmox
+container: the install, a nightly update, and opening it through a reverse
+proxy with HTTPS. Not checked there: a rollback, which only the test's own
+machine (a Podman one) has done.

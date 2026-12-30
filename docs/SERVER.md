@@ -86,7 +86,7 @@ Debian's own updates (`apt update && apt upgrade`) are yours to do.
 
 ### What an update does
 
-Every night at about 04:30 it fetches `master`. If there is something new:
+Every night at about 05:00 it fetches `master`. If there is something new:
 
 1. It builds it, and downloads the word database if this version has
    another one. If that fails, nothing else happens.
@@ -101,6 +101,13 @@ An update cuts off a session that is being played. What was already
 answered is saved, and the page says what happened.
 
 To go back a version by hand: `git revert` on `master` and update.
+
+That can't undo a version that changed how your progress is stored (one
+that added to `MIGRATIONS` in `crates/tilde-app/src/db.rs`). Older code
+refuses progress that a newer version has saved, so the reverted version
+doesn't start, and the update goes back to the one you wanted to undo.
+Nothing is lost, but the way out is forward: a new version that keeps the
+migration and corrects the rest.
 
 To follow another repository (a Forgejo of your own, say), change the
 clone's remote:
