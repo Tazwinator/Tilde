@@ -12,6 +12,9 @@ pub const DESIRED_RETENTION: f32 = 0.9;
 /// In parentheses, so it reads as one condition wherever it is put.
 pub const KNOWN: &str = "(state = 2 AND stability >= 21)";
 
+/// When today began, in SQL: a day starts at midnight where the player is.
+pub const TODAY: &str = "CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)";
+
 // Cards are keyed by word id, and a rebuilt dictionary can drop a word. Its
 // card stays in the database, untouched, and works again if the word returns;
 // meanwhile it must not take a review slot or count as a word the player has.

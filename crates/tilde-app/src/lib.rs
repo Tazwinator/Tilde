@@ -187,6 +187,7 @@ pub fn profile_get(state: &AppState) -> Profile {
         reviews_due,
         new_words_by_kind: new_words,
         articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
+        tricky_words: session::tricky::words(&conn, content.word_ids()).len() as i64,
         days_since_last_session: if sessions_total == 0 { -1 } else { days_since },
         sessions_total,
         badges_count,
@@ -592,6 +593,7 @@ fn match_round_id(r: &Round) -> i64 {
     match r {
         Round::NewWord { id, .. }
         | Round::NewPhrase { id, .. }
+        | Round::TrickyWord { id, .. }
         | Round::Article { id, .. }
         | Round::Choice { id, .. }
         | Round::Match { id, .. }

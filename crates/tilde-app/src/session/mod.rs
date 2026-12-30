@@ -9,6 +9,7 @@ mod placement;
 mod rounds;
 mod score;
 pub mod teach;
+pub mod tricky;
 #[cfg(test)]
 mod tests;
 
@@ -74,7 +75,7 @@ impl Grades {
     /// What the rounds of an ordinary session are about.
     pub fn of(round: &Round) -> Grades {
         match round {
-            Round::NewWord { .. } | Round::NewPhrase { .. } => Grades::Nothing,
+            Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } => Grades::Nothing,
             Round::Match { .. } => Grades::Pairs,
             // the phrase, not the words in it
             Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } => {
@@ -206,6 +207,8 @@ pub fn round_count(kind: SessionKind) -> usize {
         SessionKind::Sidecar => 12,
         SessionKind::ReviewOnly => 20,
         SessionKind::ArticlesPhrases => 12,
+        // at most: a card for each of ten words, and two questions
+        SessionKind::TrickyWords => 30,
     }
 }
 
@@ -213,7 +216,7 @@ pub fn round_count(kind: SessionKind) -> usize {
 /// when the player has enough words in the deck to fill its games.
 fn new_word_count(kind: SessionKind) -> usize {
     match kind {
-        SessionKind::ReviewOnly | SessionKind::Sidecar | SessionKind::ArticlesPhrases => 0,
+        SessionKind::ReviewOnly | SessionKind::Sidecar | SessionKind::ArticlesPhrases | SessionKind::TrickyWords => 0,
         _ => (round_count(kind) / 5).max(2),
     }
 }
@@ -394,6 +397,7 @@ pub fn generate(
         SessionKind::Sidecar => gen_sidecar(&mut ctx, n),
         SessionKind::ReviewOnly => gen_reviews(&mut ctx, n),
         SessionKind::ArticlesPhrases => gen_articles_phrases(&mut ctx, n),
+        SessionKind::TrickyWords => tricky::rounds(&mut ctx),
         _ => gen_mixed(&mut ctx, kind),
     };
     let (rounds, round_types): (Vec<Round>, Vec<_>) = rounds.into_iter().unzip();
@@ -422,7 +426,7 @@ pub fn tense_check(content: &ContentDb, user: &Connection, tense: &Tense) -> Gen
 /// What the player will hear in a round (what `audio()` was asked for).
 fn spoken_texts(round: &Round) -> Vec<String> {
     match round {
-        Round::NewWord { word, .. } => vec![word.lemma.clone()],
+        Round::NewWord { word, .. } | Round::TrickyWord { word, .. } => vec![word.lemma.clone()],
         Round::NewPhrase { phrase, .. } => vec![phrase.es.clone()],
         Round::Article { article, noun, .. } => vec![format!("{article} {noun}")],
         Round::Choice { prompt, prompt_lang, options, answer_index, .. } => {

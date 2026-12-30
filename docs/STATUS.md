@@ -10,8 +10,8 @@ this file does not repeat it.
 Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
-Articles and set phrases have rounds of their own. The sections below say
-what changed.
+Articles and set phrases have rounds of their own, and so do the words that
+keep being missed. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -90,6 +90,9 @@ are as they are.
 - **A few in every session, never many:** one question in a quick session,
   two in a normal one, four in a deep one, in place of games. Whoever wants
   more has a session of their own for it.
+- **A tricky word is asked in two ways the day it is shown again**, although
+  a word that has slipped is otherwise only read on that day. Its card has
+  just been on the screen, and one way alone is easily learned by heart.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

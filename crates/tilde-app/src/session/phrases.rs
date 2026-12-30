@@ -80,11 +80,8 @@ pub(super) fn ask(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> (Round, &'st
 /// Whether the player knew what a phrase means on an earlier day, and hasn't
 /// missed it since: the ladder of words, with one rung less.
 fn meaning_stuck(user: &Connection, card: &Card) -> bool {
-    // a day starts at midnight where the player is
-    let today: f64 = user
-        .query_row("SELECT CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS REAL)", [], |r| r.get(0))
-        .unwrap_or_default();
-    card.stability >= KNOWN_ALREADY || (card.stability >= SLIPPED && card.last_review_ts.is_some_and(|ts| ts < today))
+    let today: i64 = user.query_row(&format!("SELECT {}", deck::TODAY), [], |r| r.get(0)).unwrap_or_default();
+    card.stability >= KNOWN_ALREADY || (card.stability >= SLIPPED && card.last_review_ts.is_some_and(|ts| ts < today as f64))
 }
 
 /// A sentence with the phrase that the player can read, in both languages,

@@ -10,12 +10,12 @@
 import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
-export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases";
+export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases" | "tricky_words";
 
 const LENGTHS: readonly string[] = ["quick", "standard", "deep"];
 
 function isPlayKind(kind: string | null | undefined): kind is PlayKind {
-  return kind === "review_only" || kind === "articles_phrases" || (kind != null && LENGTHS.includes(kind));
+  return kind != null && [...LENGTHS, "review_only", "articles_phrases", "tricky_words"].includes(kind);
 }
 
 /**
@@ -51,6 +51,7 @@ export function mergeBadges(...lists: Badge[][]): Badge[] {
 export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   new_word: 0,
   new_phrase: 0,
+  tricky_word: 0,
   review_card: 0,
   choice: 700,
   cloze: 700,
