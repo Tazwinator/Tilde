@@ -164,6 +164,11 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   one (320 to 412 px wide, upright and on its side, with the space an iPhone
   keeps for itself), and in WebKit on Linux at 360 px. Neither shows what the
   on-screen keyboard does.
+- **The installed app, on a phone.** It was installed and opened in Chromium
+  on Linux. An iPhone's rule for sound was imitated in Chromium: every round
+  is silent without `speaker.ts`, and speaks with it. For a real iPhone are
+  left how the app asks for the password, the sound after a while in the
+  background, and the status bar.
 
 ## Known to be imperfect
 
@@ -278,6 +283,12 @@ Decisions, and the reason for each:
   under it, because something is wrong and has to be understood.
 - **The updater sends its messages itself**, with curl from a script, and
   not through `tilde-server`, which may be what doesn't start.
+- **The manifest and the icons are outside the password.** With them behind
+  it, Chromium finds no manifest and offers no app.
+- **An iPhone's status bar is left as it comes.** `black-translucent` would
+  let the page reach up behind it, but
+  [WebKit has open bugs](https://bugs.webkit.org/show_bug.cgi?id=313800) that
+  leave a strip of the screen empty.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an
   older version, a check by date would answer "not modified" and leave the
   browser on pieces that are gone.

@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import { api } from "$lib/api";
   import { forgetLegacySoundFlag, setSfxEnabled, sfx } from "$lib/sfx";
+  import { unlockSpeaker } from "$lib/speaker";
   import { motion } from "$lib/motion";
   import { failure, reportError } from "$lib/errors.svelte";
   import { dismissToast, toasts } from "$lib/celebrate.svelte";
@@ -25,6 +26,11 @@
   onMount(() => {
     forgetLegacySoundFlag();
     void api.getSettings().then((s) => setSfxEnabled(s.soundEnabled));
+  });
+  // an iPhone wants a tap before Tilde may speak by itself: any will do
+  onMount(() => {
+    window.addEventListener("click", unlockSpeaker, { capture: true, once: true });
+    return () => window.removeEventListener("click", unlockSpeaker, { capture: true });
   });
 
   interface NavItem {
