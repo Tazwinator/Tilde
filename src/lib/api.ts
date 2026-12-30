@@ -82,8 +82,10 @@ export const api = {
     return invoke<Profile>("profile_get");
   },
 
-  async startSession(kind: SessionKind): Promise<SessionStart> {
-    return invoke<SessionStart>("session_start", { kind });
+  /** `canRecord`: this page has a microphone, so the session may ask the
+   * player to say something. */
+  async startSession(kind: SessionKind, canRecord = false): Promise<SessionStart> {
+    return invoke<SessionStart>("session_start", { kind, canRecord });
   },
 
   async submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback> {

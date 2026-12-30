@@ -12,6 +12,11 @@ export function playRoundAudio(base64: string | null, fallbackText?: string): vo
   player.play(base64, fallbackText);
 }
 
+/** Plays wavs one after another; `onNow` hears which, and null once it is quiet again. */
+export function playInTurn(clips: readonly string[], onNow: (index: number | null) => void): void {
+  player.playRow(clips, onNow);
+}
+
 /** Stops round audio, and keeps speech that is still on its way from starting. */
 export function stopAudio(): void {
   player.stop();

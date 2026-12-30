@@ -9,11 +9,17 @@ use std::time::Duration;
 mod articles_phrases;
 mod lessons;
 mod progression;
+mod speaking;
 mod stories;
 mod tenses;
 mod tricky_words;
 mod undo;
 mod update;
+
+/// A session on a page without a microphone, as nearly every test wants one.
+fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
+    super::session_start(state, kind, None)
+}
 
 /// What the tests drive: the same `AppState` a shell would hold, with the
 /// commands called on it directly.
@@ -217,6 +223,7 @@ fn round_wire_format_matches_contract_ts() {
             hint: String::new(),
             twins: vec![],
         },
+        Round::Speak { id: 0, word_id: 1, sentence_es: String::new(), sentence_en: None, audio_base64: None },
         Round::ReviewCard {
             id: 0,
             word_id: 1,
@@ -457,6 +464,7 @@ fn quizzed(round: &Round) -> Vec<i64> {
         | Round::Cloze { word_id, .. }
         | Round::Article { word_id, .. }
         | Round::Conjugation { word_id, .. }
+        | Round::Speak { word_id, .. }
         | Round::ReviewCard { word_id, .. } => vec![*word_id],
     }
 }

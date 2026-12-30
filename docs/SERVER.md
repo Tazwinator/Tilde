@@ -204,6 +204,10 @@ play away from home, use a VPN such as Tailscale or WireGuard. If it has to
 be on the internet, put a reverse proxy with HTTPS in front (Caddy, Traefik)
 and let only the proxy reach Tilde's port.
 
+HTTPS is also what speaking takes, at home too: browsers give a page the
+microphone only over HTTPS, or on the computer that Tilde runs on. Over plain
+HTTP everything else works, and Tilde doesn't ask you to say anything.
+
 ## On your phone, as an app
 
 Tilde can have an icon on your phone and open without the browser's bars.

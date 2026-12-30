@@ -5,6 +5,7 @@
   import { copyText } from "$lib/clipboard";
   import { GAME_LABELS } from "$lib/defs";
   import { describeDisputed, disputedAsText } from "$lib/disputed";
+  import { canRecord } from "$lib/mic";
   import { setSfxEnabled } from "$lib/sfx";
   import Modal from "$lib/components/Modal.svelte";
   import type { BackupFolder, BackupInfo, BackupKind, Disputed, Settings, TtsInfo } from "$lib/contract";
@@ -246,6 +247,38 @@
           class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.soundEnabled ? 'left-8' : 'left-1'}"
         ></span>
       </button>
+    </section>
+
+    <!-- Speaking -->
+    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
+      <div>
+        <h2 class="text-2xl font-extrabold">🎙️ Hablar en las sesiones</h2>
+        <p class="mt-1 text-base text-white/60">
+          {#if canRecord}
+            A veces Tilde te pide decir una frase en voz alta. La grabación no se guarda.
+          {:else if inBrowser}
+            Aquí no hay micrófono. El navegador solo lo da si la dirección empieza por «https».
+          {:else}
+            Por ahora solo funciona con Tilde en el navegador.
+          {/if}
+        </p>
+      </div>
+      {#if canRecord}
+        <button
+          role="switch"
+          aria-checked={settings.speakingEnabled}
+          aria-label="Activar o desactivar las frases en voz alta"
+          class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.speakingEnabled ? 'bg-lime-500' : 'bg-white/15'}"
+          onclick={() => {
+            settings!.speakingEnabled = !settings!.speakingEnabled;
+            void save();
+          }}
+        >
+          <span
+            class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.speakingEnabled ? 'left-8' : 'left-1'}"
+          ></span>
+        </button>
+      {/if}
     </section>
 
     <!-- Target language + TTS -->

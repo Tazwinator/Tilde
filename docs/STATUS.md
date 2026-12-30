@@ -117,6 +117,16 @@ are as they are.
 - **Stories are written by Claude.** A second Claude reads each one for
   Spanish that nobody in Spain would say, and LanguageTool checks it, by hand:
   it needs Java, which the checks don't. No native speaker has read them.
+- **A sentence said aloud gets no marks.** Tilde can't tell a good *rr* from a
+  bad one, and says nothing it doesn't know. The player hears both voices, one
+  after the other, and is the judge. So it moves no review date either.
+- **Saying comes last on the ladder**, once a word is expected to last ten
+  days: reading aloud a word one has hardly heard practises a mistake.
+  "Hablar" on Inicio is for whoever wants it sooner.
+- **Recordings are not kept**, not even for the length of a session, and
+  nothing sends them anywhere: they stay in the browser.
+- **One "Ahora no puedo hablar" is for the whole session.** Whoever is on a
+  bus is still on it three rounds later.
 - **On a phone the nav is a bar at the bottom, and a session has none.** The
   bar would take a tenth of the screen, and a thumb that lands on it would
   end the session without asking.
@@ -225,6 +235,10 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   one (320 to 412 px wide, upright and on its side, with the space an iPhone
   keeps for itself), and in WebKit on Linux at 360 px. Neither shows what the
   on-screen keyboard does.
+- **A real microphone.** Speaking was tried in Chromium, with a sound file in
+  place of one, as well as refused, missing and silent. Safari and Firefox
+  have not been tried, nor has a phone, where the browser decides how loud
+  things play after recording.
 - **The installed app, on a phone.** It was installed and opened in Chromium
   on Linux. An iPhone's rule for sound was imitated in Chromium: every round
   is silent without `speaker.ts`, and speaks with it. For a real iPhone are

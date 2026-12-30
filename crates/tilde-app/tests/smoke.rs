@@ -47,7 +47,7 @@ fn generates_every_session_kind() {
         tilde_core::types::SessionKind::ReviewOnly,
         tilde_core::types::SessionKind::ArticlesPhrases,
     ] {
-        let g = session::generate(kind, &content, &user, &tts, "en");
+        let g = session::generate(kind, false, &content, &user, &tts, "en");
         assert!(!g.rounds.is_empty(), "{kind:?} generated no rounds");
         assert_eq!(g.rounds.len(), g.round_types.len());
     }
@@ -77,6 +77,7 @@ fn full_session_lifecycle() {
     // session + grading
     let g = session::generate(
         tilde_core::types::SessionKind::Standard,
+        false,
         &content,
         &user,
         &tts,

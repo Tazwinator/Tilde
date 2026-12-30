@@ -77,6 +77,8 @@ pub enum SessionKind {
     ReviewOnly,
     /// El or la, and set phrases.
     ArticlesPhrases,
+    /// Sentences to say aloud, and nothing else.
+    Speaking,
     /// The words the player keeps missing.
     TrickyWords,
 }
@@ -231,6 +233,15 @@ pub enum Round {
         /// give another form; any other slip with an accent is a slip.
         twins: Vec<String>,
     },
+    /// Say a sentence aloud, then hear it from Tilde and from oneself. The
+    /// recording never leaves the page, so there is nothing to grade.
+    Speak {
+        id: i64,
+        word_id: i64,
+        sentence_es: String,
+        sentence_en: Option<String>,
+        audio_base64: Option<String>,
+    },
     /// Classic FSRS flashcard for due reviews.
     ReviewCard {
         id: i64,
@@ -364,6 +375,9 @@ pub struct SessionSummary {
     pub level_up: Option<LevelInfo>,
     pub new_badges: Vec<Badge>,
     pub best_combo: i32,
+    /// Sentences said aloud. They are no answers, and count in neither
+    /// `rounds` nor `correct`.
+    pub spoken: i64,
     /// How it went, if the session was the check of a tense.
     pub tense_check: Option<TenseCheck>,
     /// The lesson the session was the practice of, if it was finished.
@@ -698,12 +712,20 @@ pub struct StatsData {
     pub game_mix: Vec<SeriesPoint>,
 }
 
+/// For a page of an older Tilde that is still open and doesn't send the field.
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub definition_lang: String,
     pub session_length: String,
     pub sound_enabled: bool,
+    /// Whether ordinary sessions may ask for a sentence said aloud.
+    #[serde(default = "yes")]
+    pub speaking_enabled: bool,
     pub target_lang: String,
 }
 

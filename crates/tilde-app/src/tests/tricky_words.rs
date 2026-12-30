@@ -92,12 +92,14 @@ fn each_word_is_shown_and_then_asked_in_two_ways() {
             // every sixth one is tricky, and on one rung or another
             let misses: &[_] = if i % 6 == 0 { &[(9, 3, None), (5, 1, None), (4, 1, None)] } else { &[(4, 3, None)] };
             answers(app, word, misses);
-            user(app, |conn| conn.execute("UPDATE cards SET stability = ?1, state = 2 WHERE word_id = ?2", rusqlite::params![[0.5, 2.0, 5.0][i / 6 % 3], word.word_id]))
+            user(app, |conn| conn.execute("UPDATE cards SET stability = ?1, state = 2 WHERE word_id = ?2", rusqlite::params![[0.5, 2.0, 5.0, 12.0][i / 6 % 4], word.word_id]))
                 .unwrap();
         }
         for _ in 0..5 {
             let start = session_start(app.state(), SessionKind::TrickyWords);
             assert_eq!(start.rounds.len(), 30);
+            // saying it aloud would ask nothing about it
+            assert!(!start.rounds.iter().any(|round| matches!(round, Round::Speak { .. })));
             assert_eq!(start.rounds.iter().map(match_round_id).collect::<HashSet<_>>().len(), 30);
             for word in words.iter().step_by(6) {
                 let shown = start.rounds.iter().position(|r| matches!(r, Round::TrickyWord { word: w, .. } if w.word_id == word.word_id));

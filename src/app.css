@@ -181,6 +181,14 @@ body {
   animation: glow-pulse 1.4s ease-in-out infinite;
 }
 
+@keyframes recording-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251, 113, 133, 0.6); }
+  50% { box-shadow: 0 0 0 14px rgba(251, 113, 133, 0.15); }
+}
+.anim-recording {
+  animation: recording-pulse 1.4s ease-in-out infinite;
+}
+
 @keyframes sparkle-turn {
   0%, 100% { transform: scale(1) rotate(0deg); }
   50% { transform: scale(1.28) rotate(14deg); }

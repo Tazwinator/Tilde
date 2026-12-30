@@ -20,6 +20,7 @@ pub(super) fn game_round(ctx: &mut GenCtx, game: Game, id: i64, w: &WordCard) ->
         Game::Recall => Some(choice_round(ctx, id, w, Shown::Word)),
         Game::Listen => listen_round(ctx, id, w),
         Game::Dictation => dictation_round(ctx, id, w),
+        Game::Speak => speak_round(ctx, id, w, true),
         Game::Cloze => {
             let examples = ctx.unused_examples(w.word_id, usize::MAX);
             let (sentence, round) = examples.take(TRIES).find_map(|s| Some((s.id, cloze_round(ctx, id, w, &s)?)))?;
@@ -112,6 +113,32 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
             sentence_es: es,
         },
         "listen_type",
+    ))
+}
+
+/// The longest sentence to say in one breath, in characters.
+pub(super) const SPEAK_MAX_CHARS: usize = 80;
+
+/// Say a sentence with the word in it, then hear Tilde say it. `None` when
+/// there is no speech engine (nothing to compare with) or no sentence for it
+/// that this session hasn't used. `recognised`: only one whose words the player
+/// has all recognised on an earlier day; otherwise one they can read will do.
+pub(super) fn speak_round(ctx: &mut GenCtx, id: i64, w: &WordCard, recognised: bool) -> Option<(Round, &'static str)> {
+    if !ctx.tts.available() {
+        return None;
+    }
+    let reader = if recognised { ctx.recognised() } else { &ctx.reader };
+    let Example { id: sid, es, en, .. } = ctx.unused_examples_for(reader, w.word_id, SPEAK_MAX_CHARS).next()?;
+    ctx.used_sentences.insert(sid);
+    Some((
+        Round::Speak {
+            id,
+            word_id: w.word_id,
+            audio_base64: ctx.audio(&es),
+            sentence_es: es,
+            sentence_en: en.filter(|en| !en.trim().is_empty()),
+        },
+        "speak",
     ))
 }
 

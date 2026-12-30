@@ -6,7 +6,7 @@ export interface Bilingual {
   en: string;
 }
 
-export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words";
+export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words" | "speaking";
 
 export interface LevelInfo {
   level: number;
@@ -90,6 +90,7 @@ export type Round =
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
+  | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
 
 /** What a question about grammar is about. */
@@ -158,6 +159,8 @@ export interface SessionSummary {
   levelUp: LevelInfo | null;
   newBadges: Badge[];
   bestCombo: number;
+  /** sentences said aloud; they are no answers, and not among the rounds */
+  spoken: number;
   /** how it went, if the session was the check of a tense */
   tenseCheck: TenseCheck | null;
   /** the lesson the session was the practice of, if it was finished */
@@ -415,6 +418,8 @@ export interface Settings {
   definitionLang: string; // "en" | "es"
   sessionLength: string; // "quick" | "standard" | "deep"
   soundEnabled: boolean;
+  /** whether ordinary sessions may ask for a sentence said aloud */
+  speakingEnabled: boolean;
   targetLang: string;
 }
 

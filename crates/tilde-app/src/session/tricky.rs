@@ -136,9 +136,9 @@ fn card(ctx: &mut GenCtx, id: i64, word: &WordCard, mixed_up: Option<WordCard>) 
 /// was just shown.
 fn questions(ctx: &mut GenCtx, id: i64, word: &WordCard) -> Vec<(Round, &'static str)> {
     let games = match ctx.ladder.of(word.word_id) {
-        Rung::Meet => [vec![Game::Read], shuffle(Rung::Hear.games().to_vec())].concat(),
+        Rung::Meet => [vec![Game::Read], shuffle(Rung::Hear.questions())].concat(),
         // reading it always makes a question, should the others make none
-        rung => [shuffle(rung.games().to_vec()), vec![Game::Read]].concat(),
+        rung => [shuffle(rung.questions()), vec![Game::Read]].concat(),
     };
     let mut asked: Vec<(Game, (Round, &'static str))> = Vec::new();
     for game in games {

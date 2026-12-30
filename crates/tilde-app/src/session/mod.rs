@@ -28,9 +28,10 @@ use crate::tenses::{self, Tense};
 use crate::tts::Tts;
 use ladder::Game;
 use options::{gloss_in, gloss_of, options_for, Shown};
-use rounds::{choice_round, dictation_round, game_round, match_chunks};
+use rounds::{choice_round, dictation_round, game_round, match_chunks, speak_round};
 use rusqlite::Connection;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use teach::NextWords;
 use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
@@ -78,7 +79,7 @@ impl Grades {
     /// What the rounds of an ordinary session are about.
     pub fn of(round: &Round) -> Grades {
         match round {
-            Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } => Grades::Nothing,
+            Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } | Round::Speak { .. } => Grades::Nothing,
             Round::Match { .. } => Grades::Pairs,
             // what the question is about, and none of its words
             Round::Choice { grammar: Some(note), .. } | Round::Cloze { grammar: Some(note), .. } => {
@@ -206,6 +207,12 @@ impl Session {
         self.correct = before.correct;
         self.total_graded = before.total_graded;
     }
+
+    /// How many sentences the player has said aloud. One they skipped was
+    /// never sent.
+    pub fn spoken(&self) -> i64 {
+        self.answered.iter().filter(|i| self.round_types[**i] == "speak").count() as i64
+    }
 }
 
 pub fn round_count(kind: SessionKind) -> usize {
@@ -216,6 +223,7 @@ pub fn round_count(kind: SessionKind) -> usize {
         SessionKind::Sidecar => 12,
         SessionKind::ReviewOnly => 20,
         SessionKind::ArticlesPhrases => 12,
+        SessionKind::Speaking => 8,
         // at most: a card for each of ten words, and two questions
         SessionKind::TrickyWords => 30,
     }
@@ -225,7 +233,11 @@ pub fn round_count(kind: SessionKind) -> usize {
 /// when the player has enough words in the deck to fill its games.
 fn new_word_count(kind: SessionKind) -> usize {
     match kind {
-        SessionKind::ReviewOnly | SessionKind::Sidecar | SessionKind::ArticlesPhrases | SessionKind::TrickyWords => 0,
+        SessionKind::ReviewOnly
+        | SessionKind::Sidecar
+        | SessionKind::ArticlesPhrases
+        | SessionKind::TrickyWords
+        | SessionKind::Speaking => 0,
         _ => (round_count(kind) / 5).max(2),
     }
 }
@@ -310,6 +322,9 @@ struct GenCtx<'a> {
     /// up to where it has got to.
     reader: Reader<'a>,
     ladder: Ladder,
+    /// The same reader, had they met only the words that they have recognised
+    /// on an earlier day. Made when it is first asked for.
+    recognised: OnceCell<Reader<'a>>,
     used_sentences: HashSet<i64>,
     to_speak: RefCell<Vec<String>>,
 }
@@ -325,6 +340,7 @@ impl<'a> GenCtx<'a> {
             definition_lang: definition_lang.into(),
             reader: Reader::new(index, deck::card_ids(user), tenses::open(user)),
             ladder: Ladder::read(user),
+            recognised: OnceCell::new(),
             used_sentences: HashSet::new(),
             to_speak: RefCell::default(),
         }
@@ -345,11 +361,22 @@ impl<'a> GenCtx<'a> {
     /// hasn't used and that have at most this many characters, the best one
     /// first.
     fn unused_examples(&self, word_id: i64, max_chars: usize) -> impl Iterator<Item = Example> + 'a {
-        let mut readable = self.reader.examples(word_id);
+        self.unused_examples_for(&self.reader, word_id, max_chars)
+    }
+
+    /// The same for what another reader can read.
+    fn unused_examples_for(&self, reader: &Reader, word_id: i64, max_chars: usize) -> impl Iterator<Item = Example> + use<'a> {
+        let mut readable = reader.examples(word_id);
         readable.retain(|s| s.chars <= max_chars && !self.used_sentences.contains(&s.sentence_id));
         let content = self.content;
-        let ordered = by_length(readable, longest_sentence(self.reader.met()));
+        let ordered = by_length(readable, longest_sentence(reader.met()));
         ordered.into_iter().filter_map(move |s| content.example(word_id, s.sentence_id))
+    }
+
+    /// What the player can read with the words that they have recognised on an
+    /// earlier day: a sentence to say has no word in it that they met just now.
+    fn recognised(&self) -> &Reader<'a> {
+        self.recognised.get_or_init(|| Reader::new(self.index, self.ladder.from(Rung::Hear), self.reader.open()))
     }
 
     /// The sentence to show on a word's card, if there is one that the player
@@ -410,8 +437,11 @@ impl Generated {
     }
 }
 
+/// `can_speak`: an ordinary session may ask for a sentence said aloud. There
+/// is a microphone, and the player hasn't switched that off.
 pub fn generate(
     kind: SessionKind,
+    can_speak: bool,
     content: &ContentDb,
     user: &Connection,
     tts: &Tts,
@@ -425,7 +455,8 @@ pub fn generate(
         SessionKind::ReviewOnly => gen_reviews(&mut ctx, n),
         SessionKind::ArticlesPhrases => gen_articles_phrases(&mut ctx, n),
         SessionKind::TrickyWords => tricky::rounds(&mut ctx),
-        _ => gen_mixed(&mut ctx, kind),
+        SessionKind::Speaking => gen_speaking(&mut ctx, n),
+        _ => gen_mixed(&mut ctx, kind, can_speak),
     };
     Generated::new(rounds, ctx.to_speak.take())
 }
@@ -453,7 +484,7 @@ fn spoken_texts(round: &Round) -> Vec<String> {
             }
         }
         Round::Listen { es, .. } => vec![es.clone()],
-        Round::ListenType { sentence_es, .. } => vec![sentence_es.clone()],
+        Round::ListenType { sentence_es, .. } | Round::Speak { sentence_es, .. } => vec![sentence_es.clone()],
         Round::ReviewCard { es, .. } => vec![es.clone()],
         _ => vec![],
     }
@@ -489,7 +520,7 @@ fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
     for (i, w) in pick(&words, n).iter().enumerate() {
         let id = i as i64;
         let rung = ctx.ladder.of(w.word_id);
-        if i % 3 == 1 && rung == Rung::Make {
+        if i % 3 == 1 && rung >= Rung::Make {
             if let Some(round) = dictation_round(ctx, id, w) {
                 rounds.push(round);
                 continue;
@@ -550,6 +581,28 @@ fn gen_articles_phrases(ctx: &mut GenCtx, n: usize) -> Rounds {
     rounds
 }
 
+/// Sentences to say aloud, for a player who has asked for just that. The words
+/// they know best come first, and the ordinary rules bend for whoever knows
+/// few yet: any sentence they can read will do then.
+fn gen_speaking(ctx: &mut GenCtx, n: usize) -> Rounds {
+    let mut words = shuffle(deck::learning_card_ids(ctx.user, ctx.content.word_ids(), usize::MAX));
+    words.sort_by_key(|word| Reverse(ctx.ladder.of(*word)));
+    let mut rounds = Rounds::new();
+    for recognised in [true, false] {
+        for word in &words {
+            if rounds.len() == n {
+                return rounds;
+            }
+            // each word once, as long as there are others
+            let said = rounds.iter().any(|(round, _)| matches!(round, Round::Speak { word_id, .. } if word_id == word));
+            if let Some(w) = ctx.content.word(*word).filter(|_| !said) {
+                rounds.extend(speak_round(ctx, rounds.len() as i64, &w, recognised));
+            }
+        }
+    }
+    rounds
+}
+
 /// The games of a session as they are dealt out: each word gets one that it
 /// is ready for (see `ladder`), and the kind that has come up least so far.
 struct Mix {
@@ -557,6 +610,8 @@ struct Mix {
     /// A dictation is the hardest round there is, and one or two a session
     /// are plenty.
     dictations_left: usize,
+    /// So are one or two sentences to say.
+    to_say_left: usize,
 }
 
 impl Mix {
@@ -564,7 +619,11 @@ impl Mix {
     fn order(&self, rung: Rung) -> Vec<Game> {
         let share = |game: &Game| self.dealt.get(game).copied().unwrap_or(0) as f64 / game.weight();
         let mut games = shuffle(rung.games().to_vec());
-        games.retain(|game| *game != Game::Dictation || self.dictations_left > 0);
+        games.retain(|game| match game {
+            Game::Dictation => self.dictations_left > 0,
+            Game::Speak => self.to_say_left > 0,
+            _ => true,
+        });
         games.sort_by(|a, b| share(a).total_cmp(&share(b)));
         games
     }
@@ -574,11 +633,12 @@ impl Mix {
         let (game, round) = order.into_iter().find_map(|game| Some((game, game_round(ctx, game, id, w)?)))?;
         *self.dealt.entry(game).or_default() += 1;
         self.dictations_left -= usize::from(game == Game::Dictation);
+        self.to_say_left -= usize::from(game == Game::Speak);
         Some(round)
     }
 }
 
-fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
+fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let (n, n_review, _, n_games) = shape(kind);
     let live = ctx.content.word_ids();
 
@@ -626,7 +686,8 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> Rounds {
     let mut tail = conjugation::practice(ctx, first_id, (n_games / 6).max(1));
     let next_id = first_id + tail.len() as i64;
     tail.extend(grammar::practice(ctx, next_id, (n_games / 6).max(1)));
-    let mut mix = Mix { dealt: HashMap::new(), dictations_left: (n_games / 6).max(1) };
+    let hardest = (n_games / 6).max(1);
+    let mut mix = Mix { dealt: HashMap::new(), dictations_left: hardest, to_say_left: if can_speak { hardest } else { 0 } };
     for w in pick(&game_pool, n_games.saturating_sub(extras + tail.len())) {
         let id = first_id + tail.len() as i64;
         tail.extend(mix.deal(ctx, id, &w));

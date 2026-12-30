@@ -4,6 +4,7 @@
   import { api } from "$lib/api";
   import { plural } from "$lib/format";
   import { lessonToPropose } from "$lib/lessons";
+  import { canRecord } from "$lib/mic";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
   import { storyToPropose } from "$lib/stories";
@@ -28,6 +29,8 @@
     { kind: "articles_phrases", emoji: "🧲", title: "El, la y frases", desc: "4 min · «la mano», «a veces»…", mins: 4, accent: "from-rose-400 to-pink-600" },
     { kind: "tricky_words", emoji: "🌶️", title: "Palabras difíciles", desc: "4 min · las que se te resisten", mins: 4, accent: "from-red-500 to-amber-500" },
   ] as const;
+
+  const canSpeak = $derived(canRecord && (profile?.ttsAvailable ?? false));
 
   $effect(() => {
     void load();
@@ -158,8 +161,20 @@
           </button>
         {/each}
 
+        <!-- only where there is a microphone, and a voice to compare with -->
+        {#if canSpeak}
+          <button class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4" onclick={() => play("speaking")}>
+            <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-lg" aria-hidden="true">🎙️</span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-xl font-extrabold">Hablar</span>
+              <span class="block text-base text-white/60">Di 8 frases y compara tu voz con la de Tilde</span>
+            </span>
+            <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+          </button>
+        {/if}
+
         <button
-          class="card card-hover pressable group flex items-center gap-4 p-5 text-left sm:col-span-2 phone:p-4"
+          class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4 {canSpeak ? '' : 'sm:col-span-2'}"
           onclick={() => {
             sfx.click();
             goto("/sidecar");

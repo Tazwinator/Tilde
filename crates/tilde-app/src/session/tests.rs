@@ -866,7 +866,7 @@ fn generated_sessions_keep_what_each_round_promises() {
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for lang in ["en", "es"] {
         for kind in [SessionKind::Standard, SessionKind::Deep, SessionKind::Deep, SessionKind::Sidecar, SessionKind::ArticlesPhrases] {
-            let g = generate(kind, &content, &user, &tts, lang);
+            let g = generate(kind, false, &content, &user, &tts, lang);
             for (round, ty) in g.rounds.iter().zip(&g.round_types) {
                 *seen.entry(ty).or_default() += 1;
                 match round {
@@ -971,7 +971,7 @@ fn a_word_is_heard_once_recognised_and_written_once_it_has_stuck() {
     let speaking = voice(&dir.0);
     let silent = Tts::off(&dir.0);
     let count = |g: &Generated, ty: &str| g.round_types.iter().filter(|t| **t == ty).count();
-    let session = |kind: SessionKind| generate(kind, &content, &user, &speaking, "en");
+    let session = |kind: SessionKind| generate(kind, false, &content, &user, &speaking, "en");
     let kinds = [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::Sidecar, SessionKind::ReviewOnly];
 
     // A first session: every word in it was first shown minutes ago, and is
@@ -1033,7 +1033,7 @@ fn a_word_is_heard_once_recognised_and_written_once_it_has_stuck() {
     // with no voice there is nothing to listen to, in any kind of session
     for kind in kinds {
         let voiced = session(kind);
-        let g = generate(kind, &content, &user, &silent, "en");
+        let g = generate(kind, false, &content, &user, &silent, "en");
         // a question on a new phrase brings a card with it, one on a noun doesn't
         let questions = |g: &Generated| g.round_types.iter().filter(|ty| is_answered(ty)).count();
         assert_eq!(questions(&g), questions(&voiced), "{kind:?}: rounds were dropped, not swapped");
@@ -1201,7 +1201,7 @@ fn normal_sessions_have_a_few_questions_on_genders_and_phrases() {
         session.rounds.len() - cards
     };
     for (kind, few) in [(SessionKind::Quick, 1), (SessionKind::Standard, 2), (SessionKind::Deep, 4)] {
-        let session = generate(kind, &content, &user, &tts, "en");
+        let session = generate(kind, false, &content, &user, &tts, "en");
         let (genders, phrases) = (items_asked(&session, articles::KIND), items_asked(&session, phrases::KIND));
         assert_eq!(genders.len() + phrases.len(), few, "{kind:?}: {genders:?} {phrases:?}");
         assert!(few == 1 || genders.len() == phrases.len(), "{kind:?}: {genders:?} {phrases:?}");
@@ -1212,7 +1212,7 @@ fn normal_sessions_have_a_few_questions_on_genders_and_phrases() {
     }
     // and none for a player who has only started
     let (dir, user) = fresh_user();
-    let first = generate(SessionKind::Standard, &content, &user, &Tts::off(&dir.0), "en");
+    let first = generate(SessionKind::Standard, false, &content, &user, &Tts::off(&dir.0), "en");
     assert!(items_asked(&first, articles::KIND).is_empty() && items_asked(&first, phrases::KIND).is_empty());
 }
 
@@ -1221,7 +1221,7 @@ fn their_own_session_fills_up_and_starts_with_what_is_new() {
     let content = content();
     let (dir, user) = player_who_knows(&content, 300);
     let tts = Tts::off(&dir.0);
-    let session = |user: &Connection| generate(SessionKind::ArticlesPhrases, &content, user, &tts, "en");
+    let session = |user: &Connection| generate(SessionKind::ArticlesPhrases, false, &content, user, &tts, "en");
     let first = session(&user);
     let (genders, phrases) = (items_asked(&first, articles::KIND), items_asked(&first, phrases::KIND));
     // three new phrases at most: the rest is genders
@@ -1260,7 +1260,7 @@ fn a_gender_is_asked_once_the_meaning_was_right_twice() {
     let tts = Tts::off(&dir.0);
     let mano = word(&content, "mano");
     let asks = || {
-        let session = generate(SessionKind::ArticlesPhrases, &content, &user, &tts, "en");
+        let session = generate(SessionKind::ArticlesPhrases, false, &content, &user, &tts, "en");
         items_asked(&session, articles::KIND)
     };
     deck::introduce(&user, mano.word_id).unwrap();

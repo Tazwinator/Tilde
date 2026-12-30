@@ -6,6 +6,8 @@ import { createClipPlayer } from "../src/lib/clipPlayer.ts";
 function setup() {
   const playing = new Set();
   const started = [];
+  /** ends the clip that is playing, heard or not */
+  let end = null;
   const asked = [];
   const player = createClipPlayer({
     tts(text) {
@@ -14,13 +16,18 @@ function setup() {
       asked.push({ text, resolve });
       return promise;
     },
-    start(base64) {
+    start(base64, ended) {
       started.push(base64);
+      if (base64 === "broken") return null;
       playing.add(base64);
+      end = (heard = true) => {
+        playing.delete(base64);
+        ended(heard);
+      };
       return { stop: () => playing.delete(base64) };
     },
   });
-  return { player, playing, started, asked };
+  return { player, playing, started, asked, end: (heard) => end(heard) };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -87,4 +94,52 @@ test("no wav, no text, no engine: nothing plays and nothing breaks", async () =>
   assert.deepEqual(t.started, []);
   t.player.stop();
   t.player.stop();
+});
+
+test("clips in a row play one after the other, and it is known which", () => {
+  const t = setup();
+  const now = [];
+  t.player.playRow(["tilde", "yo"], (i) => now.push(i));
+  assert.deepEqual([[...t.playing], now], [["tilde"], [0]]);
+  t.end();
+  assert.deepEqual([[...t.playing], now], [["yo"], [0, 1]]);
+  t.end();
+  assert.deepEqual([[...t.playing], now], [[], [0, 1, null]]);
+  // over is over: a stop has nobody left to tell
+  t.player.stop();
+  assert.deepEqual(now, [0, 1, null]);
+});
+
+test("a row that is stopped, or talked over, goes no further", () => {
+  for (const interrupt of [(t) => t.player.stop(), (t) => t.player.play("otra")]) {
+    const t = setup();
+    const now = [];
+    t.player.playRow(["tilde", "yo"], (i) => now.push(i));
+    const lateEnd = t.end;
+    interrupt(t);
+    assert.deepEqual(now, [0, null]);
+    lateEnd();
+    assert.ok(!t.started.includes("yo"));
+  }
+  // the same row again starts over, and only the new one is told
+  const t = setup();
+  const [first, second] = [[], []];
+  t.player.playRow(["tilde", "yo"], (i) => first.push(i));
+  t.player.playRow(["tilde", "yo"], (i) => second.push(i));
+  t.end();
+  assert.deepEqual([first, second], [[0, null], [0, 1]]);
+});
+
+test("a row ends where a clip can't be played", () => {
+  const t = setup();
+  const now = [];
+  // the browser says no after the fact
+  t.player.playRow(["tilde", "yo"], (i) => now.push(i));
+  t.end(false);
+  assert.deepEqual([now, t.started], [[0, null], ["tilde"]]);
+  // or there is no way to play it at all
+  t.player.playRow(["broken", "yo"], (i) => now.push(i));
+  assert.deepEqual(now, [0, null, 0, null]);
+  t.player.playRow([], (i) => now.push(i));
+  assert.deepEqual(now, [0, null, 0, null, null]);
 });

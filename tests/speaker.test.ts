@@ -33,6 +33,7 @@ const tap = (what) => {
   phone.tapping = false;
 };
 const { startClip, unlockSpeaker } = await import("../src/lib/speaker.ts");
+const { createClipPlayer } = await import("../src/lib/clipPlayer.ts");
 
 test("after one tap anywhere, every clip starts by itself on an iPhone", async () => {
   startClip("cero");
@@ -66,6 +67,20 @@ test("stopping a clip leaves alone the one that took its place", () => {
   assert.equal(el.paused, false);
   dos.stop();
   assert.equal(el.paused, true);
+});
+
+test("two voices in turn need no tap between them", () => {
+  const [el] = phone.elements;
+  const player = createClipPlayer({ tts: async () => null, start: startClip });
+  const playing = [];
+  player.playRow(["tilde", "yo"], (i) => playing.push(i));
+  assert.match(el.src, /tilde$/);
+  el.onended();
+  assert.match(el.src, /yo$/);
+  assert.equal(el.paused, false);
+  el.onended();
+  assert.deepEqual(playing, [0, 1, null]);
+  assert.equal(phone.elements.length, 1);
 });
 
 test("whoever starts a clip hears when it is over, unless another took its place", async () => {
