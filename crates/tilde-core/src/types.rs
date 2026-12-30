@@ -272,6 +272,37 @@ pub struct SessionSummary {
     pub level_up: Option<LevelInfo>,
     pub new_badges: Vec<Badge>,
     pub best_combo: i32,
+    /// How it went, if the session was the check of a tense.
+    pub tense_check: Option<TenseCheck>,
+}
+
+// ---------------------------------------------------------------------------
+// Tenses
+// ---------------------------------------------------------------------------
+
+/// The verb tenses, in the order they open.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TenseList {
+    /// How many words the player has met.
+    pub words_met: i64,
+    pub tenses: Vec<TenseInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TenseInfo {
+    pub key: String,
+    pub open: bool,
+    /// About how many words to have met before opening it.
+    pub words: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TenseCheck {
+    pub key: String,
+    pub passed: bool,
 }
 
 // ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ import type {
   SessionSummary,
   Settings,
   StatsData,
+  TenseList,
   TtsInfo,
   UndoReason,
   WordDetail,
@@ -99,6 +100,21 @@ export const api = {
 
   async removeDisputed(id: number): Promise<void> {
     return invoke<void>("disputed_remove", { id });
+  },
+
+  /** The verb tenses: which are open, and which come next. */
+  async listTenses(): Promise<TenseList> {
+    return invoke<TenseList>("tenses_list");
+  },
+
+  /** Opens a tense without a check, or closes it again. */
+  async openTense(key: string, open: boolean): Promise<TenseList> {
+    return invoke<TenseList>("tense_open", { key, open });
+  },
+
+  /** Five questions that open the tense if they go well ("Ya me lo sé"). */
+  async startTenseCheck(key: string): Promise<SessionStart> {
+    return invoke<SessionStart>("tense_check_start", { key });
   },
 
   async placementStatus(): Promise<PlacementResult | null> {

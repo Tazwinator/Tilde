@@ -1,18 +1,56 @@
 //! One function for each kind of round that has rules of its own.
 
 use super::options::{gloss_of, options_for, Shown};
+use super::ladder::Game;
 use super::{shuffle, GenCtx};
 use crate::content::{gloss_parts, Example};
+use crate::reading::words_in;
 use std::collections::HashSet;
-use tilde_core::srt::strip_accents;
-use tilde_core::types::{ConjRow, Round, WordCard};
+use tilde_core::types::{Round, WordCard};
 
-pub(super) fn choice_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> (Round, &'static str) {
-    // odd rounds go from the meaning to the word
-    let (prompt, prompt_lang, shown) = if id % 2 == 1 {
-        (gloss_of(w, &ctx.definition_lang), "en", Shown::Word)
+/// How many of a word's sentences to try when some can't make the round.
+const TRIES: usize = 8;
+
+/// A round of this kind about `w`. `None` when it can't be made: there is no
+/// voice, or no sentence for it that the player can read and that this
+/// session hasn't used yet. `Read` and `Recall` always can.
+pub(super) fn game_round(ctx: &mut GenCtx, game: Game, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
+    match game {
+        Game::Read => Some(choice_round(ctx, id, w, Shown::Meaning)),
+        Game::Recall => Some(choice_round(ctx, id, w, Shown::Word)),
+        Game::Listen => listen_round(ctx, id, w),
+        Game::Dictation => dictation_round(ctx, id, w),
+        Game::Cloze => {
+            let examples = ctx.unused_examples(w.word_id, usize::MAX);
+            let (sentence, round) = examples.take(TRIES).find_map(|s| Some((s.id, cloze_round(ctx, id, w, &s)?)))?;
+            ctx.used_sentences.insert(sentence);
+            Some(round)
+        }
+        Game::Build => {
+            let examples = ctx.unused_examples(w.word_id, usize::MAX);
+            let (s, tiles) = examples.take(TRIES).find_map(|s| build_tiles(&s.es).map(|tiles| (s, tiles)))?;
+            ctx.used_sentences.insert(s.id);
+            Some((
+                Round::Build {
+                    id,
+                    word_id: w.word_id,
+                    sentence_en: s.en.unwrap_or_default(),
+                    tiles,
+                    answer: s.es.clone(),
+                    sentence_es: s.es,
+                },
+                "build",
+            ))
+        }
+    }
+}
+
+/// The word and four meanings, or the meaning and four words.
+pub(super) fn choice_round(ctx: &GenCtx, id: i64, w: &WordCard, shown: Shown) -> (Round, &'static str) {
+    let (prompt, prompt_lang) = if shown == Shown::Word {
+        (gloss_of(w, &ctx.definition_lang), "en")
     } else {
-        (w.lemma.clone(), "es", Shown::Meaning)
+        (w.lemma.clone(), "es")
     };
     let (options, answer_index) = options_for(ctx.content, w, shown, &ctx.definition_lang);
     (
@@ -29,14 +67,14 @@ pub(super) fn choice_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> (Round, &
     )
 }
 
-/// Hear the word, pick it out. Without a speech engine there is nothing to
-/// hear, so the word is quizzed in writing instead.
-pub(super) fn listen_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> (Round, &'static str) {
+/// Hear the word, pick it out. `None` without a speech engine: there would be
+/// nothing to hear.
+pub(super) fn listen_round(ctx: &GenCtx, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
     if !ctx.tts.available() {
-        return choice_round(ctx, id, w);
+        return None;
     }
     let (options, answer_index) = options_for(ctx.content, w, Shown::Heard, &ctx.definition_lang);
-    (
+    Some((
         Round::Listen {
             id,
             word_id: w.word_id,
@@ -46,25 +84,21 @@ pub(super) fn listen_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> (Round, &
             answer_index,
         },
         "listen",
-    )
+    ))
 }
 
 /// The longest sentence given as a dictation, in characters. It has to be
-/// held in the ear and typed out exactly. Common words rarely lack one this
-/// short among the four example sentences looked at: fewer than twenty of
-/// the 2,000 most frequent that are taught do.
+/// held in the ear and typed out exactly.
 pub(super) const DICTATION_MAX_CHARS: usize = 40;
 
 /// Hear a sentence with the word in it, write it down. `None` when there is
-/// no speech engine (nothing could be heard) or no short sentence that this
-/// session hasn't used yet.
+/// no speech engine (nothing could be heard) or no short sentence that the
+/// player can read and this session hasn't used yet.
 pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
     if !ctx.tts.available() {
         return None;
     }
-    let Example { id: sid, es, form, .. } = ctx.content.sentences_for_word(w.word_id, 4).into_iter().find(|s| {
-        !ctx.used_sentences.contains(&s.id) && s.es.chars().count() <= DICTATION_MAX_CHARS
-    })?;
+    let Example { id: sid, es, form, .. } = ctx.unused_examples(w.word_id, DICTATION_MAX_CHARS).next()?;
     ctx.used_sentences.insert(sid);
     Some((
         Round::ListenType {
@@ -82,7 +116,7 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
 /// Blanks the word as it appears in the sentence ("comió", not "comer") and
 /// offers similar words in the same form as distractors. `None` when the
 /// sentence can't make a fair question of it.
-pub(super) fn cloze_round(ctx: &mut GenCtx, id: i64, w: &WordCard, example: &Example) -> Option<(Round, &'static str)> {
+pub(super) fn cloze_round(ctx: &GenCtx, id: i64, w: &WordCard, example: &Example) -> Option<(Round, &'static str)> {
     let es = example.es.as_str();
     // The translation is shown with the gap: often more than one of the
     // options makes a good Spanish sentence, and only it says which is meant.
@@ -182,10 +216,9 @@ pub(super) fn build_tiles(es: &str) -> Option<Vec<String>> {
     if !solved(&tiles) {
         return Some(tiles);
     }
-    // Not shuffled again until it differs: the shuffle is seeded from the
-    // clock, and a retry inside the same tick would deal the same order for
-    // ever. Swapping two neighbouring words changes what is graded, unless
-    // they are the same word.
+    // Not shuffled again until it differs, which may be never. Swapping two
+    // neighbouring words changes what is graded, unless they are the same
+    // word.
     let worded: Vec<usize> = (0..tiles.len()).filter(|i| !graded_as(&tiles[*i]).is_empty()).collect();
     for pair in worded.windows(2) {
         tiles.swap(pair[0], pair[1]);
@@ -253,71 +286,4 @@ pub(super) fn match_chunks(pool: &[WordCard], lang: &str, chunks: usize) -> Vec<
         .take(chunks)
         .map(|chunk| chunk.into_iter().map(|entry| entry.word).collect())
         .collect()
-}
-
-/// (byte offset, word) for each run of letters in `s`.
-pub(super) fn words_in(s: &str) -> Vec<(usize, &str)> {
-    let mut out = Vec::new();
-    let mut start = None;
-    for (i, c) in s.char_indices() {
-        if c.is_alphabetic() {
-            start.get_or_insert(i);
-        } else if let Some(st) = start.take() {
-            out.push((st, &s[st..i]));
-        }
-    }
-    if let Some(st) = start {
-        out.push((st, &s[st..]));
-    }
-    out
-}
-
-/// The other forms in a verb's table that are written like `answer` but for
-/// the accents: "hablo" for "habló". The player who writes one of those has
-/// given another form, not misspelt this one.
-pub(super) fn accent_twins(answer: &str, table: &[ConjRow]) -> Vec<String> {
-    let bare = strip_accents(&answer.to_lowercase());
-    let mut twins: Vec<String> = table
-        .iter()
-        .map(|row| row.form.to_lowercase())
-        .filter(|form| *form != answer.to_lowercase() && strip_accents(form) == bare)
-        .collect();
-    twins.sort();
-    twins.dedup();
-    twins
-}
-
-pub(super) fn conjugation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
-    let rows = ctx.content.conjugations(w.word_id);
-    let tenses = ["presente", "pretérito", "imperfecto", "futuro", "subjuntivo presente"];
-    let seed = (id as u64).wrapping_mul(2654435761) ^ 0x9E3779B9;
-    let tense = tenses[(seed % tenses.len() as u64) as usize];
-    let candidates: Vec<&ConjRow> = rows
-        .iter()
-        .filter(|r| r.tense == tense && !r.person.is_empty())
-        .collect();
-    if candidates.is_empty() {
-        return None;
-    }
-    let row = candidates[(seed / 7 % candidates.len() as u64) as usize];
-    let hint = row.form.chars().next().map(|c| {
-        format!(
-            "{}{}",
-            c,
-            "_".repeat(row.form.chars().count().saturating_sub(1))
-        )
-    })?;
-    Some((
-        Round::Conjugation {
-            id,
-            word_id: w.word_id,
-            verb: w.lemma.clone(),
-            tense: tense.to_string(),
-            person: row.person.clone(),
-            answer: row.form.clone(),
-            hint,
-            twins: accent_twins(&row.form, &rows),
-        },
-        "conjugation",
-    ))
 }

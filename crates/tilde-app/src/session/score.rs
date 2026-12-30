@@ -170,5 +170,6 @@ pub fn session_summary(
         level_up,
         new_badges: badges,
         best_combo: session.best_combo,
+        tense_check: None,
     }
 }

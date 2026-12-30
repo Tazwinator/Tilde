@@ -1,12 +1,16 @@
 //! Read-only access to the bundled content database.
 
+use crate::reading::ReadingIndex;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
 use tilde_core::types::{ConjRow, Phrase, SynonymGroup, WordCard, WordLink};
 
 pub struct ContentDb {
     pub conn: Connection,
     ids: HashSet<i64>,
+    /// Shared with the thread that `warm_up` starts.
+    reading: Arc<OnceLock<Arc<ReadingIndex>>>,
 }
 
 /// A word that may be taught: it has a meaning to show, and is neither vulgar
@@ -38,11 +42,7 @@ impl ContentDb {
     /// directories, where SQLite can't create the -shm file a WAL-mode database
     /// (as built by older pipelines) needs even for reads.
     pub fn open(path: &std::path::Path) -> Result<ContentDb, String> {
-        let conn = Connection::open_with_flags(
-            sqlite_file_uri(&path.to_string_lossy(), cfg!(windows)),
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
-        )
-        .map_err(|e| format!("{}: {e}", path.display()))?;
+        let conn = open_immutable(path).map_err(|e| format!("{}: {e}", path.display()))?;
         // opening is lazy; read something so a damaged file fails here, not
         // in the middle of a session
         conn.query_row(&format!("SELECT {WORD} FROM words LIMIT 1"), [], |_| Ok(()))
@@ -51,7 +51,7 @@ impl ContentDb {
             .prepare("SELECT id FROM words")
             .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>())
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(ContentDb { conn, ids })
+        Ok(ContentDb { conn, ids, reading: Arc::default() })
     }
 
     /// The id of every word there is. The file never changes while it is
@@ -60,6 +60,26 @@ impl ContentDb {
     /// counted: see `deck`.
     pub fn word_ids(&self) -> &HashSet<i64> {
         &self.ids
+    }
+
+    /// What each example sentence asks of its reader. Worked out on first use
+    /// (well under a second in a release build) and then kept: the file never
+    /// changes while it is open.
+    pub fn reading(&self) -> Arc<ReadingIndex> {
+        Arc::clone(self.reading.get_or_init(|| read_sentences(&self.conn)))
+    }
+
+    /// Has `reading` ready before it is asked for. Whoever asks while it is
+    /// being worked out waits for that, and doesn't start again.
+    pub fn warm_up(&self) {
+        let Some(path) = self.conn.path().map(std::path::PathBuf::from) else { return };
+        let reading = Arc::clone(&self.reading);
+        std::thread::spawn(move || {
+            // on a connection of its own, so that nobody waits for this one
+            if let Ok(conn) = open_immutable(&path) {
+                reading.get_or_init(|| read_sentences(&conn));
+            }
+        });
     }
 
     pub fn meta(&self, key: &str) -> Option<String> {
@@ -194,12 +214,18 @@ impl ContentDb {
     /// set, is what leaves no gap between the words a player knows and the
     /// ones they are taught.
     pub fn new_candidates(&self, limit: usize, skip: &HashSet<i64>) -> Vec<WordCard> {
+        self.teachable("", limit, skip)
+    }
+
+    /// The same, of nouns and adjectives only.
+    pub fn new_things(&self, limit: usize, skip: &HashSet<i64>) -> Vec<WordCard> {
+        self.teachable("AND pos IN ('noun', 'adj')", limit, skip)
+    }
+
+    fn teachable(&self, which: &str, limit: usize, skip: &HashSet<i64>) -> Vec<WordCard> {
         let mut stmt = self
             .conn
-            .prepare(&format!(
-                "SELECT {WORD} FROM words
-                 WHERE {TEACHABLE} ORDER BY rank"
-            ))
+            .prepare(&format!("SELECT {WORD} FROM words WHERE {TEACHABLE} {which} ORDER BY rank"))
             .unwrap();
         // rows are stepped lazily, so this reads only as far as it needs to
         stmt.query_map([], word_from_row)
@@ -310,11 +336,22 @@ impl ContentDb {
                  ORDER BY l.quality, l.sentence_id LIMIT ?2",
             )
             .unwrap();
-        stmt.query_map(rusqlite::params![word_id, limit], |r| {
-            Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)?, author: r.get(4)? })
-        })
-        .map(|rows| rows.filter_map(|r| r.ok()).collect())
-        .unwrap_or_default()
+        stmt.query_map(rusqlite::params![word_id, limit], example_from_row)
+            .map(|rows| rows.filter_map(|r| r.ok()).collect())
+            .unwrap_or_default()
+    }
+
+    /// One example sentence of a word; none if it isn't one.
+    pub fn example(&self, word_id: i64, sentence_id: i64) -> Option<Example> {
+        self.conn
+            .query_row(
+                "SELECT s.id, s.es, s.en, l.form, s.author FROM sentences s
+                 JOIN sentence_links l ON l.sentence_id = s.id
+                 WHERE l.word_id = ?1 AND s.id = ?2",
+                rusqlite::params![word_id, sentence_id],
+                example_from_row,
+            )
+            .ok()
     }
 
     /// The words that mean the same as this one, under the part of its
@@ -520,6 +557,26 @@ impl ContentDb {
     }
 }
 
+fn open_immutable(path: &std::path::Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags(
+        sqlite_file_uri(&path.to_string_lossy(), cfg!(windows)),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+    )
+}
+
+fn read_sentences(conn: &Connection) -> Arc<ReadingIndex> {
+    let read = || Arc::new(ReadingIndex::build(conn).expect("the dictionary's sentences can be read"));
+    // The tests open the same file hundreds of times, and this takes seconds
+    // in a debug build: they share one.
+    #[cfg(test)]
+    if let Some(path) = conn.path().filter(|path| !path.is_empty()) {
+        static SHARED: std::sync::Mutex<Option<HashMap<String, Arc<ReadingIndex>>>> = std::sync::Mutex::new(None);
+        let mut shared = SHARED.lock().unwrap();
+        return Arc::clone(shared.get_or_insert_default().entry(path.into()).or_insert_with(read));
+    }
+    read()
+}
+
 /// The SQLite URI that opens `path` as an immutable file. `windows` says
 /// which platform's paths to expect: a parameter, not a `cfg`, so the Windows
 /// half is tested wherever the tests run.
@@ -548,6 +605,10 @@ fn sqlite_file_uri(path: &str, windows: bool) -> String {
     // spelled out, or its server name would be read as one.
     let scheme = if p.starts_with("//") { "file://" } else { "file:" };
     format!("{scheme}{p}?immutable=1")
+}
+
+fn example_from_row(r: &rusqlite::Row) -> rusqlite::Result<Example> {
+    Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)?, author: r.get(4)? })
 }
 
 fn word_from_row(r: &rusqlite::Row) -> rusqlite::Result<WordCard> {
@@ -682,7 +743,7 @@ impl ContentDb {
         conn.execute_batch(&schema.join(";\n")).unwrap();
         conn.execute_batch(rows).unwrap();
         let ids = conn.prepare("SELECT id FROM words").and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect()).unwrap();
-        ContentDb { conn, ids }
+        ContentDb { conn, ids, reading: Arc::default() }
     }
 }
 
