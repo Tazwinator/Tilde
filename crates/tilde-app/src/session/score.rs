@@ -7,7 +7,7 @@ use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 
 /// The rounds that are shown and not answered. They count in no session's
 /// rounds, in no accuracy and in no combo, and earn no XP.
-const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase"];
+const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase", "tricky_word"];
 
 /// Whether a round of this type is an answer, right or wrong.
 pub fn is_answered(round_type: &str) -> bool {

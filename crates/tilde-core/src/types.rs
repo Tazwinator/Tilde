@@ -27,6 +27,8 @@ pub struct Profile {
     /// Articles and set phrases to go over again: they have review dates of
     /// their own, which `reviews_due` doesn't count.
     pub articles_phrases_due: i64,
+    /// Words the player keeps missing, as many as a session goes over.
+    pub tricky_words: i64,
     pub days_since_last_session: i64,
     pub sessions_total: i64,
     pub badges_count: i64,
@@ -67,6 +69,8 @@ pub enum SessionKind {
     ReviewOnly,
     /// El or la, and set phrases.
     ArticlesPhrases,
+    /// The words the player keeps missing.
+    TrickyWords,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +112,18 @@ pub enum Round {
         phrase: PhraseCard,
         example_es: Option<String>,
         example_en: Option<String>,
+        audio_base64: Option<String>,
+    },
+    /// The card of a word that the player keeps missing, shown again. With
+    /// `mixed_up`, next to the word they keep taking it for.
+    TrickyWord {
+        id: i64,
+        word: WordCard,
+        example_es: Option<String>,
+        example_en: Option<String>,
+        /// Words the player has met that mean the same.
+        synonyms: Vec<String>,
+        mixed_up: Option<Box<MixedUp>>,
         audio_base64: Option<String>,
     },
     /// Multiple-choice: translate a word (either direction).
@@ -224,6 +240,15 @@ pub enum Round {
 pub struct PhraseCard {
     pub es: String,
     pub en: String,
+}
+
+/// The word that another one is mistaken for.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MixedUp {
+    pub word: WordCard,
+    pub example_es: Option<String>,
+    pub example_en: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

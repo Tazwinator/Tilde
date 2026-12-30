@@ -1,6 +1,6 @@
 // Wire contract mirroring crates/tilde-core/src/types.rs (serde camelCase).
 
-export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases";
+export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words";
 
 export interface LevelInfo {
   level: number;
@@ -28,6 +28,7 @@ export interface Profile {
   reviewsDue: number;
   newWordsByKind: Record<string, number>; // per session kind: how many new words it would introduce
   articlesPhrasesDue: number; // articles and set phrases to go over again; not in reviewsDue
+  trickyWords: number; // words the player keeps missing, as many as a session goes over
   daysSinceLastSession: number;
   sessionsTotal: number;
   badgesCount: number;
@@ -64,9 +65,17 @@ export interface PhraseCard {
   en: string;
 }
 
+/** The word that another one is mistaken for. */
+export interface MixedUp {
+  word: WordCard;
+  exampleEs: string | null;
+  exampleEn: string | null;
+}
+
 export type Round =
   | ({ type: "new_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "new_phrase"; id: number; phrase: PhraseCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; phrase: PhraseCard | null })
   | ({ type: "article"; id: number; wordId: number; noun: string; gloss: string; article: string; gender: string; ending: string | null; exception: boolean; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })

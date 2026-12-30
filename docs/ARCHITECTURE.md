@@ -283,6 +283,9 @@ when the next session ends.
      the page says to play a session first.
    - `gen_articles_phrases` ("El, la y frases") asks twelve questions about
      articles and set phrases, up to three phrases in it new.
+   - `tricky::rounds` ("Palabras difíciles") goes over up to ten words the
+     player keeps missing: a few cards, a question about each of those
+     words, the next few, and at the end each word once more in another way.
 
    It also drops the sessions nobody has answered for six hours
    (`session::STALE_S`): ones whose page went away without finishing them.
@@ -402,6 +405,15 @@ to both.
   It arrives on a card, like a word (`session/phrases.rs`), then asks for its
   meaning, and from a later day on for the phrase itself in the gap of a
   sentence. It has review dates of its own too.
+- **A word is tricky** (`session/tricky.rs`) when it was missed twice or more
+  in the last sixty days and isn't known yet. That is read off `reviews`, so
+  a miss that was taken back doesn't count. The one missed most comes first,
+  and one that went well today makes room for the others.
+- **Two words are mixed up** when they were taken for each other twice or
+  more, whichever of them was asked. `reviews.given` says what was answered:
+  a word, a form or a meaning, looked up among the wrong answers that a
+  question about the word offers. The two then share one card
+  (`TrickyWord.mixed_up`).
 - **"Known"** has one definition, `deck::KNOWN`: the card is in review and
   FSRS expects the word to be remembered three weeks from now. Home, the
   level estimate, Explore and the stats all use it. `deck::mark_known`
