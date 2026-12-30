@@ -1,10 +1,10 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
-  import type { TenseInfo, TenseList } from "$lib/contract";
+  import type { Bilingual, TenseInfo, TenseList } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { sfx } from "$lib/sfx";
-  import { TENSE_TEXTS, tenseState, waitingFor, type Bilingual, type TenseState } from "$lib/tenses";
+  import { TENSE_TEXTS, tenseState, waitingFor, type TenseState } from "$lib/tenses";
 
   let list = $state<TenseList | null>(null);
   /** whose English is showing, by key; "" is the text at the top */

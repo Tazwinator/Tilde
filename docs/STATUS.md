@@ -9,8 +9,9 @@ this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
-sentences and verb tenses now come when the player is ready for them. The
-sections below say what changed.
+sentences and verb tenses now come when the player is ready for them. There
+are mini stories to read, one so far: five more are planned, two for each
+level. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -76,6 +77,17 @@ are as they are.
 - **A verb form says nothing about the verb.** Conjugation rounds used to
   move the verb's own card. Now each tense has review dates, and the verb is
   practised like any other word.
+- **A story is ready at 95 known words in 100**, names among them. Fewer,
+  and it is a puzzle more than a read. It is advice: any story can be opened.
+- **Reading a story grades no word.** It gives XP (20, and 10 for each
+  question answered right at once) and counts as time. Who follows a story
+  may still not know a given word in it, and who looked one up may.
+- **A wrong answer about a story costs nothing but its XP.** It shows the
+  sentence that answers the question, and the player picks again. So there is
+  no "No ha sido culpa mía" here: there is no mark to take back.
+- **Stories are written by Claude.** A second Claude reads each one for
+  Spanish that nobody in Spain would say, and LanguageTool checks it, by hand:
+  it needs Java, which the checks don't. No native speaker has read them.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

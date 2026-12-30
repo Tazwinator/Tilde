@@ -18,6 +18,9 @@ import type {
   SessionSummary,
   Settings,
   StatsData,
+  Story,
+  StoryDone,
+  StoryInfo,
   TenseList,
   TtsInfo,
   UndoReason,
@@ -117,6 +120,20 @@ export const api = {
     return invoke<SessionStart>("tense_check_start", { key });
   },
 
+  /** The mini stories, easiest first. */
+  async listStories(): Promise<StoryInfo[]> {
+    return invoke<StoryInfo[]>("stories_list");
+  },
+
+  async story(id: string): Promise<Story> {
+    return invoke<Story>("story_get", { id });
+  },
+
+  /** The story was read, and so many of its questions answered right at once. */
+  async finishStory(id: string, correct: number, durationMs: number): Promise<StoryDone> {
+    return invoke<StoryDone>("story_finish", { id, correct, durationMs });
+  },
+
   async placementStatus(): Promise<PlacementResult | null> {
     return invoke<PlacementResult | null>("placement_status");
   },
@@ -149,6 +166,11 @@ export const api = {
 
   async resetWord(wordId: number): Promise<void> {
     return invoke<void>("word_reset", { wordId });
+  },
+
+  /** Gives a word a card, so that the sessions bring it up. */
+  async addWord(wordId: number): Promise<void> {
+    return invoke<void>("word_add", { wordId });
   },
 
   /** The spoken text as a base64 wav, or null with no speech engine. Playing

@@ -131,7 +131,7 @@ struct Analysis {
 }
 
 /// Spanish the word database has no entry for: a gap in it, not a rare word.
-const MISSING_FORMS: &[(&str, &str)] = &[("tus", "tu")];
+pub(crate) const MISSING_FORMS: &[(&str, &str)] = &[("tus", "tu")];
 
 /// The pronouns that are written onto the end of a verb.
 const ATTACHED: [&str; 11] = ["nos", "los", "las", "les", "me", "te", "se", "lo", "la", "le", "os"];
