@@ -2,6 +2,7 @@
   import { api } from "$lib/api";
   import { areaPath, columnXs, linePath, scaleYs, wordsChart } from "$lib/chart";
   import type { SeriesPoint, StatsData } from "$lib/contract";
+  import { GAME_LABELS } from "$lib/defs";
   import { reportError } from "$lib/errors.svelte";
 
   // null while loading: nothing is shown under the title until the numbers
@@ -33,18 +34,6 @@
     const points = stats?.cumulativeWords ?? [];
     return { ...wordsChart(points), ys: scaleYs(points) };
   });
-
-  // keyed by the round types the backend logs (session/ in tilde-app)
-  const GAME_LABELS: Record<string, string> = {
-    choice: "Elección",
-    listen: "Escucha",
-    listen_type: "Dictado",
-    match: "Parejas",
-    build: "Construir",
-    cloze: "Huecos",
-    conjugation: "Conjugación",
-    review_card: "Repasos",
-  };
 
   function barHeight(v: number, points: SeriesPoint[], maxH: number): number {
     const max = Math.max(...points.map((p) => p.value), 1);

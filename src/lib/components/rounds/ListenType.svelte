@@ -1,24 +1,19 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { grade } from "$lib/grading";
+  import { grade, wroteWord } from "$lib/grading";
   import { playRoundAudio } from "$lib/audio";
-  import { activates } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "listen_type" }>;
 
   let {
     round,
-    held,
     onAnswered,
-    onContinue,
   }: {
     round: RoundT;
-    /** the answer is in, and the round stays up until onContinue */
-    held: boolean;
-    onAnswered: (correct: boolean, correctText?: string | null, quality?: number, missedWordIds?: number[], hold?: boolean) => void;
-    onContinue: () => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let typed = $state("");
@@ -48,10 +43,13 @@
     checked = ok;
     if (ok) sfx.correct(0);
     else sfx.wrong();
-    // Only an exact answer moves on by itself. A miss or a missing accent
-    // shows the sentence, and that takes longer to read than the reveal
-    // lasts: the round stays until the player goes on.
-    onAnswered(ok, round.answer, undefined, undefined, verdict !== "right");
+    // Only an exact answer moves on by itself: a missing accent shows the
+    // sentence, and that takes longer to read than the reveal lasts.
+    onAnswered(ok, {
+      given: typed.trim(),
+      wordCorrect: ok || wroteWord(typed, round.form, round.answer),
+      hold: accentSlip,
+    });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -59,11 +57,6 @@
     if (e.code === "Space" && e.ctrlKey) {
       e.preventDefault();
       play();
-      return;
-    }
-    if (held && activates(e)) {
-      e.preventDefault();
-      onContinue();
     }
   }
 </script>
@@ -90,6 +83,10 @@
         type="text"
         bind:value={typed}
         disabled={checked !== null}
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
         class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
           {checked === null
           ? 'border-white/15 bg-white/5 focus:border-grape-400'
@@ -112,15 +109,6 @@
         disabled={typed.trim() === ""}
       >
         Comprobar (Enter)
-      </button>
-    {:else if !checked || accentSlip}
-      <button
-        type="button"
-        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
-        disabled={!held}
-        onclick={onContinue}
-      >
-        Seguir (Enter)
       </button>
     {/if}
   </form>

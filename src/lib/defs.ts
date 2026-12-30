@@ -71,3 +71,15 @@ export function textSize(text: string, normal = "text-2xl"): string {
 export function pillShape(text: string): string {
   return `${textSize(text)} ${text.length > 28 ? "rounded-3xl" : "rounded-full"}`;
 }
+
+/** What the kinds of round are called, by the types the backend logs (session/ in tilde-app). */
+export const GAME_LABELS: Record<string, string> = {
+  choice: "Elección",
+  listen: "Escucha",
+  listen_type: "Dictado",
+  match: "Parejas",
+  build: "Construir",
+  cloze: "Huecos",
+  conjugation: "Conjugación",
+  review_card: "Repasos",
+};

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Round } from "$lib/contract";
   import { optionFromKey } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "cloze" }>;
@@ -10,11 +11,10 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let chosen = $state<number | null>(null);
-  const answerText = $derived(round.options[round.answerIndex]);
 
   function pick(i: number) {
     if (chosen !== null) return;
@@ -22,7 +22,7 @@
     const correct = i === round.answerIndex;
     if (correct) sfx.correct(0);
     else sfx.wrong();
-    onAnswered(correct, answerText);
+    onAnswered(correct, { given: round.options[i] });
   }
 
   function onKey(e: KeyboardEvent) {

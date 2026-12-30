@@ -3,6 +3,7 @@
   import type { Round } from "$lib/contract";
   import { articleNote } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "review_card" }>;
@@ -12,10 +13,11 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null, quality?: number) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let flipped = $state(false);
+  let graded = $state<number | null>(null);
 
   const GRADES = [
     { q: 1, label: "Otra vez", emoji: "😶", style: "from-slate-500 to-slate-600" },
@@ -25,8 +27,10 @@
   ] as const;
 
   function grade(q: number) {
+    if (graded !== null) return;
+    graded = q;
     sfx.pop();
-    onAnswered(q >= 2, round.en, q);
+    onAnswered(q >= 2, { quality: q });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -92,7 +96,9 @@
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {#each GRADES as g, i (g.q)}
           <button
-            class="pressable rounded-2xl bg-gradient-to-br {g.style} px-3 py-4 text-lg font-extrabold shadow-lg hover:brightness-110"
+            class="pressable rounded-2xl bg-gradient-to-br {g.style} px-3 py-4 text-lg font-extrabold shadow-lg transition-opacity hover:brightness-110
+              {graded !== null && graded !== g.q ? 'opacity-30' : ''}"
+            disabled={graded !== null}
             onclick={() => grade(g.q)}
           >
             <span aria-hidden="true">{g.emoji}</span>

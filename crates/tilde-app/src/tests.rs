@@ -755,17 +755,17 @@ fn stats_use_real_durations_and_run_oldest_to_newest() {
 }
 
 #[test]
-fn every_logged_round_type_has_a_stats_label() {
-    let page = include_str!("../../../src/routes/stats/+page.svelte");
-    let start = page.find("const GAME_LABELS").expect("GAME_LABELS in stats page");
-    let body = &page[start..start + page[start..].find("};").unwrap()];
+fn every_logged_round_type_has_a_label() {
+    let defs = include_str!("../../../src/lib/defs.ts");
+    let start = defs.find("const GAME_LABELS").expect("GAME_LABELS in defs.ts");
+    let body = &defs[start..start + defs[start..].find("};").unwrap()];
     let labelled: HashSet<String> = body
         .lines()
         .filter_map(|l| l.trim().split_once(':'))
         .map(|(k, _)| k.trim().to_string())
         .collect();
     for tag in ts_round_keys().into_keys().filter(|t| t != "new_word") {
-        assert!(labelled.contains(&tag), "no stats label for round type {tag}");
+        assert!(labelled.contains(&tag), "no label for round type {tag}");
     }
 }
 

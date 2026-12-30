@@ -4,7 +4,7 @@
   import { articleNote, glossText, posLabel } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import { activates } from "$lib/keys";
-  import { KNOWN_ALREADY } from "$lib/sessionFlow";
+  import { KNOWN_ALREADY, type OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "new_word" }>;
@@ -16,7 +16,7 @@
   }: {
     round: RoundT;
     definitionLang: string;
-    onAnswered: (correct: boolean, correctText?: string | null, quality?: number) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   const gloss = $derived(glossText(round.word, definitionLang));
@@ -30,7 +30,7 @@
     if (answered) return;
     answered = true;
     sfx.pop();
-    onAnswered(true, null, quality);
+    onAnswered(true, { quality });
   }
 
   function onKey(e: KeyboardEvent) {

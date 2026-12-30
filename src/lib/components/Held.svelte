@@ -1,0 +1,106 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Round } from "$lib/contract";
+  import { reasonsFor } from "$lib/held";
+  import { activates } from "$lib/keys";
+  import type { Flow, FlowView } from "$lib/sessionFlow";
+
+  // What a round that stays up says and asks, whatever kind of round it is:
+  // "Seguir", and after a miss "No ha sido culpa mía". The round above it
+  // shows the right answer.
+  let {
+    view,
+    flow,
+    round,
+    quiet = false,
+  }: {
+    view: FlowView;
+    flow: Flow;
+    round: Round;
+    /** the sidecar's: small, and the page behind keeps the keys and the focus */
+    quiet?: boolean;
+  } = $props();
+
+  const reasons = $derived(reasonsFor(round.type));
+  const missed = $derived(view.undo !== "none");
+
+  let panel = $state<HTMLDivElement>();
+
+  // The button or the box that had the focus is disabled by now. From here
+  // Tab goes to "Seguir" next, and a screen reader reads this out. Not from
+  // under a dialog opened in the meantime.
+  onMount(() => {
+    if (quiet) return;
+    if (!document.querySelector('[role="dialog"]')) panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: "nearest" });
+  });
+
+  // Undo has no key on purpose: it isn't to be pressed by accident.
+  function onKey(e: KeyboardEvent) {
+    if (quiet || !activates(e)) return;
+    e.preventDefault();
+    flow.continue();
+  }
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div
+  bind:this={panel}
+  tabindex="-1"
+  data-held
+  class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center' : 'anim-rise mx-auto mt-6 max-w-xl scroll-mb-6 text-center'}"
+>
+  {#if missed}
+    <p class={quiet ? "text-lg text-white/60" : "mb-3 text-lg text-white/70"} aria-live="polite">
+      {#if view.undo === "offered"}
+        Sin prisa. Sigue cuando quieras.
+      {:else if view.reason === "slip"}
+        No pasa nada. Nos pasa a todos.
+      {:else if view.reason}
+        ¡Gracias! Te la guardo en Ajustes.
+      {:else}
+        Vale, no cuenta.
+      {/if}
+    </p>
+  {/if}
+  <button
+    type="button"
+    class={quiet
+      ? "rounded-full bg-white/10 px-5 py-2 text-lg hover:bg-white/20 disabled:opacity-40"
+      : "pressable w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"}
+    disabled={view.undoing}
+    onclick={flow.continue}
+  >
+    {#if quiet}seguir <span class="text-white/40">(Enter)</span>{:else}Seguir (Enter){/if}
+  </button>
+  {#if view.undo === "offered"}
+    <button
+      type="button"
+      class={quiet
+        ? "px-3 py-1 text-base text-white/50 underline underline-offset-4 hover:text-white/80 disabled:opacity-40"
+        : "pressable mt-3 w-full rounded-3xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20 disabled:opacity-40"}
+      disabled={view.undoing}
+      onclick={() => void flow.undo()}
+    >
+      {quiet ? "no ha sido culpa mía" : "No ha sido culpa mía"}
+    </button>
+  {:else if view.undo === "done" && !view.reason && reasons.length > 0}
+    <!-- asked, not required: "Seguir" is still the way on -->
+    <div class={quiet ? "" : "mt-4"} role="group" aria-label="¿Qué ha pasado?">
+      <p class="text-base text-white/50">¿Qué ha pasado? Solo si te apetece decirlo.</p>
+      <div class="mt-2 flex flex-wrap justify-center gap-2">
+        {#each reasons as r (r.reason)}
+          <button
+            type="button"
+            class="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-base font-semibold hover:bg-white/15 disabled:opacity-40"
+            disabled={view.undoing}
+            onclick={() => void flow.undo(r.reason)}
+          >
+            {r.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+</div>
