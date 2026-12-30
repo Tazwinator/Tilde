@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { articleNote } from "$lib/defs";
+  import { articleNote, fitWord } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
@@ -58,29 +58,31 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold">Repaso flash 🔁</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Repaso flash 🔁</h1>
 
   <button
-    class="card pressable block w-full p-10 text-center"
+    class="@container card pressable block w-full p-10 text-center phone:p-5"
     onclick={flip}
     disabled={flipped}
     aria-label={flipped ? round.en : "Revelar significado"}
   >
     {#if !flipped}
       <p class="text-sm font-bold uppercase tracking-widest text-white/40">Toca para revelar</p>
-      <p class="anim-pop mt-4 text-6xl font-black">{round.es}</p>
-      <p class="mt-4 text-lg text-white/40">🔊 Escucha · Espacio o Enter para girar</p>
+      <p class="anim-pop mt-4 text-6xl font-black"><span class="fit-word" style={fitWord(round.es)}>{round.es}</span></p>
+      <p class="mt-4 text-lg text-white/40">🔊 Escucha <span class="key-hint">· Espacio o Enter para girar</span></p>
     {:else}
       <!-- the article only now: which one it takes is worth recalling too -->
-      <p class="anim-pop text-5xl font-black text-balance text-grape-400 [overflow-wrap:anywhere]">
-        {#if round.article}<span class="opacity-60">{round.article}</span>{" "}{/if}{round.es}
+      <p class="anim-pop text-5xl font-black text-balance text-grape-400">
+        <span class="fit-word" style={fitWord(round.es)}>
+          {#if round.article}<span class="opacity-60">{round.article}</span>{" "}{/if}{round.es}
+        </span>
       </p>
       {#if articleNote(round)}
         <p class="mt-1 text-base font-semibold text-tubo-500">{articleNote(round)}</p>
       {/if}
-      <p class="anim-pop mt-3 text-3xl font-bold text-lime-500">{round.en}</p>
+      <p class="anim-pop mt-3 text-3xl font-bold text-lime-500 [overflow-wrap:anywhere] phone:text-2xl">{round.en}</p>
       {#if round.exampleEs}
-        <p class="mt-4 text-lg italic text-white/60">"{round.exampleEs}"</p>
+        <p class="mt-4 text-lg italic text-white/60 [overflow-wrap:anywhere]">"{round.exampleEs}"</p>
         {#if round.exampleEn}
           <p class="text-base text-white/40">{round.exampleEn}</p>
         {/if}
@@ -103,7 +105,7 @@
           >
             <span aria-hidden="true">{g.emoji}</span>
             {g.label}
-            <span class="mt-0.5 block text-xs font-bold opacity-60">tecla {i + 1}</span>
+            <span class="key-hint mt-0.5 block text-xs font-bold opacity-60">tecla {i + 1}</span>
           </button>
         {/each}
       </div>

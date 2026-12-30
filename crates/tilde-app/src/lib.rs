@@ -1386,13 +1386,18 @@ pub fn set_aside_message(aside: &Path, recovered: Option<&BackupInfo>) -> String
     );
     match recovered {
         Some(backup) => {
-            let when = chrono::DateTime::from_timestamp(backup.created_at, 0)
-                .map(|t| t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
-                .unwrap_or_default();
+            let when = backup_time(backup);
             format!("{kept}\n\nHemos recuperado tu copia de seguridad del {when}. Lo que jugaste después de esa fecha no está en la copia.")
         }
         None => format!("{kept}\n\nEmpiezas con un progreso nuevo; para recuperar el anterior, restaura una copia en Ajustes → Copias de seguridad."),
     }
+}
+
+/// When a backup was made, as the player's clock has it.
+pub fn backup_time(backup: &BackupInfo) -> String {
+    chrono::DateTime::from_timestamp(backup.created_at, 0)
+        .map(|t| t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
+        .unwrap_or_default()
 }
 
 /// Takes this data directory for one running Tilde. `Err` means another one

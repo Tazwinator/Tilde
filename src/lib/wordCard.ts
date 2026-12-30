@@ -36,6 +36,11 @@ export function createWordCard(api: WordCardApi) {
   return {
     open: (wordId: number) => read(wordId, ++asked),
 
+    /** The card is put away: one still on its way must not bring it back. */
+    close() {
+      asked++;
+    },
+
     // The number is taken when the button is pressed, not when the card is
     // read again: a word opened while the change was being saved is the
     // later request, though its card may well arrive first.

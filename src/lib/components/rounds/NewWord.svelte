@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { articleNote, glossText, posLabel } from "$lib/defs";
+  import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import { activates } from "$lib/keys";
   import { KNOWN_ALREADY, type OnAnswered } from "$lib/sessionFlow";
@@ -44,10 +44,12 @@
 
 <!-- the `short:` spacing makes up for the second button's height: in the
   smallest window the card still ends above the bottom edge -->
-<div class="card anim-pop mx-auto max-w-xl p-8 text-center short:p-6">
+<div class="@container card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
   <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">✨ Palabra nueva</p>
-  <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3">
-    {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
+  <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance short:my-3">
+    <span class="fit-word" style={fitWord(round.word.lemma)}>
+      {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
+    </span>
   </h1>
   {#if round.word.ipa}
     <p class="-mt-3 mb-3 text-lg text-white/45 short:-mt-2 short:mb-1">{round.word.ipa}</p>
@@ -61,16 +63,16 @@
   <p class="text-2xl font-bold text-grape-400">{gloss}</p>
 
   {#if round.exampleEs}
-    <div class="mt-6 rounded-2xl bg-white/5 p-4">
+    <div class="mt-6 rounded-2xl bg-white/5 p-4 phone:mt-4 phone:p-3">
       <div class="flex items-center justify-center gap-2">
         <button
-          class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20"
+          class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"
           aria-label="Escuchar ejemplo"
           onclick={() => playRoundAudio(null, round.exampleEs ?? undefined)}
         >
           🔊
         </button>
-        <p class="text-lg italic">"{round.exampleEs}"</p>
+        <p class="min-w-0 text-lg italic [overflow-wrap:anywhere]">"{round.exampleEs}"</p>
       </div>
       {#if round.exampleEn}
         <p class="mt-1 text-base text-white/55">{round.exampleEn}</p>
@@ -82,12 +84,12 @@
     class="pressable mt-8 w-full rounded-3xl bg-gradient-to-r from-lime-500 to-emerald-500 py-4 text-2xl font-extrabold text-night-900 shadow-xl shadow-lime-500/30 hover:brightness-110 short:mt-5"
     onclick={() => answer()}
   >
-    ¡Lo tengo! 💪 <span class="ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span>
+    ¡Lo tengo! 💪 <span class="key-hint ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span>
   </button>
   <!-- No key of its own: Enter and Space are the main button's, and a word
     is not marked as known by a slip of the hand. -->
   <button
-    class="pressable mt-2.5 rounded-2xl bg-white/5 px-5 py-1.5 text-base font-bold text-white/60 hover:bg-white/15 hover:text-white"
+    class="pressable mt-2.5 rounded-2xl bg-white/5 px-5 py-1.5 text-base font-bold text-white/60 hover:bg-white/15 hover:text-white phone:py-2.5"
     onclick={() => answer(KNOWN_ALREADY)}
   >
     Ya me la sé

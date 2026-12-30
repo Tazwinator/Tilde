@@ -90,6 +90,9 @@ are as they are.
 - **A few in every session, never many:** one question in a quick session,
   two in a normal one, four in a deep one, in place of games. Whoever wants
   more has a session of their own for it.
+- **On a phone the nav is a bar at the bottom, and a session has none.** The
+  bar would take a tenth of the screen, and a thumb that lands on it would
+  end the session without asking.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.
@@ -191,6 +194,10 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 
 - **Piper's voice.** Only espeak-ng was heard; the path is the same.
 - **Windows and macOS.** Everything was built and run on Linux.
+- **A real phone.** The phone screens were checked in Chromium made to act as
+  one (320 to 412 px wide, upright and on its side, with the space an iPhone
+  keeps for itself), and in WebKit on Linux at 360 px. Neither shows what the
+  on-screen keyboard does.
 
 ## Known to be imperfect
 
@@ -309,6 +316,14 @@ Decisions, and the reason for each:
   wherever the repository is.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
+- **Messages to the player's phone are for what they need to know**: an
+  update that failed or arrived, and trouble with the progress file or its
+  backups. No reminders, words to review or weekly summaries, because Tilde
+  promises no guilt mechanics. The ones about updates are silent, as they
+  come at night, unless Tilde is down. In simple Spanish with the English
+  under it, because something is wrong and has to be understood.
+- **The updater sends its messages itself**, with curl from a script, and
+  not through `tilde-server`, which may be what doesn't start.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an
   older version, a check by date would answer "not modified" and leave the
   browser on pieces that are gone.

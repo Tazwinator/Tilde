@@ -14,6 +14,8 @@ axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net"] }
 tower-http = { version = "0.6", features = ["fs"] }
 base64 = "0.22"
+# for ntfy. Without TLS, which would only make every build on the server longer
+ureq = { version = "3", default-features = false }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
