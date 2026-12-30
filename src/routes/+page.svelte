@@ -3,15 +3,18 @@
   import { fade } from "svelte/transition";
   import { api } from "$lib/api";
   import { plural } from "$lib/format";
+  import { lessonToPropose } from "$lib/lessons";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
-  import type { Badge, Profile, TenseInfo } from "$lib/contract";
+  import type { Badge, LessonInfo, Profile, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
   let badges = $state<Badge[]>([]);
   // a verb tense the player has the words for by now
   let tense = $state<TenseInfo | null>(null);
+  // and a lesson they can read
+  let lesson = $state<LessonInfo | null>(null);
   let loaded = $state(false);
 
   const CARDS = [
@@ -26,10 +29,11 @@
   });
 
   async function load() {
-    const [p, b, t] = await Promise.all([api.profile(), api.listBadges(), api.listTenses()]);
+    const [p, b, t, l] = await Promise.all([api.profile(), api.listBadges(), api.listTenses(), api.listLessons()]);
     profile = p;
     badges = b;
     tense = tenseToPropose(t);
+    lesson = lessonToPropose(l);
     loaded = true;
     if (await api.placementStatus() === null) {
       goto("/placement");
@@ -41,6 +45,23 @@
     void goto(`/play?kind=${kind}`);
   }
 </script>
+
+{#snippet proposal(href: string, title: string, text: string)}
+  <button
+    class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
+    onclick={() => {
+      sfx.click();
+      void goto(href);
+    }}
+  >
+    <span class="text-4xl" aria-hidden="true">🧩</span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-xl font-extrabold">{title}</span>
+      <span class="block text-lg text-white/80">{text}</span>
+    </span>
+    <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+  </button>
+{/snippet}
 
 {#if loaded && profile}
   <div class="flex flex-col gap-8">
@@ -137,23 +158,21 @@
       </div>
     </section>
 
-    <!-- A new tense: proposed, and nothing waits for it -->
-    {#if tense}
+    <!-- A new lesson or a new tense, one at a time: proposed, and nothing
+      waits for it -->
+    {#if lesson}
+      {@render proposal(
+        `/grammar/lesson?id=${encodeURIComponent(lesson.id)}`,
+        "Una lección nueva",
+        `«${lesson.title.es}». Ya conoces sus palabras.`,
+      )}
+    {:else if tense}
       {@const texts = TENSE_TEXTS[tense.key]}
-      <button
-        class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
-        onclick={() => {
-          sfx.click();
-          void goto("/grammar");
-        }}
-      >
-        <span class="text-4xl" aria-hidden="true">🧩</span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-xl font-extrabold">Un tiempo nuevo: {texts.name.es.toLowerCase()}</span>
-          <span class="block text-lg text-white/80">«{texts.example.es}» Ya tienes palabras para usarlo.</span>
-        </span>
-        <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
-      </button>
+      {@render proposal(
+        "/grammar",
+        `Un tiempo nuevo: ${texts.name.es.toLowerCase()}`,
+        `«${texts.example.es}» Ya tienes palabras para usarlo.`,
+      )}
     {/if}
 
     <!-- Badges strip -->

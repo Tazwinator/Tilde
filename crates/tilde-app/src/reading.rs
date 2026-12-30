@@ -317,6 +317,21 @@ impl ReadingIndex {
         }
         Ok(index)
     }
+
+    /// Whether a player who has `met` these words, with these tenses `open`,
+    /// can read this sentence. Nobody can read one that isn't here.
+    pub fn can_read(&self, sentence_id: i64, met: &HashSet<i64>, open: TenseSet) -> bool {
+        let Ok(at) = self.sentences.binary_search_by_key(&sentence_id, |s| s.sentence_id) else { return false };
+        self.made_of.get(at).iter().all(|kind| understood(&self.kinds[*kind as usize], |word| met.contains(&word), open))
+    }
+}
+
+/// Whether one of these readings takes only words that are `met` and tenses
+/// that are `open`.
+fn understood(readings: &[Reading], met: impl Fn(i64) -> bool, open: TenseSet) -> bool {
+    readings
+        .iter()
+        .any(|r| r.words.iter().all(|word| met(*word)) && (r.one_of.is_empty() || r.one_of.meets(open)) && open.has_all(r.all_of))
 }
 
 /// Fills in what `forms` says of each token. Returns the commands of each
@@ -516,8 +531,7 @@ impl<'a> Reader<'a> {
         reader
     }
 
-    #[cfg(test)]
-    pub(crate) fn index(&self) -> &'a ReadingIndex {
+    pub fn index(&self) -> &'a ReadingIndex {
         self.index
     }
 
@@ -557,11 +571,7 @@ impl<'a> Reader<'a> {
     }
 
     fn understands(&self, readings: &[Reading], with: Option<i64>) -> bool {
-        readings.iter().any(|r| {
-            r.words.iter().all(|word| Some(*word) == with || self.met.contains(word))
-                && (r.one_of.is_empty() || r.one_of.meets(self.open))
-                && self.open.has_all(r.all_of)
-        })
+        understood(readings, |word| Some(word) == with || self.met.contains(&word), self.open)
     }
 
     /// The examples of a word that the player can read, easiest first: those

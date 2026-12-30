@@ -11,10 +11,10 @@ use crate::tenses::{by_shown, TENSES};
 const DAY: i64 = 86_400;
 
 /// What the dictionary says of the written forms: (word, tag) for each.
-struct Forms(HashMap<String, Vec<(i64, String)>>);
+pub(super) struct Forms(HashMap<String, Vec<(i64, String)>>);
 
 impl Forms {
-    fn read(app: &TestApp) -> Forms {
+    pub(super) fn read(app: &TestApp) -> Forms {
         let content = app.state().content.lock().unwrap();
         let mut stmt = content.conn.prepare("SELECT form, word_id, tag FROM forms").unwrap();
         let mut forms: HashMap<String, Vec<(i64, String)>> = HashMap::new();
@@ -27,7 +27,7 @@ impl Forms {
 
     /// What in a sentence a player who has `met` these words and has these
     /// tenses `open` can't know.
-    fn unknown_in(&self, sentence: &str, met: &HashSet<i64>, open: &HashSet<String>) -> Vec<String> {
+    pub(super) fn unknown_in(&self, sentence: &str, met: &HashSet<i64>, open: &HashSet<String>) -> Vec<String> {
         let is_open = |tag: &str| {
             let table = tag.split('|').next().unwrap();
             TENSES.iter().find(|t| t.tables.contains(&table)).is_none_or(|t| open.contains(t.key))
@@ -61,6 +61,10 @@ struct Month {
     /// How often each tense was asked, and on which day it opened.
     asked: HashMap<String, usize>,
     opened: HashMap<String, i64>,
+    /// The day each lesson was taken, and how often what they taught came
+    /// back.
+    lessons: HashMap<String, i64>,
+    grammar: usize,
 }
 
 impl Month {
@@ -90,11 +94,16 @@ impl Month {
         for (tense, day) in &self.opened {
             assert!(*day > 20 || self.asked.contains_key(tense), "the {tense} opened on day {day}: {:?}", self.asked);
         }
+        // what a lesson taught comes back, and is not all there is
+        for (lesson, day) in &self.lessons {
+            assert!(*day > 20 || (4..=30).contains(&self.grammar), "{lesson} on day {day}: {} questions since", self.grammar);
+        }
     }
 }
 
 /// Plays a session a day for a month. The player answers 17 questions in 20
-/// right, and opens each tense as soon as they are advised to.
+/// right, and takes each lesson and opens each tense as soon as they are
+/// advised to.
 fn play_a_month(app: &TestApp) -> Month {
     let forms = Forms::read(app);
     let state = app.state();
@@ -108,6 +117,14 @@ fn play_a_month(app: &TestApp) -> Month {
         let open: HashSet<String> = tenses_list(state).tenses.into_iter().filter(|t| t.open).map(|t| t.key).collect();
         for key in &open {
             month.opened.entry(key.clone()).or_insert(day);
+        }
+        for lesson in lessons_list(state).into_iter().filter(|l| !l.finished && l.readable == l.questions) {
+            let start = lesson_start(state, lesson.id.clone()).unwrap();
+            for i in 0..start.rounds.len() {
+                submit(app, &start, i, i % 5 > 0, 8000, None).unwrap();
+            }
+            session_finish(state, start.session_id).lesson.unwrap();
+            month.lessons.insert(lesson.id, day);
         }
         // as the day begins: every word met, how well it has stuck, and
         // whether it was ever answered right
@@ -128,7 +145,9 @@ fn play_a_month(app: &TestApp) -> Month {
                 assert!(met.insert(word.word_id), "day {day}: {} is introduced again", word.lemma);
                 month.new_words.push(word.clone());
             }
+            let grammar = matches!(round, Round::Choice { grammar: Some(_), .. } | Round::Cloze { grammar: Some(_), .. });
             let sentence = match round {
+                Round::Choice { prompt, .. } if grammar => Some(prompt.clone()),
                 Round::NewWord { example_es, .. } | Round::ReviewCard { example_es, .. } => {
                     if day > 1 {
                         month.cards += 1;
@@ -150,6 +169,11 @@ fn play_a_month(app: &TestApp) -> Month {
 
             // the ladder: heard once recognised, written once it has stuck
             let mut kind = serde_json::to_value(round).unwrap()["type"].as_str().unwrap().to_string();
+            if grammar {
+                assert!(!month.lessons.is_empty(), "day {day}: a question about grammar before any lesson");
+                month.grammar += 1;
+                kind = "grammar".into();
+            }
             if matches!(round, Round::Choice { prompt_lang, .. } if prompt_lang == "en") {
                 kind = "recall".into();
             }
@@ -213,6 +237,7 @@ fn a_month_from_nothing() {
     assert!((2.7..4.3).contains(&month.length()), "{:.1} words a sentence", month.length());
     assert_eq!(month.opened["presente"], 1);
     assert!(month.opened.len() == 2 && month.opened["perfecto"] > 20, "{:?}", month.opened);
+    assert!(month.lessons.is_empty(), "{:?}", month.lessons);
 }
 
 #[test]
@@ -220,6 +245,7 @@ fn a_month_from_a_few_hundred_words() {
     let month = play_a_month(&player_who_knows(300));
     month.check();
     assert!((4.0..6.5).contains(&month.length()), "{:.1} words a sentence", month.length());
+    assert_eq!(month.lessons["ser-estar"], 1);
 }
 
 #[test]
@@ -227,5 +253,6 @@ fn a_month_from_two_thousand_words() {
     let month = play_a_month(&player_who_knows(2_000));
     month.check();
     assert_eq!(month.opened.len(), TENSES.len());
+    assert_eq!(month.lessons.len(), crate::lessons::all().len());
     assert!(month.length() > 6.2, "{:.1} words a sentence", month.length());
 }

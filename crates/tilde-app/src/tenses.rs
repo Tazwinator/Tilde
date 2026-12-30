@@ -4,6 +4,7 @@
 
 use rusqlite::Connection;
 
+#[derive(Debug)]
 pub struct Tense {
     /// What it is called in `finished`, in `items` and by the screens, whose
     /// words for it are in `src/lib/tenses.ts`.

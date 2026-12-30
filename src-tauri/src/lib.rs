@@ -75,6 +75,21 @@ fn tense_check_start(state: State<AppState>, key: String) -> Result<SessionStart
 }
 
 #[tauri::command(async)]
+fn lessons_list(state: State<AppState>) -> Vec<LessonInfo> {
+    tilde_app::lessons_list(&state)
+}
+
+#[tauri::command(async)]
+fn lesson_get(state: State<AppState>, id: String) -> Result<LessonText, String> {
+    tilde_app::lesson_get(&state, id)
+}
+
+#[tauri::command(async)]
+fn lesson_start(state: State<AppState>, id: String) -> Result<SessionStart, String> {
+    tilde_app::lesson_start(&state, id)
+}
+
+#[tauri::command(async)]
 fn placement_status(state: State<AppState>) -> Option<PlacementResult> {
     tilde_app::placement_status(&state)
 }
@@ -325,6 +340,9 @@ pub fn run() {
             tenses_list,
             tense_open,
             tense_check_start,
+            lessons_list,
+            lesson_get,
+            lesson_start,
             placement_status,
             placement_start,
             placement_submit,

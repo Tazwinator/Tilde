@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod lessons;
 mod progression;
 mod tenses;
 mod undo;
@@ -145,6 +146,7 @@ fn round_wire_format_matches_contract_ts() {
             options: vec![],
             answer_index: 0,
             audio_base64: None,
+            grammar: None,
         },
         Round::Match { id: 0, pairs: vec![] },
         Round::Listen { id: 0, word_id: 1, es: String::new(), audio_base64: None, options: vec![], answer_index: 0 },
@@ -171,6 +173,7 @@ fn round_wire_format_matches_contract_ts() {
             sentence_en: String::new(),
             options: vec![],
             answer_index: 0,
+            grammar: None,
         },
         Round::Conjugation {
             id: 0,
@@ -408,10 +411,12 @@ fn first_quiz(start: &SessionStart) -> usize {
     start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. })).expect("a round that isn't an intro")
 }
 
-/// The words a round asks about; none for an intro card, which only shows one.
+/// The words a round asks about; none for an intro card, which only shows one, or a question about
+/// grammar.
 fn quizzed(round: &Round) -> Vec<i64> {
     match round {
         Round::NewWord { .. } => vec![],
+        Round::Choice { grammar: Some(_), .. } | Round::Cloze { grammar: Some(_), .. } => vec![],
         Round::Match { pairs, .. } => pairs.iter().map(|p| p.word_id).collect(),
         Round::Choice { word_id, .. }
         | Round::Listen { word_id, .. }
@@ -2672,7 +2677,17 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         let tenses = serde_json::to_value(tenses_list(app.state())).unwrap();
         let check = tense_check_start(app.state(), "futuro".into()).unwrap();
         let summary = serde_json::to_value(session_finish(app.state(), check.session_id)).unwrap();
+        let lesson = serde_json::to_value(lesson_get(app.state(), "ser-estar".into()).unwrap()).unwrap();
+        let practice = lesson_start(app.state(), "ser-estar".into()).unwrap();
+        (0..practice.rounds.len()).for_each(|i| drop(answer(app, &practice, i, true)));
+        let practised = serde_json::to_value(session_finish(app.state(), practice.session_id)).unwrap();
         let samples = [
+            ("LessonInfo", serde_json::to_value(&lessons_list(app.state())[0]).unwrap()),
+            ("Bilingual", lesson["title"].clone()),
+            ("LessonPart", lesson["parts"][0].clone()),
+            ("LessonText", lesson),
+            ("LessonDone", practised["lesson"].clone()),
+            ("GrammarNote", serde_json::to_value(&practice.rounds[0]).unwrap()["grammar"].clone()),
             ("SessionStart", serde_json::to_value(&start).unwrap()),
             ("TenseCheck", summary["tenseCheck"].clone()),
             ("SessionSummary", summary),

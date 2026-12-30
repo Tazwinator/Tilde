@@ -66,6 +66,7 @@ fn choice(id: i64, word_id: i64) -> (Round, &'static str) {
         options: vec!["house".into(), "dog".into()],
         answer_index: 0,
         audio_base64: Some("UklGRg==".into()),
+        grammar: None,
     };
     (round, "choice")
 }

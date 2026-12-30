@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import Marked from "$lib/components/Marked.svelte";
   import { reasonsFor } from "$lib/held";
   import { activates } from "$lib/keys";
   import type { Flow, FlowView } from "$lib/sessionFlow";
@@ -23,6 +25,9 @@
 
   const reasons = $derived(reasonsFor(round.type));
   const missed = $derived(view.undo !== "none");
+  // a question about grammar says why its answer is the right one
+  const why = $derived(missed && "grammar" in round ? (round.grammar?.why ?? null) : null);
+  let english = $state(false);
 
   let panel = $state<HTMLDivElement>();
 
@@ -51,6 +56,17 @@
   data-held
   class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center' : 'anim-rise mx-auto mt-6 max-w-xl scroll-mb-6 text-center'}"
 >
+  {#if why}
+    <div class="card mb-4 flex items-start gap-3 p-4 text-left">
+      <div class="min-w-0 flex-1">
+        <p class="text-lg"><Marked text={why.es} /></p>
+        {#if english}
+          <p class="mt-1 text-base text-tubo-500/90" lang="en"><Marked text={why.en} /></p>
+        {/if}
+      </div>
+      <EnglishButton bind:shown={english} />
+    </div>
+  {/if}
   {#if missed}
     <p class={quiet ? "text-lg text-white/60" : "mb-3 text-lg text-white/70"} aria-live="polite">
       {#if view.undo === "offered"}
