@@ -31,6 +31,9 @@ fn site_with(password: Option<&str>, phone: Option<Ntfy>) -> Site {
     std::fs::write(dir.join("web/index.html"), "the screens").unwrap();
     std::fs::write(dir.join("web/_app/version.json"), "{}").unwrap();
     std::fs::write(dir.join("web/_app/immutable/app.abc.js"), "a piece").unwrap();
+    std::fs::create_dir_all(dir.join("web/icons")).unwrap();
+    std::fs::write(dir.join("web/icons/192.png"), "an icon").unwrap();
+    std::fs::write(dir.join("web/manifest.webmanifest"), "{}").unwrap();
     std::fs::create_dir_all(dir.join("data")).unwrap();
     let state = open_state(&dir.join("data"), Path::new(CONTENT), phone.as_ref());
     let server = Server::new(state, "abc123".into(), phone);
@@ -120,7 +123,7 @@ async fn another_web_page_cannot_give_commands() {
 }
 
 #[tokio::test]
-async fn the_password_covers_everything_but_the_health_check() {
+async fn the_password_covers_all_but_the_health_check_and_what_installs_the_app() {
     let site = site(Some("ábrete: sésamo"));
     let with = |path: &str, pair: &str| {
         let basic = base64::engine::general_purpose::STANDARD.encode(pair);
@@ -137,6 +140,17 @@ async fn the_password_covers_everything_but_the_health_check() {
     assert_eq!(site.ask(with("/", "me:ábrete: sésamo")).await.status, StatusCode::OK);
     let health = site.get("/healthz").await;
     assert_eq!((health.status, health.json()["version"].as_str()), (StatusCode::OK, Some("abc123")));
+    // a phone fetches these without the password, with the type it goes by
+    for (path, kind) in [("/manifest.webmanifest", "application/manifest+json"), ("/icons/192.png", "image/png")] {
+        let answer = site.get(path).await;
+        assert_eq!((answer.status, answer.cache()), (StatusCode::OK, "no-store"), "{path}");
+        assert_eq!(answer.headers[header::CONTENT_TYPE], kind, "{path}");
+    }
+    // and there is no way from there to anything else
+    for path in ["/icons", "/icons/", "/icons/gone.png", "/icons/../index.html", "/icons/%2e%2e/index.html", "/icons/..%2findex.html"] {
+        let answer = site.get(path).await;
+        assert!(!answer.status.is_success() && !answer.body.contains("the screens"), "{path}: {}", answer.status);
+    }
 }
 
 #[tokio::test]

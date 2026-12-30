@@ -696,6 +696,7 @@ Shared pieces in `src/lib/`:
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
 | `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, and none that arrives after the player has moved on |
 | `sfx.ts` | Sound effects, muted until the saved setting has been read |
+| `speaker.ts` | The one audio element that every spoken clip is played on, and the tap that unlocks it on an iPhone |
 | `confetti.ts` | The celebrations |
 | `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
@@ -741,6 +742,15 @@ Around the pages:
   - In Explorar a word's card takes the place of the list, as an entry in the
     browser's history (`pushState`), so that the phone's Back returns to the
     list.
+  - An iPhone lets a page speak without a tap only on an audio element that a
+    tap has loaded or started before. So clips go through `startClip`
+    (`speaker.ts`), never a new `Audio`, and the first tap anywhere unlocks
+    its element.
+  - `static/manifest.webmanifest` and `static/icons/` make Tilde an app that
+    a phone can install. Android cuts the maskable icon to its own shape, and
+    an iPhone takes the `apple-touch-icon` in `app.html`. There is no service
+    worker: installing doesn't need one, and it would keep an old
+    `index.html` after an update.
 - **Small windows.** The app opens at 1160×780 and allows 940×620. `short:`
   is a Tailwind variant (`src/app.css`) for a window under 720 px high, and
   `tight:` one for a box marked `data-tight`; a screen that has to fit

@@ -12,7 +12,8 @@ function audioCtx(): AudioContext | null {
       if (!AC) return null;
       ctx = new AC();
     }
-    if (ctx.state === "suspended") void ctx.resume();
+    // an iPhone also has "interrupted", after a call or in the background
+    if (ctx.state !== "running") void ctx.resume().catch(() => {});
     return ctx;
   } catch {
     return null;

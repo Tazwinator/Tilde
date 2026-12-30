@@ -297,6 +297,15 @@ fn screens(web_dir: &Path) -> Router {
     Router::new().nest_service("/_app", ServeDir::new(web_dir.join("_app"))).fallback_service(pages)
 }
 
+/// What a phone asks for to install Tilde as an app: its name, colours and
+/// icons, and nothing of the player's. Outside the password, because phones
+/// ask for these files without it.
+fn install_files(web_dir: &Path) -> Router {
+    Router::new()
+        .route_service("/manifest.webmanifest", ServeFile::new(web_dir.join("manifest.webmanifest")))
+        .nest_service("/icons", ServeDir::new(web_dir.join("icons")))
+}
+
 /// Pieces with a hash in their name never change. Everything else is asked
 /// for every time, or an update would leave browsers on an `index.html`
 /// whose pieces are gone. Not `no-cache`: that asks by date, and going back
@@ -376,10 +385,12 @@ fn router(server: Arc<Server>, web_dir: &Path, password: Option<String>) -> Rout
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(Arc::clone(&server))
         .merge(screens(web_dir));
+    // whatever is merged after this needs no password
     if let Some(password) = password {
         app = app.layer(middleware::from_fn_with_state(Arc::new(password), require_password));
     }
-    app.merge(Router::new().route("/healthz", get(healthz)).with_state(server))
+    app.merge(install_files(web_dir))
+        .merge(Router::new().route("/healthz", get(healthz)).with_state(server))
         .layer(middleware::from_fn(cache_headers))
 }
 
