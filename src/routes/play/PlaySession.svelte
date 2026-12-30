@@ -12,7 +12,9 @@
   import { needsPacking, watchOverflow, type Overflow } from "$lib/overflow";
   import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
+  import { checkResult } from "$lib/tenses";
   import type { RoundFeedback, SessionSummary } from "$lib/contract";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import NewWord from "$lib/components/rounds/NewWord.svelte";
@@ -31,10 +33,13 @@
   // state. What happens when lives in sessionFlow.ts; this is the screen.
   let {
     requested,
+    tense,
     onAgain,
   }: {
     /** `?kind=` from the URL, unchecked */
     requested: string | null;
+    /** `?tense=`, unchecked too: the session is the check of this verb tense */
+    tense: string | null;
     /** start another session like this one */
     onAgain: () => void;
   } = $props();
@@ -46,11 +51,13 @@
   // destructure it.
   const view = $state<FlowView>(initialView());
 
-  // svelte-ignore state_referenced_locally -- `requested` is fixed for this instance's lifetime (the page keys on it)
+  // svelte-ignore state_referenced_locally -- `requested` and `tense` are fixed for this instance's lifetime (the page keys on them)
+  const [checked, asked] = [tense, requested];
   const flow = createFlow(
     view,
     {
-      api,
+      // a check is played like any other session, and only starts otherwise
+      api: checked ? { ...api, startSession: () => api.startTenseCheck(checked) } : api,
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -63,8 +70,10 @@
       onDone,
       revealMs: playRevealMs,
     },
-    { requested },
+    { requested: asked, fixedKind: checked ? "quick" : undefined },
   );
+  /** where the session was started from, and where leaving it goes */
+  const home = checked ? { href: "/grammar", label: "🧩 Gramática" } : { href: "/", label: "🏠 Inicio" };
 
   function flashText(fb: RoundFeedback): string {
     if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
@@ -81,7 +90,8 @@
   }
 
   function onDone(summary: SessionSummary) {
-    if (summary.accuracy >= 0.8) {
+    // a check that wasn't passed is no party, however it went
+    if (summary.tenseCheck ? summary.tenseCheck.passed : summary.accuracy >= 0.8) {
       confetti(window.innerWidth / 2, window.innerHeight * 0.3, 160);
       sfx.fanfare();
     }
@@ -112,6 +122,7 @@
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
   let showExit = $state(false);
+  let english = $state(false);
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -153,7 +164,7 @@
   async function exitSession() {
     showExit = false;
     await flow.exit();
-    void goto("/");
+    void goto(home.href);
   }
 
   function accuracyColor(a: number): string {
@@ -193,8 +204,8 @@
       >
         {view.session ? "🔁 Otra" : "🔁 Reintentar"}
       </button>
-      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto("/")}>
-        🏠 Inicio
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
+        {home.label}
       </button>
     </div>
   </div>
@@ -310,6 +321,7 @@
   </div>
 {:else if view.phase === "done" && view.summary}
   {@const summary = view.summary}
+  {@const check = summary.tenseCheck && { ...summary.tenseCheck, ...checkResult(summary.tenseCheck.key, summary.tenseCheck.passed, summary.correct) }}
   {@const ring = accuracyRing(summary.rounds, summary.accuracy)}
   {@const time = sessionMinutes(summary.minutes)}
   <!-- Session summary. Never taller than the window (the 4rem is the
@@ -323,7 +335,7 @@
     class="mx-auto flex max-h-[calc(100vh-4rem)] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
-    <h1 class="anim-pop shrink-0 text-4xl font-extrabold short:text-3xl">¡Sesión completada! 🎊</h1>
+    <h1 class="anim-pop shrink-0 text-4xl font-extrabold short:text-3xl">{check?.title ?? "¡Sesión completada! 🎊"}</h1>
 
     <!-- A box that scrolls must take the keyboard's focus, or only a mouse
       wheel reaches what is below: the arrow keys scroll what has the focus. -->
@@ -382,6 +394,18 @@
         </div>
       </div>
 
+      {#if check}
+        <div class="flex w-full shrink-0 items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-lg text-white/80">{check.text.es}</p>
+            {#if english}
+              <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{check.text.en}</p>
+            {/if}
+          </div>
+          <EnglishButton bind:shown={english} />
+        </div>
+      {/if}
+
       {#if summary.newWords.length > 0}
         <div class="w-full shrink-0">
           <p class="mb-2 text-center text-lg font-bold text-white/70">Palabras nuevas en tu colección ✨</p>
@@ -418,23 +442,25 @@
     </div>
 
     <div class="flex w-full shrink-0 gap-3">
+      <!-- a tense that is open needs no other check: on to playing with it -->
       <button
         class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
         onclick={() => {
           sfx.click();
-          onAgain();
+          if (check?.passed) void goto("/play");
+          else onAgain();
         }}
       >
-        🔁 Otra
+        {check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
       </button>
       <button
         class="pressable flex-1 rounded-3xl bg-white/10 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
         onclick={() => {
           sfx.click();
-          goto("/");
+          goto(home.href);
         }}
       >
-        🏠 Inicio
+        {home.label}
       </button>
     </div>
   </div>

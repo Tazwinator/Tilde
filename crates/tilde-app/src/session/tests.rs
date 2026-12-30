@@ -242,7 +242,7 @@ fn every_tense_can_be_asked_and_checked() {
         let g = check(tense);
         assert_eq!((g.rounds.len(), &g.grades), (5, &vec![Grades::Nothing; 5]), "{}", tense.key);
         assert!(g.round_types.iter().all(|ty| *ty == "conjugation"));
-        let of = |i: usize| g.rounds.iter().map(|r| asked(r)).map(|(verb, _, person, _)| [verb, person][i]).collect::<HashSet<_>>();
+        let of = |i: usize| g.rounds.iter().map(asked).map(|(verb, _, person, _)| [verb, person][i]).collect::<HashSet<_>>();
         assert_eq!((of(0).len(), of(1).len()), (5, 5), "{}: a verb or a person is asked twice", tense.key);
         for round in &g.rounds {
             let (verb, shown, person, answer) = asked(round);

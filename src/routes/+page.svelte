@@ -5,10 +5,13 @@
   import { plural } from "$lib/format";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
-  import type { Badge, Profile } from "$lib/contract";
+  import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
+  import type { Badge, Profile, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
   let badges = $state<Badge[]>([]);
+  // a verb tense the player has the words for by now
+  let tense = $state<TenseInfo | null>(null);
   let loaded = $state(false);
 
   const CARDS = [
@@ -23,9 +26,10 @@
   });
 
   async function load() {
-    const [p, b] = await Promise.all([api.profile(), api.listBadges()]);
+    const [p, b, t] = await Promise.all([api.profile(), api.listBadges(), api.listTenses()]);
     profile = p;
     badges = b;
+    tense = tenseToPropose(t);
     loaded = true;
     if (await api.placementStatus() === null) {
       goto("/placement");
@@ -132,6 +136,25 @@
         </button>
       </div>
     </section>
+
+    <!-- A new tense: proposed, and nothing waits for it -->
+    {#if tense}
+      {@const texts = TENSE_TEXTS[tense.key]}
+      <button
+        class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
+        onclick={() => {
+          sfx.click();
+          void goto("/grammar");
+        }}
+      >
+        <span class="text-4xl" aria-hidden="true">🧩</span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-xl font-extrabold">Un tiempo nuevo: {texts.name.es.toLowerCase()}</span>
+          <span class="block text-lg text-white/80">«{texts.example.es}» Ya tienes palabras para usarlo.</span>
+        </span>
+        <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+      </button>
+    {/if}
 
     <!-- Badges strip -->
     <section aria-label="Insignias">
