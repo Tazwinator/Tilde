@@ -72,8 +72,8 @@
                     title="Escuchar"
                     onclick={() => void api.speak(example.es.replaceAll("*", ""))}
                   >
-                    <Marked text={example.es} />
-                    <span class="ml-1 text-base opacity-60" aria-hidden="true">🔊</span>
+                    <!-- a space that doesn't break: 🔊 alone on a line looks lost -->
+                    <Marked text={example.es} /><span class="text-base opacity-60" aria-hidden="true">&nbsp;🔊</span>
                   </button>
                   {#if english[i]}
                     <p class="text-base text-tubo-500/90" lang="en"><Marked text={example.en} /></p>
