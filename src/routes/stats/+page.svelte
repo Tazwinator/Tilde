@@ -65,7 +65,7 @@
   {:else if stats}
     <!-- No each block here is keyed: a key that came up twice (the same
       day's label in two years, once) took the whole page down. -->
-    <div class="grid gap-5 md:grid-cols-2">
+    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
       <!-- Minutes per week -->
       <div class="card p-6">
         <h2 class="text-xl font-extrabold">⏱ Minutos por semana</h2>

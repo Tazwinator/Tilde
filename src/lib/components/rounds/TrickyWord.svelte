@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round, WordCard } from "$lib/contract";
-  import { articleNote, glossText, posLabel } from "$lib/defs";
+  import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { activates } from "$lib/keys";
@@ -61,10 +61,12 @@
 {/snippet}
 
 {#snippet one(word: WordCard, es: string | null, en: string | null)}
-  <div class="rounded-2xl bg-white/5 p-5 phone:p-3">
+  <div class="@container rounded-2xl bg-white/5 p-5 phone:p-3">
     <button class="pressable w-full" aria-label="Escuchar {word.lemma}" onclick={() => playRoundAudio(null, word.lemma)}>
-      <h2 class="text-4xl font-black tracking-tight [overflow-wrap:anywhere] phone:text-3xl">
-        {#if word.article}<span class="text-white/45">{word.article}</span>{" "}{/if}{word.lemma}
+      <h2 class="text-4xl font-black tracking-tight phone:text-3xl">
+        <span class="fit-word" style={fitWord(word.lemma)}>
+          {#if word.article}<span class="text-white/45">{word.article}</span>{" "}{/if}{word.lemma}
+        </span>
       </h2>
     </button>
     <p class="mt-2 mb-3 text-xl font-bold text-grape-400 phone:mt-1 phone:mb-2 phone:text-lg">{glossText(word, definitionLang)}</p>
@@ -91,10 +93,12 @@
     {@render button()}
   </div>
 {:else}
-  <div class="card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
+  <div class="@container card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
     <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">👀 Mírala otra vez</p>
-    <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3 phone:my-3 phone:text-5xl">
-      {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
+    <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance short:my-3 phone:my-3 phone:text-5xl">
+      <span class="fit-word" style={fitWord(round.word.lemma)}>
+        {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
+      </span>
     </h1>
     {#if round.word.ipa}
       <p class="-mt-3 mb-3 text-lg text-white/45 short:-mt-2 short:mb-1">{round.word.ipa}</p>

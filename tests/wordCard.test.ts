@@ -163,3 +163,16 @@ test("a missing word asked for earlier doesn't take down the card opened since",
   api.pending("wordDetail", 1).resolve(null);
   assert.deepEqual(await gone, STALE);
 });
+
+test("a card put away stays away, though its answer is still to come", async () => {
+  const api = fakeApi();
+  const card = createWordCard(api);
+  const opened = card.open(1);
+  card.close();
+  api.pending("wordDetail", 1).resolve(detailOf(1));
+  assert.deepEqual(await opened, STALE);
+  // and the next one opens as ever
+  const next = card.open(2);
+  api.pending("wordDetail", 2).resolve(detailOf(2));
+  assert.deepEqual(await next, shown(detailOf(2)));
+});

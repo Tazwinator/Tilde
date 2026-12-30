@@ -1,7 +1,8 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { PHONE } from "../src/lib/screen.ts";
 
 const css = readFileSync(new URL("../src/app.css", import.meta.url), "utf8");
 
@@ -40,4 +41,35 @@ test("a box with more below fades out at its lower edge, in WebKit too", () => {
   assert.ok(mask, "a mask that is solid at the top and clear at the bottom");
   // older WebKitGTK only knows the prefixed property: both, with the same value
   assert.ok(rule.includes(`-webkit-mask-image: ${mask[1]};`), "the same mask under -webkit-");
+});
+
+/** The media query that one of the app's own variants stands for. */
+function variantQuery(name) {
+  const start = css.indexOf(`@custom-variant ${name} {`);
+  assert.notEqual(start, -1, `the ${name} variant`);
+  return /@media ([^{]+) \{/.exec(css.slice(start, css.indexOf("\n}", start)))[1];
+}
+
+test("a phone is the same thing to the styles, to their variables and to the scripts", () => {
+  assert.equal(variantQuery("phone"), PHONE);
+  assert.ok(css.includes(`@media ${PHONE} {\n  html {\n    --nav-w: 0px;`), "the side nav's width goes by the same query");
+  // `side:` has to be its exact opposite, or a window could have two navs, or none
+  const opposite = PHONE.replaceAll("<", ">=").replace(", ", " and ");
+  assert.equal(variantQuery("side"), opposite);
+});
+
+test("no screen names a key to a phone, which has none", () => {
+  const src = new URL("../src/", import.meta.url);
+  const screens = readdirSync(src, { recursive: true }).filter((name) => name.endsWith(".svelte"));
+  assert.ok(screens.length > 15);
+  for (const name of screens) {
+    const markup = readFileSync(new URL(name.replaceAll("\\", "/"), src), "utf8")
+      .replace(/<script[\s\S]*?<\/script>/g, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      // what a screen reader says instead of what is shown
+      .replace(/aria-label="[^"]*"/g, "");
+    for (const line of markup.split("\n")) {
+      if (/\bEnter\b(?!")|\bEsc\b|Espacio|Retroceso|\btecla\b/.test(line)) assert.match(line, /key-hint/, `${name}: ${line.trim()}`);
+    }
+  }
 });

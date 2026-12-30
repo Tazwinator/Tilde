@@ -7,6 +7,9 @@ After=network-online.target
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/tilde-update
+# The message to the player's phone. From here, because this also runs when
+# the update was stopped for taking too long or too much memory.
+ExecStopPost=-/usr/local/sbin/tilde-update tell
 # It compiles everything, which a small machine takes a while over.
 TimeoutStartSec=1h
 # Building can wait for whatever else the machine is doing.
