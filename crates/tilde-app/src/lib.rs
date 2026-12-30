@@ -4,6 +4,7 @@
 
 pub mod backup;
 pub mod content;
+pub mod day;
 pub mod db;
 pub mod deck;
 pub mod lessons;
@@ -167,12 +168,8 @@ pub fn profile_get(state: &AppState) -> Profile {
         .query_row("SELECT COALESCE(SUM(duration_s),0)/60 FROM events", [], |r| r.get(0))
         .unwrap_or(0);
     let days_since: i64 = conn
-        .query_row(
-            &format!("SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events WHERE {PRACTICE}"),
-            [deck::now() as i64],
-            |r| r.get(0),
-        )
-        .unwrap_or(-1);
+        .query_row(&format!("SELECT MAX(ts) FROM events WHERE {PRACTICE}"), [], |r| r.get(0))
+        .map_or(-1, day::since);
     let badges_count: i64 = conn
         .query_row("SELECT COUNT(*) FROM badges", [], |r| r.get(0))
         .unwrap_or(0);
@@ -708,14 +705,11 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     // return-trip: played again after >= 7 days away
     let days_since: i64 = user
         .query_row(
-            &format!(
-                "SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events
-                 WHERE {PRACTICE} AND ts < (SELECT MAX(ts) FROM events)"
-            ),
-            [deck::now() as i64],
+            &format!("SELECT MAX(ts) FROM events WHERE {PRACTICE} AND ts < (SELECT MAX(ts) FROM events)"),
+            [],
             |r| r.get(0),
         )
-        .unwrap_or(0);
+        .map_or(0, day::since);
     if days_since >= 7 && award("return-trip") {
         badges.push(session::find_badge("return-trip"));
     }
@@ -1027,13 +1021,17 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
             "SELECT state, due_ts, reps, lapses, stability FROM cards WHERE word_id = ?1",
             [word_id],
             |r| {
+                let due: f64 = r.get(1)?;
                 Ok(CardStateInfo {
                     state: match r.get::<_, i64>(0)? {
                         1 => "learning".to_string(),
                         2 => "review".to_string(),
                         _ => "new".to_string(),
                     },
-                    due_in_days: ((r.get::<_, f64>(1)? - deck::now()) / 86400.0).max(0.0),
+                    due_in_days: match day::until(due) {
+                        0 => ((due - deck::now()) / 86400.0).max(0.0),
+                        days => days as f64,
+                    },
                     reps: r.get(2)?,
                     lapses: r.get(3)?,
                     strength: (r.get::<_, f32>(4)? / 100.0).clamp(0.0, 1.0),
@@ -1290,19 +1288,17 @@ fn add_sentence_words(tx: &Connection, id: i64, es: &str, word_ids: &[i64]) -> r
 
 // --- stats ---
 
-/// One point per local calendar day (the day's last count), labelled
+/// One point per day where the player is (the day's last count), labelled
 /// YYYY-MM-DD so points from different years never share a label. `rows` are
 /// `(ts, words known)`, oldest first.
 fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<SeriesPoint> {
     let mut days: Vec<(chrono::NaiveDate, i64)> = Vec::new();
     for &(ts, words) in rows {
-        let Some(day) = tz.timestamp_opt(ts, 0).single().map(|t| t.date_naive()) else {
-            continue;
-        };
+        let day = day::of(ts as f64, tz);
         match days.last_mut() {
-            // `<=`, not `==`: where the clocks are put back across midnight,
-            // a later moment has the earlier date. It joins the day already
-            // open, so the dates only ever go forward.
+            // `<=`, not `==`: where the clocks are put back across the hour
+            // that a day starts at, a later moment has the earlier date. It
+            // joins the day already open, so the dates only ever go forward.
             Some(last) if day <= last.0 => last.1 = words,
             _ => days.push((day, words)),
         }
@@ -1317,7 +1313,7 @@ fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<Serie
 
 pub fn stats_get(state: &AppState) -> StatsData {
     let conn = state.user.locked();
-    let weeks: Vec<(i64, f64, i64)> = {
+    let weeks: Vec<(f64, f64, i64)> = {
         let mut stmt = conn
             .prepare(&format!("SELECT ts, duration_s, xp FROM events WHERE {PRACTICE}"))
             .unwrap();
@@ -1325,11 +1321,9 @@ pub fn stats_get(state: &AppState) -> StatsData {
             .map(|rows| rows.filter_map(|r| r.ok()).collect())
             .unwrap_or_default()
     };
-    let now_ts = deck::now() as i64;
     let mut buckets: HashMap<i64, (f64, i64)> = HashMap::new();
     for (ts, dur, xp) in weeks {
-        let days_since = (now_ts - ts) / 86400;
-        let week_bucket = days_since / 7;
+        let week_bucket = day::since(ts) / 7;
         let e = buckets.entry(week_bucket).or_insert((0.0, 0));
         e.0 += dur / 60.0;
         e.1 += xp;

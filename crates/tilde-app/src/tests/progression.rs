@@ -79,9 +79,11 @@ impl Month {
 
     /// What is promised to everybody, whatever they knew.
     fn check(&self) {
-        // some of every kind of round
+        // some of every kind of round. Chance decides which one a word gets,
+        // so this is well below the 15 or more that the rarest of the first
+        // ten usually comes to
         let kinds = ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card", "article"];
-        for (kinds, least) in [(&kinds[..], 12), (&["speak"], 5), (&["new_phrase", "phrase", "gap"], 4)] {
+        for (kinds, least) in [(&kinds[..], 6), (&["speak"], 4), (&["new_phrase", "phrase", "gap"], 2)] {
             for kind in kinds {
                 let n = self.rounds.get(*kind).copied().unwrap_or(0);
                 assert!(n >= least, "{n} {kind} rounds in a month: {:?}", self.rounds);

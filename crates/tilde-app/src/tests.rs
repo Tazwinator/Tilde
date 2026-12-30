@@ -1721,12 +1721,25 @@ fn marking_known_never_weakens_a_card() {
         let row: (f64, f64, i64, bool) = user(app, |conn| {
             conn.query_row(
                 "SELECT stability, difficulty, state, last_review_ts IS NOT NULL AND due_ts > ?2 FROM cards WHERE word_id = ?1",
-                rusqlite::params![fresh, deck::now() + 179.0 * 86400.0],
+                rusqlite::params![fresh, deck::now() + 178.0 * 86400.0],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
         })
         .unwrap();
         assert_eq!(row, (120.0, 4.5, 2, true));
+    });
+}
+
+#[test]
+fn a_word_due_tomorrow_is_a_whole_day_away() {
+    with_app(|app| {
+        let word = teachable(app)[0].word_id;
+        let days = || word_detail(app.state(), word).unwrap().card.unwrap().due_in_days;
+        user(app, |conn| deck::grade(conn, deck::Subject::Word(word), 2, None)).unwrap();
+        // whatever the time is now: some hours at night, more than a day never
+        assert_eq!(days(), 1.0);
+        user(app, |conn| conn.execute("UPDATE cards SET due_ts = 0", [])).unwrap();
+        assert_eq!(days(), 0.0);
     });
 }
 
@@ -2285,21 +2298,23 @@ fn stats_days_are_local_and_keep_the_year() {
     let years = words_by_day(&[(at(2025, 10, 5, 12, 0), 40), (at(2026, 10, 5, 12, 0), 90)], &Utc);
     assert_eq!(labels(&years), ["2025-10-05", "2026-10-05"]);
 
-    // 23:30 UTC is already tomorrow in a Madrid summer (UTC+2)
+    // 02:30 UTC is already the next day in a Madrid summer (UTC+2): there it
+    // is 04:30, and a day starts at 04:00
     let madrid = FixedOffset::east_opt(2 * 3600).unwrap();
     let rows = [
         (at(2026, 10, 5, 12, 0), 10),
-        (at(2026, 10, 5, 23, 30), 12),
+        (at(2026, 10, 5, 23, 30), 11),
+        (at(2026, 10, 6, 2, 30), 12),
         (at(2026, 10, 6, 9, 0), 15),
     ];
     let days = words_by_day(&rows, &madrid);
     assert_eq!(labels(&days), ["2026-10-05", "2026-10-06"]);
     // each day shows its last count, not its first
-    assert_eq!(days.iter().map(|p| p.value).collect::<Vec<_>>(), [10.0, 15.0]);
+    assert_eq!(days.iter().map(|p| p.value).collect::<Vec<_>>(), [11.0, 15.0]);
 
-    // a later moment with an earlier date (clocks put back across midnight)
-    // doesn't make the chart turn round
-    let back = words_by_day(&[(at(2026, 10, 6, 0, 10), 20), (at(2026, 10, 5, 23, 40), 21)], &Utc);
+    // a later moment with an earlier date (clocks put back across the hour a
+    // day starts at) doesn't make the chart turn round
+    let back = words_by_day(&[(at(2026, 10, 6, 4, 10), 20), (at(2026, 10, 6, 3, 40), 21)], &Utc);
     assert_eq!(labels(&back), ["2026-10-06"]);
     assert_eq!(back[0].value, 21.0);
 }

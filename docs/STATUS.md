@@ -133,6 +133,19 @@ are as they are.
 - **On a phone the nav is a bar at the bottom, and a session has none.** The
   bar would take a tenth of the screen, and a thumb that lands on it would
   end the session without asking.
+- **A day starts at 04:00, and reviews count days by the calendar.** Practice
+  on Monday at 20:00 and Tuesday at 19:00 is a day apart to FSRS, though it
+  is 23 hours. Until 2026-12-30 it counted as the same day, and the word got
+  no credit for the night. Not midnight, so that a late session is one day;
+  Anki has the same hour. A word is due from the start of its day, or
+  practising a little earlier each day would find nothing to review. Cards
+  from before keep the date they had until their next answer.
+- **FSRS runs on its standard settings, for now.** It has 21 numbers for how
+  memory fades, worked out from many other learners, and can work out the
+  player's own from `reviews`. That takes several hundred reviews to be worth
+  anything, so it was put off until there are that many (the player's choice,
+  2026-12-30). Nothing needs saving for it that isn't saved already. It needs
+  days counted as `day.rs` does.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

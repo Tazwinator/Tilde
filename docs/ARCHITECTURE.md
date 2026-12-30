@@ -563,6 +563,12 @@ alone.
 - `deck.rs` uses the [`fsrs`](https://crates.io/crates/fsrs) crate at 90%
   desired retention. FSRS copes with gaps, so time away never builds a
   backlog the player is punished for.
+- **A day is one of the calendar, and starts at 04:00** where the player is
+  (`day.rs`). Whatever counts days asks there: the days since the last
+  answer, which FSRS gets as a whole number; the day a card is due, from its
+  start; "on an earlier day" on the ladder; the statistics. A card that FSRS
+  wants back within half a day, one that was missed, is due after that many
+  hours instead.
 - XP levels (every 500 XP) and the badge list live in
   `crates/tilde-core/src/lib.rs`. Badges are awarded where their condition
   can change: in `score_round` (combos), `session_finish` and `srt_import`.

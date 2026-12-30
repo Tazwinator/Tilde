@@ -6,7 +6,7 @@ use super::ladder::{Game, Rung};
 use super::rounds::game_round;
 use super::{shuffle, GenCtx, Rounds};
 use crate::content::ContentDb;
-use crate::deck;
+use crate::{day, deck};
 use rusqlite::Connection;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -42,7 +42,7 @@ pub fn words(user: &Connection, live: &HashSet<i64>) -> Vec<i64> {
             "SELECT word_id, grade, ts >= {} FROM reviews
              WHERE ts >= ?1 AND word_id IN (SELECT word_id FROM cards WHERE NOT {})
              ORDER BY ts, rowid",
-            deck::TODAY,
+            day::today(),
             deck::KNOWN,
         ))
         .and_then(|mut stmt| stmt.query_map([since()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect())

@@ -2,7 +2,7 @@
 //! they recognise it, then they hear it and miss it in a sentence, and only
 //! once it has stuck do they write with it.
 
-use crate::deck;
+use crate::day;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 
@@ -91,7 +91,7 @@ impl Ladder {
             .prepare(&format!(
                 "SELECT word_id, stability, word_id IN (SELECT word_id FROM reviews WHERE grade > 1 AND ts < {})
                  FROM cards WHERE state > 0",
-                deck::TODAY,
+                day::today(),
             ))
             .and_then(|mut stmt| {
                 let rows = stmt.query_map([], |r| Ok((r.get(0)?, rung(r.get(1)?, r.get(2)?))))?;
@@ -129,7 +129,7 @@ fn rung(stability: f64, before_today: bool) -> Rung {
 mod tests {
     use super::*;
     use crate::db;
-    use crate::deck::Subject;
+    use crate::deck::{self, Subject};
 
     #[test]
     fn a_word_climbs_a_day_at_a_time_and_slips_back() {

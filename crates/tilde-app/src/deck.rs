@@ -1,5 +1,6 @@
 //! FSRS spaced-repetition scheduling on top of the user cards table.
 
+use crate::day;
 use fsrs::{FSRS, MemoryState, NextStates};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
@@ -11,9 +12,6 @@ pub const DESIRED_RETENTION: f32 = 0.9;
 /// that. Home, the level estimate, Explore and the stats all mean this.
 /// In parentheses, so it reads as one condition wherever it is put.
 pub const KNOWN: &str = "(state = 2 AND stability >= 21)";
-
-/// When today began, in SQL: a day starts at midnight where the player is.
-pub const TODAY: &str = "CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)";
 
 // Cards are keyed by word id, and a rebuilt dictionary can drop a word. Its
 // card stays in the database, untouched, and works again if the word returns;
@@ -82,13 +80,23 @@ impl Card {
 
 fn next_states(card: &Card) -> NextStates {
     let sched = FSRS::default();
-    let elapsed = card
-        .last_review_ts
-        .map(|t| ((now() - t) / 86400.0).max(0.0))
-        .unwrap_or(0.0) as u32;
+    // 0 is the same day, which FSRS has a formula of its own for
+    let days = card.last_review_ts.map_or(0, day::since) as u32;
     sched
-        .next_states(card.memory_state(), DESIRED_RETENTION, elapsed)
+        .next_states(card.memory_state(), DESIRED_RETENTION, days)
         .expect("fsrs next_states")
+}
+
+/// When a card is due that FSRS wants to see again after this many days. It
+/// is due for all of that day, or a player who sits down an hour earlier than
+/// last time would find nothing to review. What was forgotten comes back
+/// after some hours, on the same day if there is time.
+fn due_after(interval: f32) -> f64 {
+    if interval < 0.5 {
+        now() + f64::from(interval.max(0.007)) * 86400.0 // ~10 min minimum
+    } else {
+        day::in_days(interval.round().max(1.0) as u64)
+    }
 }
 
 /// One review as it was saved, and what it takes to take it back.
@@ -117,11 +125,10 @@ pub fn grade(conn: &Connection, subject: Subject, quality: i32, given: Option<&s
         _ => ns.good,
     };
     let now = now();
-    let interval_days = chosen.interval.max(0.007); // ~10 min minimum
     let after = Card {
         stability: f64::from(chosen.memory.stability),
         difficulty: f64::from(chosen.memory.difficulty),
-        due_ts: now + f64::from(interval_days) * 86400.0,
+        due_ts: due_after(chosen.interval),
         last_review_ts: Some(now),
         reps: card.reps + 1,
         lapses: card.lapses + i64::from(quality == 1),
@@ -226,7 +233,7 @@ pub fn mark_known(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::R
     let known = Card {
         stability: card.stability.max(120.0),
         difficulty: if card.stability <= 0.0 { 4.5 } else { card.difficulty },
-        due_ts: card.due_ts.max(now() + 180.0 * 86400.0),
+        due_ts: card.due_ts.max(day::in_days(180)),
         last_review_ts: Some(now()),
         state: 2,
         ..card
@@ -258,10 +265,11 @@ pub fn items(conn: &Connection, kind: &str) -> HashMap<String, Card> {
         .unwrap_or_default()
 }
 
-/// The `limit` cards due soonest among those due now.
+/// The `limit` cards due soonest among those due now. Of those that are due on
+/// the same day, the ones answered longest ago come first.
 pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
     let mut stmt = conn
-        .prepare("SELECT word_id FROM cards WHERE due_ts <= ?1 AND state > 0 ORDER BY due_ts")
+        .prepare("SELECT word_id FROM cards WHERE due_ts <= ?1 AND state > 0 ORDER BY due_ts, last_review_ts")
         .unwrap();
     stmt.query_map([now()], |r| r.get(0))
         .map(|rows| rows.filter_map(|r| r.ok()).filter(|id| live.contains(id)).take(limit).collect())
@@ -270,7 +278,7 @@ pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec
 
 /// What is due now of one kind of `items`, by key, the longest due first.
 pub fn due_items(conn: &Connection, kind: &str) -> Vec<String> {
-    conn.prepare("SELECT key FROM items WHERE kind = ?1 AND due_ts <= ?2 ORDER BY due_ts")
+    conn.prepare("SELECT key FROM items WHERE kind = ?1 AND due_ts <= ?2 ORDER BY due_ts, last_review_ts")
         .and_then(|mut stmt| stmt.query_map(rusqlite::params![kind, now()], |r| r.get(0))?.collect())
         .unwrap_or_default()
 }
@@ -278,7 +286,7 @@ pub fn due_items(conn: &Connection, kind: &str) -> Vec<String> {
 /// The `limit` cards due soonest, due yet or not.
 pub fn learning_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
     let mut stmt = conn
-        .prepare("SELECT word_id FROM cards WHERE state > 0 ORDER BY due_ts")
+        .prepare("SELECT word_id FROM cards WHERE state > 0 ORDER BY due_ts, last_review_ts")
         .unwrap();
     stmt.query_map([], |r| r.get(0))
         .map(|rows| rows.filter_map(|r| r.ok()).filter(|id| live.contains(id)).take(limit).collect())
@@ -328,4 +336,62 @@ pub fn learned_count(conn: &Connection, live: &HashSet<i64>) -> i64 {
         .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
         .unwrap_or_default();
     ids.iter().filter(|id| live.contains(id)).count() as i64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    const WORD: Subject = Subject::Word(1);
+
+    /// What a right answer makes of a word that will last ten days and was
+    /// last answered at that moment.
+    fn answered_since(last_review_ts: f64) -> Card {
+        let user = db::in_memory();
+        let card = Card { stability: 10.0, last_review_ts: Some(last_review_ts), reps: 3, state: 2, ..Card::NEW };
+        save(&user, &WORD, &card).unwrap();
+        grade(&user, WORD, 3, None).unwrap().after
+    }
+
+    /// What FSRS makes of the same, a whole number of days later.
+    fn fsrs_after(days: u32) -> f64 {
+        let memory = MemoryState { stability: 10.0, difficulty: Card::NEW.difficulty as f32 };
+        f64::from(FSRS::default().next_states(Some(memory), DESIRED_RETENTION, days).unwrap().good.memory.stability)
+    }
+
+    #[test]
+    fn a_word_answered_yesterday_was_remembered_overnight() {
+        // the last moment of yesterday, which may be minutes ago or 23 hours
+        assert_eq!(answered_since(day::today() - 1.0).stability, fsrs_after(1));
+        assert_eq!(answered_since(day::today()).stability, fsrs_after(0));
+        assert_eq!(answered_since(day::in_days(1)).stability, fsrs_after(0), "a clock that was set back");
+        assert!(fsrs_after(0) < fsrs_after(1) && fsrs_after(1) < fsrs_after(2));
+    }
+
+    #[test]
+    fn a_word_is_due_from_the_start_of_its_day() {
+        let user = db::in_memory();
+        // FSRS says 2.3 days for a first right answer, and 8.3 for an easy one
+        for (word, quality, days) in [(1, 3, 2), (2, 4, 8), (3, 2, 1)] {
+            assert_eq!(grade(&user, Subject::Word(word), quality, None).unwrap().after.due_ts, day::in_days(days));
+        }
+        // a word that was forgotten doesn't wait for tomorrow
+        let missed = grade(&user, Subject::Word(4), 1, None).unwrap().after;
+        assert!(missed.due_ts > now() + 4.0 * 3600.0 && missed.due_ts < now() + 6.0 * 3600.0);
+        // half a day is a day, or it would be due in the middle of the night
+        assert_eq!(due_after(0.5), day::in_days(1));
+        assert!(due_after(0.0) > now() + 590.0);
+    }
+
+    #[test]
+    fn of_the_words_due_on_one_day_the_one_answered_longest_ago_comes_first() {
+        let user = db::in_memory();
+        for (word, due_ts, answered) in [(1, 1000.0, 900.0), (2, 1000.0, 800.0), (3, 0.0, 950.0), (4, day::in_days(1), 700.0)] {
+            save(&user, &Subject::Word(word), &Card { due_ts, last_review_ts: Some(answered), state: 2, ..Card::NEW }).unwrap();
+        }
+        let live = HashSet::from([1, 2, 3, 4]);
+        assert_eq!(due_card_ids(&user, &live, 9), [3, 2, 1]);
+        assert_eq!(learning_card_ids(&user, &live, 9), [3, 2, 1, 4]);
+    }
 }

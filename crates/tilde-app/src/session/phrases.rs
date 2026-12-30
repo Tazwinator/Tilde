@@ -8,6 +8,7 @@ use super::options::{options_from, Shown};
 use super::rounds::spaced_words;
 use super::{by_length, longest_sentence, shuffle, GenCtx};
 use crate::content::{gloss_parts, ContentDb};
+use crate::day;
 use crate::deck::{self, Card, Subject};
 use crate::phrases::alike;
 use crate::reading::{words_in, SetPhrase};
@@ -71,7 +72,7 @@ pub(super) fn meet(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> [(Round, &'
 /// The question a phrase is ready for.
 pub(super) fn ask(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> (Round, &'static str) {
     let card = deck::load(ctx.user, &subject(&phrase.phrase.es)).unwrap_or_default();
-    if !card.is_some_and(|card| meaning_stuck(ctx.user, &card)) {
+    if !card.is_some_and(|card| meaning_stuck(&card)) {
         return choice(ctx, id, phrase, Shown::Meaning);
     }
     gap(ctx, id, phrase).unwrap_or_else(|| choice(ctx, id, phrase, Shown::Word))
@@ -79,9 +80,8 @@ pub(super) fn ask(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> (Round, &'st
 
 /// Whether the player knew what a phrase means on an earlier day, and hasn't
 /// missed it since: the ladder of words, with one rung less.
-fn meaning_stuck(user: &Connection, card: &Card) -> bool {
-    let today: i64 = user.query_row(&format!("SELECT {}", deck::TODAY), [], |r| r.get(0)).unwrap_or_default();
-    card.stability >= KNOWN_ALREADY || (card.stability >= SLIPPED && card.last_review_ts.is_some_and(|ts| ts < today as f64))
+fn meaning_stuck(card: &Card) -> bool {
+    card.stability >= KNOWN_ALREADY || (card.stability >= SLIPPED && card.last_review_ts.is_some_and(|ts| day::since(ts) > 0))
 }
 
 /// A sentence with the phrase that the player can read, in both languages,
