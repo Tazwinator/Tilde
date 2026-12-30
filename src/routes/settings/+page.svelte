@@ -11,6 +11,7 @@
     auto: "Automática",
     "before-reset": "Antes de reiniciar",
     "before-restore": "Antes de restaurar",
+    "before-update": "Antes de actualizar",
   };
 
   let settings = $state<Settings | null>(null);

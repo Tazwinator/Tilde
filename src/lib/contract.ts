@@ -62,10 +62,10 @@ export type Round =
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })
   | ({ type: "listen"; id: number; wordId: number; es: string; audioBase64: string | null; options: string[]; answerIndex: number })
-  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; audioBase64: string | null; answer: string })
+  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number })
-  | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string })
+  | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
 
 export interface RoundResult {
@@ -79,6 +79,28 @@ export interface RoundResult {
    */
   quality?: number | null;
   missedWordIds?: number[]; // match rounds: pairs the player got wrong at least once
+  /** what the player answered, as text */
+  given?: string | null;
+  /** listen_type rounds: whether the word being practised was written right,
+   * whatever became of the rest of the sentence */
+  wordCorrect?: boolean | null;
+}
+
+/** What happened, when a miss wasn't the player's fault: their answer is
+ * right too, the audio couldn't be heard, or it was a slip of the finger. */
+export type UndoReason = "also_right" | "not_heard" | "slip";
+
+/** A question the player found unfair. */
+export interface Disputed {
+  id: number;
+  /** Unix seconds */
+  at: number;
+  reason: string;
+  roundType: string;
+  /** the round as it was asked, without its audio; it may be from an older
+   * Tilde, so any of its fields can be missing */
+  question: Record<string, unknown>;
+  given: string | null;
 }
 
 export interface RoundFeedback {
@@ -250,7 +272,7 @@ export interface TtsInfo {
   voice: string;
 }
 
-export type BackupKind = "manual" | "auto" | "before-reset" | "before-restore";
+export type BackupKind = "manual" | "auto" | "before-reset" | "before-restore" | "before-update";
 
 export interface BackupInfo {
   path: string;

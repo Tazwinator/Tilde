@@ -164,6 +164,23 @@ fn conjugation_rounds_come_from_the_wiktionary_table() {
 }
 
 #[test]
+fn a_form_knows_the_ones_that_only_an_accent_tells_from_it() {
+    let content = content();
+    let twins = |lemma: &str, form: &str| {
+        let table = content.conjugations(word(&content, lemma).word_id);
+        assert!(table.iter().any(|r| r.form == form), "{form} isn't a form of {lemma}");
+        super::rounds::accent_twins(form, &table)
+    };
+    // "hablo" is I speak, "habló" is they spoke; "hable" and "hablé" too
+    assert_eq!(twins("hablar", "habló"), ["hablo"]);
+    assert_eq!(twins("hablar", "hablo"), ["habló"]);
+    assert_eq!(twins("hablar", "hablé"), ["hable"]);
+    // nothing else of the verb is written like these: a slip is a slip
+    assert_eq!(twins("hablar", "hablábamos"), [""; 0]);
+    assert_eq!(twins("comer", "comió"), [""; 0]);
+}
+
+#[test]
 fn only_real_verbs_are_drilled_and_flagged_words_are_not_introduced() {
     let content = content();
     assert!(content.is_verb(word(&content, "tener").word_id));
@@ -890,9 +907,11 @@ fn a_dictation_is_a_sentence_short_enough_to_write_down() {
             let short: Vec<&Example> = examples.iter().filter(|s| !too_long(&s.es) && !dictated.contains(&s.id)).collect();
             // each short example once, in order, and then no more
             for expected in &short {
-                let Some((Round::ListenType { word_id, sentence_es, answer, .. }, "listen_type")) = dictation_round(ctx, 0, w) else {
+                let Some((Round::ListenType { word_id, sentence_es, form, answer, .. }, "listen_type")) = dictation_round(ctx, 0, w) else {
                     panic!("no dictation for a word with a short example")
                 };
+                // the page looks for the practised word in what was typed
+                assert!(sentence_es.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|token| token == form), "{form}: {sentence_es}");
                 assert_eq!((word_id, &sentence_es, &answer), (w.word_id, &expected.es, &expected.es));
                 dictated.insert(expected.id);
             }

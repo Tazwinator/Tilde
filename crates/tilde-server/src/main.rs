@@ -36,7 +36,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, tts, AppState};
-use tilde_core::types::{PlacementAnswer, RoundResult, SessionKind, Settings};
+use tilde_core::types::{PlacementAnswer, RoundResult, SessionKind, Settings, UndoReason};
 use tower_http::services::{ServeDir, ServeFile};
 
 /// What the request handlers share.
@@ -111,7 +111,10 @@ commands! {
     profile_get() Plain,
     session_start(kind: SessionKind) Plain,
     round_submit(session_id: i64, round_id: i64, result: RoundResult) Fallible,
+    round_undo(session_id: i64, round_id: i64, reason: Option<UndoReason>) Fallible,
     session_finish(session_id: i64) Plain,
+    disputed_list() Plain,
+    disputed_remove(id: i64) Fallible,
     placement_status() Plain,
     placement_start() Plain,
     placement_submit(answers: Vec<PlacementAnswer>) Fallible,
@@ -150,7 +153,7 @@ fn refuse(server: &Server, cmd: &str, args: &Value) -> Option<String> {
         // The app itself takes an unknown session for a finished one and
         // ignores the answer without a word. Here it would go on for the rest
         // of a session that an update cut off.
-        "round_submit" | "session_finish" => (args["sessionId"].as_i64()? < server.first_session).then(|| {
+        "round_submit" | "round_undo" | "session_finish" => (args["sessionId"].as_i64()? < server.first_session).then(|| {
             "Tilde se ha reiniciado y esta sesión se ha cortado. Lo que ya habías respondido está guardado; empieza otra sesión."
                 .into()
         }),

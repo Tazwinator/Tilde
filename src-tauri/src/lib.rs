@@ -10,9 +10,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, ImportReport, Phrase, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
-    RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TtsInfo, WordDetail,
-    WordHit,
+    BackupFolder, Badge, Disputed, ImportReport, Phrase, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
+    RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TtsInfo, UndoReason,
+    WordDetail, WordHit,
 };
 
 // ---------------------------------------------------------------------------
@@ -35,8 +35,28 @@ fn round_submit(state: State<AppState>, session_id: i64, round_id: i64, result: 
 }
 
 #[tauri::command(async)]
+fn round_undo(
+    state: State<AppState>,
+    session_id: i64,
+    round_id: i64,
+    reason: Option<UndoReason>,
+) -> Result<RoundFeedback, String> {
+    tilde_app::round_undo(&state, session_id, round_id, reason)
+}
+
+#[tauri::command(async)]
 fn session_finish(state: State<AppState>, session_id: i64) -> SessionSummary {
     tilde_app::session_finish(&state, session_id)
+}
+
+#[tauri::command(async)]
+fn disputed_list(state: State<AppState>) -> Vec<Disputed> {
+    tilde_app::disputed_list(&state)
+}
+
+#[tauri::command(async)]
+fn disputed_remove(state: State<AppState>, id: i64) -> Result<(), String> {
+    tilde_app::disputed_remove(&state, id)
 }
 
 #[tauri::command(async)]
@@ -281,7 +301,10 @@ pub fn run() {
             profile_get,
             session_start,
             round_submit,
+            round_undo,
             session_finish,
+            disputed_list,
+            disputed_remove,
             placement_status,
             placement_start,
             placement_submit,

@@ -5,6 +5,20 @@ use crate::deck;
 use rusqlite::Connection;
 use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 
+/// The rounds that are shown and not answered. They count in no session's
+/// rounds, in no accuracy and in no combo, and earn no XP.
+const NOT_ANSWERED: &[&str] = &["new_word"];
+
+/// Whether a round of this type is an answer, right or wrong.
+pub fn is_answered(round_type: &str) -> bool {
+    !NOT_ANSWERED.contains(&round_type)
+}
+
+/// `is_answered` as a condition on `round_log`.
+pub fn answered_sql() -> String {
+    format!("round_type NOT IN ('{}')", NOT_ANSWERED.join("', '"))
+}
+
 pub fn level_info(xp: i64) -> LevelInfo {
     let (level, name) = tilde_core::level_for_xp(xp);
     LevelInfo {
@@ -52,9 +66,9 @@ pub fn score_round(
 ) -> rusqlite::Result<ScoreOutcome> {
     let mut earned_badges = Vec::new();
 
-    // an intro card is shown, not answered: it neither adds to a run of
-    // right answers nor breaks one
-    if round_type != "new_word" {
+    // a round that isn't answered neither adds to a run of right answers nor
+    // breaks one
+    if is_answered(round_type) {
         if correct {
             *combo += 1;
             *best_combo = (*best_combo).max(*combo);
@@ -63,7 +77,9 @@ pub fn score_round(
         }
     }
 
-    let xp: i32 = if round_type == "review_card" {
+    let xp: i32 = if !is_answered(round_type) {
+        0
+    } else if round_type == "review_card" {
         match quality.unwrap_or(3) {
             1 => 2,
             2 => 7,
@@ -76,8 +92,6 @@ pub fn score_round(
         } else {
             4
         }
-    } else if round_type == "new_word" {
-        0
     } else if correct {
         10 + (*combo / 5).min(5) * 2
     } else {

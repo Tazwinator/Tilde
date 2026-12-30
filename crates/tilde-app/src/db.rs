@@ -63,14 +63,72 @@ const MIGRATIONS: &[&str] = &[
     // so that their first session awards it, and says so.
     "DELETE FROM badges WHERE id = 'first-session'
        AND NOT EXISTS (SELECT 1 FROM events WHERE kind IN ('session', 'sidecar'));",
+    // Room for what is learned apart from words, all of it at once, so that
+    // the features that will use it don't each change the file.
+    //   items     what has review dates of its own: a noun's gender, a set
+    //             phrase, a point of grammar, a tense. `key` is the word's
+    //             id, or a text; never `phrases.id`, which every rebuild of
+    //             the word database hands out anew.
+    //   finished  lessons and stories got through, a row each time. `score`
+    //             is the share answered right, 0 to 1, if anything was asked.
+    //   disputed  questions the player found unfair.
+    //   reviews.given  what was answered, to tell which words get mixed up.
+    "CREATE TABLE items(
+       kind TEXT NOT NULL,
+       key TEXT NOT NULL,
+       stability REAL NOT NULL DEFAULT 0,
+       difficulty REAL NOT NULL DEFAULT 5,
+       due_ts REAL NOT NULL DEFAULT 0,
+       last_review_ts REAL,
+       reps INTEGER NOT NULL DEFAULT 0,
+       lapses INTEGER NOT NULL DEFAULT 0,
+       state INTEGER NOT NULL DEFAULT 0,
+       PRIMARY KEY(kind, key)
+     );
+     CREATE INDEX idx_items_due ON items(due_ts);
+     CREATE TABLE finished(
+       kind TEXT NOT NULL,
+       id TEXT NOT NULL,
+       ts INTEGER NOT NULL,
+       score REAL
+     );
+     CREATE INDEX idx_finished ON finished(kind, id);
+     CREATE TABLE disputed(
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       ts INTEGER NOT NULL,
+       reason TEXT NOT NULL,
+       round_type TEXT NOT NULL,
+       question TEXT NOT NULL,
+       given TEXT
+     );
+     ALTER TABLE reviews ADD COLUMN given TEXT;",
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
 
-/// Tables a progress database must have; a restore refuses files without them.
-pub const TABLES: &[&str] = &[
-    "settings", "cards", "reviews", "round_log", "events", "badges", "mined", "mined_words",
+/// Every table of a progress database, each with the schema version that
+/// brought it. A table that refers to another comes after it.
+pub const TABLES: &[(&str, i64)] = &[
+    ("settings", 1),
+    ("cards", 1),
+    ("reviews", 1),
+    ("round_log", 1),
+    ("events", 1),
+    ("badges", 1),
+    ("mined", 1),
+    ("mined_words", 1),
+    ("items", 3),
+    ("finished", 3),
+    ("disputed", 3),
 ];
+
+/// The tables a database of this schema version must have: a restore refuses
+/// one without them. Not all of `TABLES`, or no backup made before the newest
+/// table could be restored. A file from before versioning says 0, and has
+/// the tables of version 1.
+pub fn tables_at(version: i64) -> impl Iterator<Item = &'static str> {
+    TABLES.iter().filter(move |(_, since)| *since <= version.max(1)).map(|(name, _)| *name)
+}
 
 /// The progress database's file name inside the app data directory.
 pub const FILE_NAME: &str = "tilde_user.db";
@@ -126,14 +184,19 @@ pub fn check(conn: &Connection) -> Health {
 /// newest backup into the fresh one. A file is only set aside on proof: a
 /// check that couldn't run, or any other error, a file from a newer Tilde
 /// included, leaves it alone.
-pub fn open_or_set_aside(path: &std::path::Path) -> Result<(Connection, Option<std::path::PathBuf>), String> {
+///
+/// `keep` is asked for a copy of the progress before its schema is changed.
+pub fn open_or_set_aside(
+    path: &std::path::Path,
+    keep: Keep,
+) -> Result<(Connection, Option<std::path::PathBuf>), String> {
     let conn = match connect(path) {
         Ok(conn) => conn,
         Err(e) if is_damage(&e) => return set_aside(path),
         Err(e) => return Err(e.to_string()),
     };
     let health = check(&conn);
-    open_checked(path, conn, health)
+    open_checked(path, conn, health, keep)
 }
 
 /// The rest of `open_or_set_aside`, once the check has given its verdict on
@@ -142,6 +205,7 @@ fn open_checked(
     path: &std::path::Path,
     mut conn: Connection,
     health: Health,
+    keep: Keep,
 ) -> Result<(Connection, Option<std::path::PathBuf>), String> {
     match health {
         Health::Ok => {}
@@ -151,7 +215,7 @@ fn open_checked(
         }
         Health::Unknown(e) => eprintln!("could not check the progress database: {e}"),
     }
-    match migrate(&mut conn) {
+    match upgrade(&mut conn, keep) {
         Ok(()) => Ok((conn, None)),
         Err(e) => {
             drop(conn);
@@ -162,6 +226,28 @@ fn open_checked(
             }
         }
     }
+}
+
+/// Writes a copy of the progress and says where it is.
+pub type Keep<'a> = &'a dyn Fn(&Connection) -> Result<std::path::PathBuf, String>;
+
+/// `migrate`, for the file with the player's progress in it. An older Tilde
+/// can't open it afterwards, so a copy of it as it was is written first, and
+/// without one the schema stays as it is.
+fn upgrade(conn: &mut Connection, keep: Keep) -> Result<(), String> {
+    let has_tables = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |r| r.get::<_, bool>(0))
+        .map_err(|e| e.to_string())?;
+    // a file made just now has nothing to keep, nor one that isn't changed
+    if !has_tables || schema_version(conn)? >= SCHEMA_VERSION {
+        return migrate(conn);
+    }
+    let copy = keep(conn)?;
+    migrate(conn).inspect_err(|_| {
+        // Nothing was changed, so this is no copy from before a change. Kept,
+        // there would be one more for every time Tilde is started.
+        let _ = std::fs::remove_file(&copy);
+    })
 }
 
 /// Renames the database (and its WAL files) out of the way and starts a new
@@ -323,9 +409,25 @@ pub(crate) fn damage_page(path: &std::path::Path, object: &str) {
     file.write_all(&vec![0xFF; page_size as usize]).unwrap();
 }
 
+/// A new progress database as an earlier Tilde left it, at that `version`.
+#[cfg(test)]
+pub(crate) fn at_version(path: &std::path::Path, version: i64) -> Connection {
+    let conn = connect(path).unwrap();
+    for step in &MIGRATIONS[..version as usize] {
+        conn.execute_batch(step).unwrap();
+    }
+    conn.pragma_update(None, "user_version", version).unwrap();
+    conn
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// For the tests in which there is nothing older to keep.
+    fn no_copy(_: &Connection) -> Result<std::path::PathBuf, String> {
+        panic!("a copy was asked for")
+    }
 
     fn temp_db(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("tilde_db_test_{}_{name}", std::process::id()));
@@ -338,8 +440,24 @@ mod tests {
     fn a_fresh_database_gets_every_table_and_the_current_version() {
         let conn = open(&temp_db("fresh")).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
-        for table in TABLES {
-            conn.execute(&format!("SELECT * FROM {table}"), []).unwrap();
+        // all of them, and none that isn't in the list
+        let mut made: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+            .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
+            .unwrap();
+        let mut listed: Vec<String> = tables_at(SCHEMA_VERSION).map(String::from).collect();
+        listed.sort();
+        assert_eq!(made, listed);
+        // and each version is listed with the tables it had
+        for version in 1..SCHEMA_VERSION {
+            let old = at_version(&temp_db(&format!("tables_v{version}")), version);
+            made = old
+                .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+                .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
+                .unwrap();
+            listed = tables_at(version).map(String::from).collect();
+            listed.sort();
+            assert_eq!(made, listed, "version {version}");
         }
     }
 
@@ -413,14 +531,14 @@ mod tests {
     fn a_damaged_database_is_set_aside_and_a_fresh_one_started() {
         let path = temp_db("damaged");
         std::fs::write(&path, b"garbage where progress used to be").unwrap();
-        let (conn, aside) = open_or_set_aside(&path).unwrap();
+        let (conn, aside) = open_or_set_aside(&path, &no_copy).unwrap();
         let aside = aside.expect("the damaged file was set aside");
         assert_eq!(std::fs::read(&aside).unwrap(), b"garbage where progress used to be");
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
 
         let healthy = temp_db("healthy");
         drop(open(&healthy).unwrap());
-        assert!(open_or_set_aside(&healthy).unwrap().1.is_none());
+        assert!(open_or_set_aside(&healthy, &no_copy).unwrap().1.is_none());
     }
 
     #[test]
@@ -432,7 +550,7 @@ mod tests {
         }
         let err = open(&path).expect_err("newer schema must be refused");
         assert!(err.contains("más nueva"), "{err}");
-        let err = open_or_set_aside(&path).expect_err("not damaged, just newer");
+        let err = open_or_set_aside(&path, &no_copy).expect_err("not damaged, just newer");
         assert!(err.contains("más nueva"), "{err}");
         let conn = Connection::open(&path).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION + 1);
@@ -454,7 +572,7 @@ mod tests {
 
     fn assert_set_aside_untouched(path: &std::path::Path) {
         let damaged_bytes = std::fs::read(path).unwrap();
-        let (conn, aside) = open_or_set_aside(path).unwrap();
+        let (conn, aside) = open_or_set_aside(path, &no_copy).unwrap();
         let aside = aside.expect("the damaged file was set aside");
         assert_eq!(std::fs::read(&aside).unwrap(), damaged_bytes, "the file set aside was changed");
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
@@ -480,7 +598,7 @@ mod tests {
         let path = damaged_db("bad_newer", "reviews");
         Connection::open(&path).unwrap().pragma_update(None, "user_version", SCHEMA_VERSION + 1).unwrap();
         // nothing is lost by the rename, and nothing could be read from it here anyway
-        assert!(open_or_set_aside(&path).unwrap().1.is_some());
+        assert!(open_or_set_aside(&path, &no_copy).unwrap().1.is_some());
     }
 
     #[test]
@@ -506,7 +624,7 @@ mod tests {
         // The file was busy, or the disk wouldn't read: `check` says so (the
         // test above), and startup must take that for what it is, no proof.
         let unknown = Health::Unknown("database is locked".into());
-        let (conn, aside) = open_checked(&path, connect(&path).unwrap(), unknown).unwrap();
+        let (conn, aside) = open_checked(&path, connect(&path).unwrap(), unknown, &no_copy).unwrap();
         assert_eq!(aside, None, "progress was set aside without proof of damage");
         let cards: i64 = conn.query_row("SELECT COUNT(*) FROM cards", [], |r| r.get(0)).unwrap();
         assert_eq!(cards, 1);
@@ -521,7 +639,7 @@ mod tests {
         drop(conn);
         Connection::open(&path).unwrap().pragma_update(None, "user_version", SCHEMA_VERSION + 1).unwrap();
         let unknown = Health::Unknown("disk I/O error".into());
-        let err = open_checked(&path, connect(&path).unwrap(), unknown).expect_err("a newer schema");
+        let err = open_checked(&path, connect(&path).unwrap(), unknown, &no_copy).expect_err("a newer schema");
         assert!(err.contains("más nueva"), "{err}");
         assert!(path.exists());
     }

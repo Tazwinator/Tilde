@@ -5,6 +5,7 @@
 //!   tilde-auto-*            after each session; only the newest KEEP_AUTO stay
 //!   tilde-before-reset-*    taken before "Reiniciar progreso"; kept forever
 //!   tilde-before-restore-*  taken before a restore; kept forever
+//!   tilde-before-update-*   taken before a new Tilde changes the schema; kept forever
 
 use rusqlite::backup::{Backup, StepResult};
 use rusqlite::Connection;
@@ -24,10 +25,11 @@ pub enum Kind {
     Auto,
     BeforeReset,
     BeforeRestore,
+    BeforeUpdate,
 }
 
 impl Kind {
-    const ALL: [Kind; 4] = [Kind::Manual, Kind::Auto, Kind::BeforeReset, Kind::BeforeRestore];
+    const ALL: [Kind; 5] = [Kind::Manual, Kind::Auto, Kind::BeforeReset, Kind::BeforeRestore, Kind::BeforeUpdate];
 
     fn id(self) -> &'static str {
         match self {
@@ -35,6 +37,7 @@ impl Kind {
             Kind::Auto => "auto",
             Kind::BeforeReset => "before-reset",
             Kind::BeforeRestore => "before-restore",
+            Kind::BeforeUpdate => "before-update",
         }
     }
 
@@ -44,6 +47,7 @@ impl Kind {
             Kind::Auto => "tilde-auto-",
             Kind::BeforeReset => "tilde-before-reset-",
             Kind::BeforeRestore => "tilde-before-restore-",
+            Kind::BeforeUpdate => "tilde-before-update-",
         }
     }
 
@@ -230,6 +234,16 @@ pub fn write(user: &Connection, dir: &Path, kind: Kind) -> Result<PathBuf, Strin
     Ok(out)
 }
 
+/// The copy of the progress that is kept for good before a new Tilde changes
+/// its schema: an older one can't open the file after that. It goes where
+/// backups go, or into the default folder when that one can't be written (a
+/// drive that isn't plugged in is no reason not to start).
+pub fn before_update(user: &Connection, app_dir: &Path) -> Result<PathBuf, String> {
+    write(user, &folder(app_dir), Kind::BeforeUpdate)
+        .or_else(|_| write(user, &default_folder(app_dir), Kind::BeforeUpdate))
+        .map_err(|e| format!("Antes de actualizar tu progreso hay que guardar una copia, y no se ha podido. Tu progreso sigue como estaba. {e}"))
+}
+
 /// What to tell the player when their progress couldn't be copied for a
 /// backup. Not `db::user_error`, which says the progress wasn't saved: here
 /// it was, and only the copy of it failed.
@@ -340,7 +354,8 @@ pub fn unpack(bytes: &[u8], dest: &Path) -> Result<(), String> {
     if integrity != "ok" {
         return Err(format!("La copia está dañada: {integrity}"));
     }
-    for table in crate::db::TABLES {
+    // Before it is migrated, which would give any database at all the tables.
+    for table in crate::db::tables_at(crate::db::schema_version(&conn)?) {
         let exists: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
@@ -533,6 +548,7 @@ mod tests {
             "tilde-backup-20261001-090000.zip",
             "tilde-before-reset-20261001-090000.zip",
             "tilde-before-restore-20261001-090000.zip",
+            "tilde-before-update-20261001-090000.zip",
             "notes.txt",
         ];
         for name in autos.iter().map(String::as_str).chain(keep) {
@@ -575,6 +591,7 @@ mod tests {
             backups.join(".tilde-auto-20260101-000000.zip.part"),
             backups.join(".tilde-before-reset-20260101-000000.zip.part"),
             backups.join(".tilde-before-restore-20260101-000000.zip.part"),
+            backups.join(".tilde-before-update-20260101-000000.zip.part"),
             backups.join(".tilde-write-test"),
         ];
         // what must outlive any sweep, however old
@@ -780,7 +797,7 @@ mod tests {
 
         // and on disk, for whoever opens the file next
         assert!(std::fs::metadata(&path).unwrap().len() < size_before / 4);
-        let reopened = crate::db::open_or_set_aside(&path).unwrap();
+        let reopened = crate::db::open_or_set_aside(&path, &|_| panic!("a copy was asked for")).unwrap();
         assert!(reopened.1.is_none(), "the restored database doesn't pass the startup check");
         assert_eq!(cards(&reopened.0), 3);
         // the copy of what was replaced holds all of it

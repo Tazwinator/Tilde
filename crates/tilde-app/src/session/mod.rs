@@ -8,7 +8,7 @@ mod score;
 mod tests;
 
 pub use placement::{cefr_estimate, placement_items, placement_result};
-pub use score::{award_badge, correct_answer_of, find_badge, level_info, level_up, score_round, session_summary, ScoreOutcome};
+pub use score::{answered_sql, award_badge, correct_answer_of, find_badge, is_answered, level_info, level_up, score_round, session_summary, ScoreOutcome};
 
 use crate::content::{ContentDb, Example};
 use crate::deck;
@@ -47,10 +47,61 @@ pub const ROUND_MS_CAP: i64 = 120_000;
 /// being played is never taken for one.
 pub const STALE_S: f64 = 6.0 * 3600.0;
 
+/// What an answer to a round is a review of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Grades {
+    /// The round is shown, or done for its own sake: there is no grade.
+    Nothing,
+    /// One word, or one thing learned apart from words.
+    One(deck::Subject),
+    /// Each pair of a match round, on its own.
+    Pairs,
+}
+
+impl Grades {
+    /// What the rounds of an ordinary session are about.
+    pub fn of(round: &Round) -> Grades {
+        match round {
+            Round::NewWord { .. } => Grades::Nothing,
+            Round::Match { .. } => Grades::Pairs,
+            Round::Choice { word_id, .. }
+            | Round::Listen { word_id, .. }
+            | Round::ListenType { word_id, .. }
+            | Round::Build { word_id, .. }
+            | Round::Cloze { word_id, .. }
+            | Round::Conjugation { word_id, .. }
+            | Round::ReviewCard { word_id, .. } => Grades::One(deck::Subject::Word(*word_id)),
+        }
+    }
+}
+
+/// A miss that can still be taken back: the last round answered, until the
+/// next one is or the session ends. So no grade that came after it is ever
+/// overwritten.
+pub struct Miss {
+    pub index: usize,
+    /// The session before the round.
+    pub before: SessionMark,
+    /// The reviews it wrote.
+    pub graded: Vec<deck::Graded>,
+    /// Its row in `round_log`.
+    pub log_id: i64,
+    /// Whether the round counted as right all the same: a match round
+    /// forgives one slip, but the word that was missed is graded.
+    pub round_correct: bool,
+    /// What the player answered.
+    pub given: Option<String>,
+    pub undone: bool,
+    /// The question is already in the list of unfair ones.
+    pub disputed: bool,
+}
+
 pub struct Session {
     pub kind: SessionKind,
     pub rounds: Vec<Round>,
     pub round_types: Vec<&'static str>,
+    /// What each round grades, by its index.
+    pub grades: Vec<Grades>,
     pub combo: i32,
     pub best_combo: i32,
     pub xp: i64,
@@ -68,6 +119,8 @@ pub struct Session {
     pub event_id: Option<i64>,
     /// Round indices already graded; a repeat submit is ignored.
     pub answered: HashSet<usize>,
+    /// The last round answered, if it was a miss.
+    pub last_miss: Option<Miss>,
 }
 
 /// Everything grading a round changes in a `Session`, as it was before the
@@ -108,6 +161,16 @@ impl Session {
         self.total_graded = mark.total_graded;
         self.new_words.truncate(mark.new_words);
         self.event_id = mark.event_id;
+    }
+
+    /// Counts a round as if it had never been asked. The XP and the time
+    /// spent stay: a miss gives a little XP too, and what it was enough for
+    /// (a new level) has been shown.
+    pub fn forget_answer(&mut self, before: &SessionMark) {
+        self.combo = before.combo;
+        self.best_combo = before.best_combo;
+        self.correct = before.correct;
+        self.total_graded = before.total_graded;
     }
 }
 
@@ -204,6 +267,8 @@ impl<'a> GenCtx<'a> {
 pub struct Generated {
     pub rounds: Vec<Round>,
     pub round_types: Vec<&'static str>,
+    /// What each round grades, by its index.
+    pub grades: Vec<Grades>,
     /// Texts the rounds will want spoken, in round order, not yet cached.
     pub to_speak: Vec<String>,
 }
@@ -242,7 +307,8 @@ pub fn generate(
         .flat_map(spoken_texts)
         .filter(|t| queued.contains(t) && seen.insert(t.clone()))
         .collect();
-    Generated { rounds, round_types, to_speak }
+    let grades = rounds.iter().map(Grades::of).collect();
+    Generated { rounds, round_types, grades, to_speak }
 }
 
 /// What the player will hear in a round (what `audio()` was asked for).

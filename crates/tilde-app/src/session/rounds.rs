@@ -4,7 +4,8 @@ use super::options::{gloss_of, options_for, Shown};
 use super::{shuffle, GenCtx};
 use crate::content::{gloss_parts, Example};
 use std::collections::HashSet;
-use tilde_core::types::{Round, WordCard};
+use tilde_core::srt::strip_accents;
+use tilde_core::types::{ConjRow, Round, WordCard};
 
 pub(super) fn choice_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> (Round, &'static str) {
     // odd rounds go from the meaning to the word
@@ -61,7 +62,7 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
     if !ctx.tts.available() {
         return None;
     }
-    let Example { id: sid, es, .. } = ctx.content.sentences_for_word(w.word_id, 4).into_iter().find(|s| {
+    let Example { id: sid, es, form, .. } = ctx.content.sentences_for_word(w.word_id, 4).into_iter().find(|s| {
         !ctx.used_sentences.contains(&s.id) && s.es.chars().count() <= DICTATION_MAX_CHARS
     })?;
     ctx.used_sentences.insert(sid);
@@ -69,6 +70,7 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
         Round::ListenType {
             id,
             word_id: w.word_id,
+            form,
             audio_base64: ctx.audio(&es),
             answer: es.clone(),
             sentence_es: es,
@@ -270,12 +272,27 @@ pub(super) fn words_in(s: &str) -> Vec<(usize, &str)> {
     out
 }
 
+/// The other forms in a verb's table that are written like `answer` but for
+/// the accents: "hablo" for "habló". The player who writes one of those has
+/// given another form, not misspelt this one.
+pub(super) fn accent_twins(answer: &str, table: &[ConjRow]) -> Vec<String> {
+    let bare = strip_accents(&answer.to_lowercase());
+    let mut twins: Vec<String> = table
+        .iter()
+        .map(|row| row.form.to_lowercase())
+        .filter(|form| *form != answer.to_lowercase() && strip_accents(form) == bare)
+        .collect();
+    twins.sort();
+    twins.dedup();
+    twins
+}
+
 pub(super) fn conjugation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
     let rows = ctx.content.conjugations(w.word_id);
     let tenses = ["presente", "pretérito", "imperfecto", "futuro", "subjuntivo presente"];
     let seed = (id as u64).wrapping_mul(2654435761) ^ 0x9E3779B9;
     let tense = tenses[(seed % tenses.len() as u64) as usize];
-    let candidates: Vec<&tilde_core::types::ConjRow> = rows
+    let candidates: Vec<&ConjRow> = rows
         .iter()
         .filter(|r| r.tense == tense && !r.person.is_empty())
         .collect();
@@ -299,6 +316,7 @@ pub(super) fn conjugation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Opti
             person: row.person.clone(),
             answer: row.form.clone(),
             hint,
+            twins: accent_twins(&row.form, &rows),
         },
         "conjugation",
     ))

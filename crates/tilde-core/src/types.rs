@@ -128,6 +128,10 @@ pub enum Round {
         id: i64,
         word_id: i64,
         sentence_es: String,
+        /// The word being practised as the sentence has it ("comió"), in
+        /// lowercase. The word is graded by whether this was written, the
+        /// round by the whole sentence.
+        form: String,
         audio_base64: Option<String>,
         answer: String,
     },
@@ -158,6 +162,10 @@ pub enum Round {
         person: String,
         answer: String,
         hint: String,
+        /// The verb's other forms that differ from the answer in their
+        /// accents only ("hablo" for "habló"). To write one of these is to
+        /// give another form; any other slip with an accent is a slip.
+        twins: Vec<String>,
     },
     /// Classic FSRS flashcard for due reviews.
     ReviewCard {
@@ -196,6 +204,42 @@ pub struct RoundResult {
     /// rest are graded as known.
     #[serde(default)]
     pub missed_word_ids: Vec<i64>,
+    /// What the player answered, as text: kept with the review, and with the
+    /// question if they say that it was unfair.
+    #[serde(default)]
+    pub given: Option<String>,
+    /// For ListenType rounds: whether the word being practised was written
+    /// right, whatever became of the rest of the sentence. None says no more
+    /// than `correct` does.
+    #[serde(default)]
+    pub word_correct: Option<bool>,
+}
+
+/// What the player says happened, when a miss wasn't their fault.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum UndoReason {
+    /// Their answer is right as well.
+    AlsoRight,
+    /// The audio couldn't be heard or understood.
+    NotHeard,
+    /// A slip of the finger. It says nothing about the question.
+    Slip,
+}
+
+/// A question the player found unfair, for Settings to list.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Disputed {
+    pub id: i64,
+    /// Unix seconds.
+    pub at: i64,
+    pub reason: String,
+    pub round_type: String,
+    /// The round as it was asked, without its audio. Not a `Round`: it may
+    /// be from a version whose rounds had other fields.
+    pub question: serde_json::Value,
+    pub given: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -433,7 +477,7 @@ pub struct TtsInfo {
 pub struct BackupInfo {
     pub path: String,
     pub name: String,
-    /// "manual" | "auto" | "before-reset" | "before-restore"
+    /// "manual" | "auto" | "before-reset" | "before-restore" | "before-update"
     pub kind: String,
     /// Unix seconds.
     pub created_at: i64,

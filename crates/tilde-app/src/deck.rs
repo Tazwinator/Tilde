@@ -1,7 +1,7 @@
 //! FSRS spaced-repetition scheduling on top of the user cards table.
 
 use fsrs::{FSRS, MemoryState, NextStates};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashSet;
 
 pub const DESIRED_RETENTION: f32 = 0.9;
@@ -25,19 +25,26 @@ pub fn now() -> f64 {
         .unwrap_or(0.0)
 }
 
-#[derive(Debug, Clone)]
+/// What has review dates of its own: a word, by its id, or something else
+/// that is learned apart from words (see the `items` table), by its kind and
+/// a key that says the same thing in every build of the dictionary. Both are
+/// scheduled the same way.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Subject {
+    Word(i64),
+    Item { kind: &'static str, key: String },
+}
+
+/// The FSRS state of a `Subject`, column for column as its row has it.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Card {
-    #[allow(dead_code)]
-    pub word_id: i64,
-    pub stability: f32,
-    pub difficulty: f32,
-    #[allow(dead_code)]
+    pub stability: f64,
+    pub difficulty: f64,
     pub due_ts: f64,
     pub last_review_ts: Option<f64>,
     pub reps: i64,
     pub lapses: i64,
     /// 0 = new, 1 = learning, 2 = review
-    #[allow(dead_code)]
     pub state: i64,
 }
 
@@ -50,8 +57,8 @@ impl Card {
             None
         } else {
             Some(MemoryState {
-                stability: self.stability,
-                difficulty: self.difficulty,
+                stability: self.stability as f32,
+                difficulty: self.difficulty as f32,
             })
         }
     }
@@ -68,11 +75,24 @@ fn next_states(card: &Card) -> NextStates {
         .expect("fsrs next_states")
 }
 
-/// Schedules the card and logs the review. The two writes belong together:
-/// callers run this inside their transaction.
-pub fn grade(conn: &Connection, word_id: i64, quality: i32) -> rusqlite::Result<()> {
-    let card = load(conn, word_id).unwrap_or(Card {
-        word_id,
+/// One review as it was saved, and what it takes to take it back.
+#[derive(Debug, Clone)]
+pub struct Graded {
+    pub subject: Subject,
+    pub quality: i32,
+    /// The card as it was; none if this review made it.
+    before: Option<Card>,
+    after: Card,
+    /// Its row in `reviews`, which holds the reviews of words only.
+    review_id: Option<i64>,
+}
+
+/// Schedules the card and logs the review, with what was answered if that is
+/// known. The writes belong together: callers run this inside their
+/// transaction.
+pub fn grade(conn: &Connection, subject: Subject, quality: i32, given: Option<&str>) -> rusqlite::Result<Graded> {
+    let before = load(conn, &subject)?;
+    let card = before.clone().unwrap_or(Card {
         stability: 0.0,
         difficulty: 5.0,
         due_ts: 0.0,
@@ -88,40 +108,103 @@ pub fn grade(conn: &Connection, word_id: i64, quality: i32) -> rusqlite::Result<
         4 => ns.easy,
         _ => ns.good,
     };
-    // "again" keeps the card in learning; good+ moves it toward review
-    let new_state = if quality == 1 && card.reps < 2 {
-        1
-    } else {
-        2
-    };
+    let now = now();
     let interval_days = chosen.interval.max(0.007); // ~10 min minimum
-    let due = now() + f64::from(interval_days) * 86400.0;
-    conn.execute(
-        "INSERT INTO cards(word_id, stability, difficulty, due_ts, last_review_ts, reps, lapses, state)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT(word_id) DO UPDATE SET
-           stability = excluded.stability,
-           difficulty = excluded.difficulty,
-           due_ts = excluded.due_ts,
-           last_review_ts = excluded.last_review_ts,
-           reps = excluded.reps,
-           lapses = excluded.lapses,
-           state = excluded.state",
-        rusqlite::params![
-            word_id,
-            chosen.memory.stability,
-            chosen.memory.difficulty,
-            due,
-            now(),
-            card.reps + 1,
-            card.lapses + i64::from(quality == 1),
-            new_state,
-        ],
-    )?;
-    conn.execute(
-        "INSERT INTO reviews(word_id, ts, grade) VALUES (?1, ?2, ?3)",
-        rusqlite::params![word_id, now() as i64, quality],
-    )?;
+    let after = Card {
+        stability: f64::from(chosen.memory.stability),
+        difficulty: f64::from(chosen.memory.difficulty),
+        due_ts: now + f64::from(interval_days) * 86400.0,
+        last_review_ts: Some(now),
+        reps: card.reps + 1,
+        lapses: card.lapses + i64::from(quality == 1),
+        // "again" keeps the card in learning; good+ moves it toward review
+        state: if quality == 1 && card.reps < 2 { 1 } else { 2 },
+    };
+    save(conn, &subject, &after)?;
+    let review_id = match &subject {
+        Subject::Word(word_id) => {
+            conn.execute(
+                "INSERT INTO reviews(word_id, ts, grade, given) VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![word_id, now as i64, quality, given],
+            )?;
+            Some(conn.last_insert_rowid())
+        }
+        Subject::Item { .. } => None,
+    };
+    Ok(Graded { subject, quality, before, after, review_id })
+}
+
+/// Takes a review back: the card is what it was before, and the review is
+/// gone from the history. A card that has changed since (marked as known in
+/// Explorar, answered in another window) is left as it is: what happened to
+/// it later counts.
+pub fn ungrade(conn: &Connection, graded: &Graded) -> rusqlite::Result<()> {
+    if load(conn, &graded.subject)?.as_ref() == Some(&graded.after) {
+        match &graded.before {
+            Some(card) => save(conn, &graded.subject, card)?,
+            None => remove(conn, &graded.subject)?,
+        }
+    }
+    if let Some(id) = graded.review_id {
+        conn.execute("DELETE FROM reviews WHERE id = ?1", [id])?;
+    }
+    Ok(())
+}
+
+const CARD_COLUMNS: &str = "stability, difficulty, due_ts, last_review_ts, reps, lapses, state";
+
+/// The card as it is now; `None` if there is none.
+pub fn load(conn: &Connection, subject: &Subject) -> rusqlite::Result<Option<Card>> {
+    let card = |r: &rusqlite::Row| {
+        Ok(Card {
+            stability: r.get(0)?,
+            difficulty: r.get(1)?,
+            due_ts: r.get(2)?,
+            last_review_ts: r.get(3)?,
+            reps: r.get(4)?,
+            lapses: r.get(5)?,
+            state: r.get(6)?,
+        })
+    };
+    match subject {
+        Subject::Word(id) => {
+            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM cards WHERE word_id = ?1"), [id], card)
+        }
+        Subject::Item { kind, key } => {
+            conn.query_row(&format!("SELECT {CARD_COLUMNS} FROM items WHERE kind = ?1 AND key = ?2"), [kind, key.as_str()], card)
+        }
+    }
+    .optional()
+}
+
+fn save(conn: &Connection, subject: &Subject, card: &Card) -> rusqlite::Result<()> {
+    let Card { stability, difficulty, due_ts, last_review_ts, reps, lapses, state } = card;
+    const SET: &str = "stability = excluded.stability, difficulty = excluded.difficulty, due_ts = excluded.due_ts,
+        last_review_ts = excluded.last_review_ts, reps = excluded.reps, lapses = excluded.lapses, state = excluded.state";
+    match subject {
+        Subject::Word(id) => conn.execute(
+            &format!(
+                "INSERT INTO cards({CARD_COLUMNS}, word_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(word_id) DO UPDATE SET {SET}"
+            ),
+            rusqlite::params![stability, difficulty, due_ts, last_review_ts, reps, lapses, state, id],
+        ),
+        Subject::Item { kind, key } => conn.execute(
+            &format!(
+                "INSERT INTO items({CARD_COLUMNS}, kind, key) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                 ON CONFLICT(kind, key) DO UPDATE SET {SET}"
+            ),
+            rusqlite::params![stability, difficulty, due_ts, last_review_ts, reps, lapses, state, kind, key],
+        ),
+    }?;
+    Ok(())
+}
+
+fn remove(conn: &Connection, subject: &Subject) -> rusqlite::Result<()> {
+    match subject {
+        Subject::Word(id) => conn.execute("DELETE FROM cards WHERE word_id = ?1", [id]),
+        Subject::Item { kind, key } => conn.execute("DELETE FROM items WHERE kind = ?1 AND key = ?2", [kind, key.as_str()]),
+    }?;
     Ok(())
 }
 
@@ -145,8 +228,7 @@ pub fn mark_known(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
 }
 
 pub fn reset(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
-    conn.execute("DELETE FROM cards WHERE word_id = ?1", [word_id])?;
-    Ok(())
+    remove(conn, &Subject::Word(word_id))
 }
 
 pub fn introduce(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
@@ -156,27 +238,6 @@ pub fn introduce(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
         rusqlite::params![word_id, now()],
     )?;
     Ok(())
-}
-
-pub fn load(conn: &Connection, word_id: i64) -> Option<Card> {
-    conn.query_row(
-        "SELECT word_id, stability, difficulty, due_ts, last_review_ts, reps, lapses, state
-         FROM cards WHERE word_id = ?1",
-        [word_id],
-        |r| {
-            Ok(Card {
-                word_id: r.get(0)?,
-                stability: r.get(1)?,
-                difficulty: r.get(2)?,
-                due_ts: r.get(3)?,
-                last_review_ts: r.get(4)?,
-                reps: r.get(5)?,
-                lapses: r.get(6)?,
-                state: r.get(7)?,
-            })
-        },
-    )
-    .ok()
 }
 
 /// The `limit` cards due soonest among those due now.
