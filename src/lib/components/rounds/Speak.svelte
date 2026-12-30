@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { api } from "$lib/api";
-  import { playInTurn, playRoundAudio, stopAudio } from "$lib/audio";
+  import { playInTurn, playRoundAudio, readyAudio, stopAudio } from "$lib/audio";
   import type { Round } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { activates, optionFromKey } from "$lib/keys";
@@ -112,8 +112,9 @@
   const both = () => play(["tilde", "own"]);
 
   function record() {
-    // or the microphone would hear it
-    stopAudio();
+    // Quiet, or the microphone would hear it. And ready: what is heard after
+    // the recording starts without a tap.
+    readyAudio();
     void recorder.start();
   }
 
