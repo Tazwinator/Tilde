@@ -8,7 +8,7 @@ use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 /// The rounds that nobody can get wrong: a card that is shown, a sentence that
 /// is said aloud. They count in no session's rounds, in no accuracy and in no
 /// combo.
-const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase", "speak"];
+const NOT_ANSWERED: &[&str] = &["new_word", "new_phrase", "tricky_word", "speak"];
 
 /// What saying a sentence is worth, however it sounded.
 const SPEAK_XP: i32 = 10;

@@ -283,6 +283,9 @@ when the next session ends.
      the page says to play a session first.
    - `gen_articles_phrases` ("El, la y frases") asks twelve questions about
      articles and set phrases, up to three phrases in it new.
+   - `tricky::rounds` ("Palabras difíciles") goes over up to ten words the
+     player keeps missing: a few cards, a question about each of those
+     words, the next few, and at the end each word once more in another way.
    - `gen_speaking` (Hablar) is eight sentences to say aloud, on the words
      the player knows best. Without a speech engine it has no rounds.
 
@@ -409,6 +412,15 @@ to both.
   It arrives on a card, like a word (`session/phrases.rs`), then asks for its
   meaning, and from a later day on for the phrase itself in the gap of a
   sentence. It has review dates of its own too.
+- **A word is tricky** (`session/tricky.rs`) when it was missed twice or more
+  in the last sixty days and isn't known yet. That is read off `reviews`, so
+  a miss that was taken back doesn't count. The one missed most comes first,
+  and one that went well today makes room for the others.
+- **Two words are mixed up** when they were taken for each other twice or
+  more, whichever of them was asked. `reviews.given` says what was answered:
+  a word, a form or a meaning, looked up among the wrong answers that a
+  question about the word offers. The two then share one card
+  (`TrickyWord.mixed_up`).
 - **"Known"** has one definition, `deck::KNOWN`: the card is in review and
   FSRS expects the word to be remembered three weeks from now. Home, the
   level estimate, Explore and the stats all use it. `deck::mark_known`
@@ -936,7 +948,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 
 | Change | Files |
 | --- | --- |
-| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`) and a sentence in `disputed.ts` |
+| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`, and leave it out of `Rung::questions` if it has no right answer), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`) and a sentence in `disputed.ts` |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
 | A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |

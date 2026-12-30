@@ -2,6 +2,7 @@
 //! they recognise it, then they hear it and miss it in a sentence, and only
 //! once it has stuck do they write with it.
 
+use crate::deck;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 
@@ -34,8 +35,9 @@ pub enum Rung {
 }
 
 /// A kind of round that asks about one word. (Cards and match rounds are
-/// for every word; the forms of verbs have rounds of their own.)
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// for every word; the forms of verbs have rounds of their own.) The easiest
+/// first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Game {
     /// Read the word, pick its meaning.
     Read,
@@ -58,6 +60,12 @@ impl Rung {
             Rung::Say => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Dictation, Game::Speak],
         }
     }
+
+    /// Those of them that have a right answer. To say a sentence aloud asks
+    /// nothing about the word, and takes a microphone.
+    pub fn questions(self) -> Vec<Game> {
+        self.games().iter().copied().filter(|game| *game != Game::Speak).collect()
+    }
 }
 
 impl Game {
@@ -78,14 +86,13 @@ pub struct Ladder(HashMap<i64, Rung>);
 impl Ladder {
     pub fn read(user: &Connection) -> Ladder {
         // IN (SELECT ...) is looked up through a one-off index: `reviews` has
-        // none on word_id. A day starts at midnight where the player is.
+        // none on word_id.
         let rungs = user
-            .prepare(
-                "SELECT word_id, stability, word_id IN (
-                     SELECT word_id FROM reviews
-                     WHERE grade > 1 AND ts < CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER))
+            .prepare(&format!(
+                "SELECT word_id, stability, word_id IN (SELECT word_id FROM reviews WHERE grade > 1 AND ts < {})
                  FROM cards WHERE state > 0",
-            )
+                deck::TODAY,
+            ))
             .and_then(|mut stmt| {
                 let rows = stmt.query_map([], |r| Ok((r.get(0)?, rung(r.get(1)?, r.get(2)?))))?;
                 rows.collect()
@@ -122,7 +129,7 @@ fn rung(stability: f64, before_today: bool) -> Rung {
 mod tests {
     use super::*;
     use crate::db;
-    use crate::deck::{self, Subject};
+    use crate::deck::Subject;
 
     #[test]
     fn a_word_climbs_a_day_at_a_time_and_slips_back() {

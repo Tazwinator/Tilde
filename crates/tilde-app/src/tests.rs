@@ -10,6 +10,7 @@ mod articles_phrases;
 mod progression;
 mod speaking;
 mod tenses;
+mod tricky_words;
 mod undo;
 mod update;
 
@@ -143,7 +144,7 @@ fn round_wire_format_matches_contract_ts() {
         ipa: None,
     };
     let samples = vec![
-        Round::NewWord { id: 0, word, example_es: None, example_en: None, audio_base64: None },
+        Round::NewWord { id: 0, word: word.clone(), example_es: None, example_en: None, audio_base64: None },
         Round::Choice {
             id: 0,
             word_id: 1,
@@ -153,6 +154,15 @@ fn round_wire_format_matches_contract_ts() {
             answer_index: 0,
             audio_base64: None,
             phrase: None,
+        },
+        Round::TrickyWord {
+            id: 0,
+            word,
+            example_es: None,
+            example_en: None,
+            synonyms: vec![],
+            mixed_up: None,
+            audio_base64: None,
         },
         Round::NewPhrase {
             id: 0,
@@ -433,13 +443,13 @@ fn submit(
 
 /// The first round that asks something (not an intro card).
 fn first_quiz(start: &SessionStart) -> usize {
-    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. })).expect("a round that isn't an intro")
+    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. })).expect("a round that isn't an intro")
 }
 
 /// The words a round asks about; none for an intro card, which only shows one.
 fn quizzed(round: &Round) -> Vec<i64> {
     match round {
-        Round::NewWord { .. } | Round::NewPhrase { .. } => vec![],
+        Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } => vec![],
         Round::Match { pairs, .. } => pairs.iter().map(|p| p.word_id).collect(),
         Round::Choice { word_id, .. }
         | Round::Listen { word_id, .. }
@@ -657,7 +667,7 @@ fn a_stale_session_or_a_repeat_submit_grades_nothing() {
         let feedback = answer(app, &ghost, 0, true);
         assert_eq!(feedback.xp_gained, 0);
 
-        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. })).unwrap();
+        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. })).unwrap();
         assert!(answer(app, &start, i, true).xp_gained > 0);
         assert_eq!(answer(app, &start, i, true).xp_gained, 0, "second submit was graded");
         assert_eq!(count(app, "round_log"), 1);
