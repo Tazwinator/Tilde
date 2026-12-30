@@ -54,9 +54,11 @@ all on disk.
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |
 | `crates/tilde-pipeline/` | Builds `content.db` from open data; not shipped |
 | `crates/tilde-pipeline/curation/` | Hand-made corrections fed into the pipeline, and the registry of word ids |
+| `crates/tilde-pipeline/sources.tsv` | Which release holds the source data a build reads, and the sha256 of each file |
 | `scripts/setup-tts.sh` | Installs Piper and the Castilian voice (pinned, checksummed) |
 | `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
+| `scripts/publish-sources.sh` | Uploads the snapshots `crates/tilde-pipeline/sources.tsv` pins, as a release |
 | `tests/` | Frontend unit tests (`node --test`) |
 | `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting, and an install as a server |
 
@@ -128,7 +130,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Profile and settings | `profile_get`, `settings_get`, `settings_set`, `badges_list` |
 | Play | `session_start`, `round_submit`, `session_finish` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
-| Words | `word_search`, `word_detail`, `word_mark_known`, `word_reset` |
+| Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
 | Speech | `tts_speak`, `tts_info` |
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
@@ -157,16 +159,18 @@ session earned was saved round by round.
 
 Read-only, and opened with SQLite's `immutable=1` (`sqlite_file_uri` writes
 the path as a URI, a Windows path included). It is built by the pipeline,
-committed to the repository and bundled as a Tauri resource. Its schema
-version (`version` in `meta`) is 3.
+kept on a release page and bundled as a Tauri resource. Its schema version
+(`version` in `meta`) is 4; an older file fails to open.
 
 | Table | Holds |
 | --- | --- |
-| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, and the flags `region` (`latam`: used only outside Spain) and `register` (`vulgar`) |
+| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, for a noun its `gender` and the `article` it is learned with ("el agua" is feminine), the pronunciation in Spain (`ipa`), and the flags `region` (`latam`: used only outside Spain) and `register` (`vulgar`) |
 | `forms` | Every written form and the lemma it belongs to, with a tag (`plural`, `participio`, `tense\|person`) |
 | `form_keys` | The search key of every form that has an accent or an ñ, so that a search typed without them finds its word |
 | `conjugations` | Verb tables from Wiktionary: `(word_id, tense, person) → form` |
-| `sentences`, `sentence_links` | Tatoeba es–en pairs and the words each one is an example of. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does) |
+| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does) |
+| `synonyms` | Words that mean the same, each under the part of the gloss it shares (*pasar* is *ocurrir* in "to happen" only) |
+| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with |
 | `meta` | Schema version, build time, counts, attribution text and the sha256 of each source |
 
 **Word ids.** A word's `id` is not its rank. It is the same in every build
@@ -196,8 +200,10 @@ numbers in `deck.rs` takes that set and filters by it.
   nearest in frequency first. `similar_words` keeps to the answer's part of
   speech, for the cloze.
 - **Example sentences** (`sentences_for_word`) are those of 15 to 140
-  characters. Each comes with the token that is the word, and those whose
-  English shows the word's gloss come first.
+  characters. Each comes with the token that is the word. Those whose
+  English shows the word's gloss come first, and among them the easiest.
+- **Set phrases** (`phrases_of`, `search_phrases`) are listed with their
+  words in Explorar, and found by a search of more than one word.
 - **`FormIndex`** maps a written form back to one word, for sentence
   mining. A form that is itself a headword is that word. Otherwise it goes
   to a teachable word that has it in its tables, and not only as an
@@ -524,20 +530,42 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 `cargo run --release -p tilde-pipeline` rebuilds `content.db` in five steps
 (`crates/tilde-pipeline/src/main.rs`):
 
-1. **Sources** (`sources.rs`). These are downloaded once into `data/`:
-   - FrequencyWords and Tatoeba, pinned by sha256.
-   - The two kaikki.org Wiktionary extractions, which are updated in place
-     upstream, so their hashes are recorded in `meta` instead.
+1. **Sources** (`sources.rs`). The sites the data comes from replace their
+   files in place, and drop some, so a build never reads them. It reads
+   snapshots: one file per source, holding only what is Spanish.
+   `sources.tsv` pins each by sha256, a release holds them all, and a build
+   downloads the ones missing from `data/`. `--refresh` makes new snapshots
+   from what the sites have today; `--check` says whether that would bring
+   anything.
+   - English Wiktionary and Wikcionario, both from kaikki.org's raw
+     extractions. The English one covers every language in 3 GB, of which
+     the snapshot keeps 74 MB.
+   - Tatoeba's own weekly export. Sentences its reviewers marked as wrong
+     are left out, and so are those by people who say they speak the
+     language poorly.
+   - Two word counts: FrequencyWords (film subtitles) and TUBELEX (YouTube
+     subtitles).
 2. **Index** (`lexicon.rs`). One pass over English Wiktionary's Spanish
    entries notes which written forms belong to which lemma.
-3. **Rank.** The frequency list is lemmatised (*tengo* and *tiene* count
-   for *tener*) and the 12,000 commonest lemmas that get a gloss are kept.
-   Three curation lists steer the count: a form in `curation/exclude.txt`
-   counts for nothing, a form in `curation/inflections.txt` counts for the
-   word it inflects, and a form in `curation/lemmas.txt` stays a word of
-   its own.
+   A variant (*quizás*, *sólo*) belongs to the word it is a variant of.
+   Where Spain writes the variant (*vídeo*), `curation/spellings.tsv` makes
+   it the headword.
+3. **Rank.** Each count is lemmatised (*tengo* and *tiene* count for
+   *tener*), and a word is common when both say so (`frequency.rs`): films alone
+   teach *sheriff* before *gestión*, and YouTube alone overrates
+   *suscribirse*. The 12,000 commonest lemmas that get a gloss are kept,
+   and so is every word that was ever in the list, however rare it now
+   looks, so that nobody's card loses its word. Four curation lists steer
+   the count: a form in `curation/exclude.txt` counts for nothing, a form in
+   `curation/inflections.txt` counts for the word it inflects, a form in
+   `curation/lemmas.txt` stays a word of its own, and a word in
+   `curation/uncounted.txt` goes behind all the others because its count is
+   really another word's (*mas* for *más*).
 4. **Details.** A second pass collects glosses, inflections and
    conjugation tables for those lemmas:
+   - Which senses, and in what order, is decided by how people translate
+     the word (`evidence.rs`): the dictionary gives *sapo* as a telltale
+     first, but the sentences that have it say "toad".
    - A gloss is up to three senses within 48 characters. Senses that are
      Latin-American, vulgar, archaic or slang are passed over when there is
      a plainer one. A sense that names Spain is Peninsular, whatever other
@@ -560,15 +588,23 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      `curation/not_regional.txt` lists it.
    - A noun, pronoun or article loses the forms of the other gender when
      that counterpart is a word of its own: *padre* is no form of *madre*.
+   - A noun gets its gender and article, from `curation/genders.tsv` where
+     Wiktionary's is not Spain's, and a word its Peninsular pronunciation.
+   - Synonyms are Wiktionary's, kept only when both words are taught and
+     share a meaning on their cards. `curation/bad_synonyms.tsv` lists the
+     pairs a learner should not take for each other.
    - Spanish definitions come from Wikcionario (`definiciones.rs`): the
      first current Peninsular sense of the word's part of speech, without
      wiki markup. That sense is often not the everyday one, and Wikcionario
      changes every week, so the commonest words take their definition from
      `curation/definiciones.tsv` instead.
-5. **Sentences** (`sentences.rs`). Tatoeba pairs whose words are mostly in
-   the list are kept and linked to the words they show. Pairs listed in
-   `curation/bad_sentences.txt` are left out, and so are pairs written with
-   *vos* forms, which are not Castilian.
+5. **Sentences and phrases** (`sentences.rs`). Pairs whose words are mostly in the list
+   are kept, about a dozen for each word, and linked to the words they show.
+   They are Tatoeba's, and Wiktionary's own usage examples for words still
+   short of them. Pairs listed in `curation/bad_sentences.txt` are left out,
+   and so are pairs written with *vos* forms, which are not Castilian.
+   - The easiest come first, by the rarest word in them: whoever meets *ser*
+     knows hardly any other word yet.
    - A token is a run of letters. Letters that touch a digit are none: the
      *CO* of "CO2" is no example of *co*.
    - A token that is a word's own headword is that word, unless the English
@@ -578,11 +614,18 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
    - The English shows a reading when it has every word of one sense of
      that word's gloss, in any form: regular forms are known by their
      endings, the others are listed in `curation/english_forms.tsv`.
+   - What stands before a token can rule readings out: *sus nombres* is no
+     form of *nombrar*, and after *haber* comes a participle.
    - Each link stores its token (`form`) and whether its word is shown
-     (`quality`).
+     (`quality`). It is not when the token has two readings that fit, or is
+     part of a name (*Estados Unidos* is no example of *estado*).
    - A pair with a word that is never taught (vulgar, or used only outside
      Spain) is numbered after all the others. It is picked only for words
      still short of examples, and the app shows it last.
+
+   Of Wiktionary's set phrases (`phrases.rs`), those are kept that at least
+   three sentences have, and whose gloss the English shows often enough. A
+   line in `curation/bad_phrases.txt` leaves one out.
 
 **Word ids.** The app keys progress by `words.id`, so an id has to mean the
 same word in every build. `curation/word_ids.tsv` records the id of every
@@ -601,7 +644,7 @@ lemmas get new ids, and no line is ever removed.
 
 **The build report.** The build prints what a person should look at:
 curated definitions of words no longer in the list, blocklisted sentences
-Tatoeba no longer has, the commonest *vos* tokens (a name among them
+no source has any more, the commonest *vos* tokens (a name among them
 belongs in `curation/exclude.txt`), and the commonest words left without a
 usable example. It ends with what changed against the database in place
 (`ids::report`): the lemmas that entered and left, pairs that look like one
@@ -609,8 +652,8 @@ word under a new headword, the glosses that changed among the 5,000
 commonest words, and an `ERROR` if any id would change.
 
 The database is written under a temporary name and renamed into place.
-Rebuild when the pipeline or curation changes, or when the Wiktionary
-extracts have enough that is new, and check what changed before publishing
+Rebuild when the pipeline or curation changes, or when the sources have
+enough that is new, and check what changed before publishing
 it. [WORD_DATABASE.md](WORD_DATABASE.md) has the steps, and a check to make
 every couple of weeks.
 
@@ -694,11 +737,15 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A form taught as a word of its own (*nueva*, *pienso*) | A line in `curation/inflections.txt`, the forms that are no words of their own. Its count goes to the word it inflects, and so does the count of whatever is a form of it |
 | A form that should be a word of its own (*muy*, *fuera*) | A line in `curation/lemmas.txt` |
 | A name, an English word or a misspelling in the list | A line in `curation/exclude.txt`. Such a form counts for nothing, is never a word, and is stored as a form of none |
+| A word far too early in the list because its count is another word's | A line in `curation/uncounted.txt` |
+| A noun with the wrong gender | A row in `curation/genders.tsv` |
+| Two synonyms that aren't | A row in `curation/bad_synonyms.tsv` |
+| A set phrase not worth showing, or with the wrong meaning | A line in `curation/bad_phrases.txt` |
 | A vulgar word that isn't flagged | A line in `curation/vulgar.txt` |
 | A word wrongly flagged Latin-American | A line in `curation/not_regional.txt` |
 | A bad example sentence | A line in `curation/bad_sentences.txt` |
 | An example under the wrong word because an English form wasn't recognised | A row in `curation/english_forms.tsv` |
-| A headword that should be spelled differently | A hand edit of `curation/word_ids.tsv`, as its header says |
+| A headword that should be spelled differently | A row in `curation/spellings.tsv`, and a hand edit of `curation/word_ids.tsv`, as its header says |
 
 Every curation file starts with a comment that says what belongs in it and
 how a line is written. A change to any of them takes a pipeline rebuild.
