@@ -1,10 +1,10 @@
 name: CI
 
+# Runs only from the "Run workflow" button on the Actions tab. The checks are
+# run locally before anything is pushed, so pushes and pull requests don't
+# start it.
 on:
-  push:
-    branches: [master]
-  pull_request:
-  workflow_dispatch: # "Run workflow" button on the Actions tab
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}

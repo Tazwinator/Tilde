@@ -1,7 +1,5 @@
 # Tilde ~
 
-[![CI](https://github.com/Tazwinator/Tilde/actions/workflows/ci.yml/badge.svg)](https://github.com/Tazwinator/Tilde/actions/workflows/ci.yml)
-
 A playful, zero-pressure Spanish trainer for Linux. Built to be picked up
 whenever you feel like it — for three minutes or twenty — with no streaks,
 no daily goals and no guilt mechanics. Absence costs nothing; progress is
@@ -79,8 +77,10 @@ version is an asset of a GitHub release, and
 `src-tauri/resources/content.db.pin` names the one a commit is written for,
 with its sha256. `./scripts/fetch-content-db.sh` downloads it, and does
 nothing when the file in place already matches: run it again after a pull
-that changes the pin. Rebuild the database only when changing the content
-pipeline or its curation files:
+that changes the pin. Rebuild the database after changing the content
+pipeline or its curation files, or when Wiktionary has enough that is new:
+[docs/WORD_DATABASE.md](docs/WORD_DATABASE.md) has a check to make every
+couple of weeks.
 
 ```sh
 # a trial build: writes only the file you name
@@ -111,9 +111,11 @@ shows (`english_forms.tsv`). Each file starts with a comment that says how
 to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
-Svelte and TypeScript types. CI runs all three, plus a build of the UI,
-`cargo clippy` and a `rustfmt` check of the pipeline crate (the only crate
-formatted with it).
+Svelte and TypeScript types. Run all three before pushing, plus
+`npm run build`, `cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo fmt -p tilde-pipeline --check` (the only crate formatted with
+`rustfmt`). GitHub doesn't run them by itself; the CI workflow has a button
+that does.
 
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in

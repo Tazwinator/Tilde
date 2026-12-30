@@ -52,7 +52,7 @@ all on disk.
 | `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `tests/` | Frontend unit tests (`node --test`) |
-| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting |
+| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting; started by hand |
 
 ## Runtime
 
@@ -600,8 +600,10 @@ word under a new headword, the glosses that changed among the 5,000
 commonest words, and an `ERROR` if any id would change.
 
 The database is written under a temporary name and renamed into place.
-Rebuilding changes `content.db` in git, so rebuild only when the pipeline or
-curation changes, and check what changed before committing it.
+Rebuild when the pipeline or curation changes, or when the Wiktionary
+extracts have enough that is new, and check what changed before publishing
+it. [WORD_DATABASE.md](WORD_DATABASE.md) has the steps, and a check to make
+every couple of weeks.
 
 ## Resilience, in one place
 
@@ -642,7 +644,8 @@ About the Rust tests:
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
-crate.
+crate. It starts only from its button on the Actions tab: run the same
+checks locally before pushing.
 
 ## Conventions
 

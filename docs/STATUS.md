@@ -59,9 +59,9 @@ are as they are.
 - **Not built:** a floating always-on-top window for Modo secundario; a
   Windows CI job (Windows is not a target yet); deleting, searching or
   word-by-word display of mined sentences in Frases; a streak counter.
-- **The word database is a release asset, not a file in git.** Each
-  rebuild added about 18 MB (compressed) to the history, so six builds had
-  made a 54 MB clone. Git LFS was the other choice; GitHub's free LFS quota
+- **The word database is a release asset, not a file in git.** A full
+  rebuild added about 18 MB (compressed) to the history, which had made a
+  54 MB clone. Git LFS was the other choice; GitHub's free LFS quota
   is 10 GiB of bandwidth a month and every CI checkout of a 44 MB file
   counts against it, while release downloads are free. A small pin file
   (`src-tauri/resources/content.db.pin`, release name and sha256) is what
@@ -69,6 +69,11 @@ are as they are.
   was tested with. `scripts/fetch-content-db.sh` gets it,
   `scripts/publish-content-db.sh` publishes a rebuild. Old versions stay
   in the history of commits before the move.
+- **GitHub runs no checks by itself.** They are run locally before a push,
+  and `ci.yml` starts only from its button.
+- **The word database is looked at every couple of weeks**, to see whether
+  Wiktionary has enough that is new for a rebuild:
+  [WORD_DATABASE.md](WORD_DATABASE.md).
 
 ## How it was verified
 
