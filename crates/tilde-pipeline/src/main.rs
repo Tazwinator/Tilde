@@ -314,8 +314,8 @@ fn main() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
     if !committed.exists() {
         eprintln!(
-            "note: no src-tauri/resources/content.db to compare with, so the report \
-             lists every word as new; run ./scripts/fetch-content-db.sh first for a real one"
+            "note: no src-tauri/resources/content.db to compare with, so there will be no \
+             report of what changed; run ./scripts/fetch-content-db.sh first to get one"
         );
     }
     let before = db::read_words(&committed).unwrap_or_default();
