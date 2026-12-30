@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- app-icon.svg for phones, which cut the corners themselves: the colours reach every edge, and
+    the ~ stays inside the middle circle (80% across) that Android never cuts. Source for two of static/icons/:
+      rsvg-convert -w 512 src-tauri/icons/app-icon-full.svg -o static/icons/maskable-512.png
+      rsvg-convert -w 180 src-tauri/icons/app-icon-full.svg -o static/icons/apple-touch-icon.png
+    and app-icon.svg for the others:
+      rsvg-convert -w 192 src-tauri/icons/app-icon.svg -o static/icons/192.png
+      rsvg-convert -w 512 src-tauri/icons/app-icon.svg -o static/icons/512.png -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#tile)"/>
+  <path d="M 262 588 C 318 420, 420 400, 512 500 S 706 604, 762 436"
+        fill="none" stroke="#ffffff" stroke-width="112" stroke-linecap="round"/>
+</svg>

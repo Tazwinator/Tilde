@@ -204,6 +204,30 @@ play away from home, use a VPN such as Tailscale or WireGuard. If it has to
 be on the internet, put a reverse proxy with HTTPS in front (Caddy, Traefik)
 and let only the proxy reach Tilde's port.
 
+## On your phone, as an app
+
+Tilde can have an icon on your phone and open without the browser's bars.
+Use its `https://` address, with a certificate that the phone trusts, which
+takes a reverse proxy in front: on plain `http://` Android only makes a
+bookmark.
+
+- **Android**: open Tilde in Chrome, then ⋮, "Add to Home screen", "Install".
+- **iPhone**: open Tilde in Safari, then Share, "Add to Home Screen", and
+  leave "Open as Web App" on.
+
+It is the same Tilde, on your server: the phone has to reach it, at home or
+over your VPN, and an update needs nothing from you. An icon that was on the
+phone before is only a bookmark: remove it and add it again.
+
+- The manifest and the icons are the only files, with `/healthz`, that Tilde
+  gives without the password. Phones ask for them without it. They hold
+  nothing of yours.
+- Chrome has the Android app made by a server of Google's, which is told
+  Tilde's address, name and icon for that. It learns neither the password nor
+  anything you do in Tilde.
+- The app asks for the password again when the browser behind it has been
+  closed, as the browser does.
+
 ## Settings of `tilde-server`
 
 In `/etc/tilde.env`, one `NAME=value` on each line, and then

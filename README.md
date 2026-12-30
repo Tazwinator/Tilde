@@ -149,7 +149,8 @@ every pull request and on `master`, and installs Tilde as a server in a
 bare Debian machine, which is `scripts/check.sh --server`.
 
 To run Tilde in a browser from a home server, which then keeps itself up to
-date, see [docs/SERVER.md](docs/SERVER.md).
+date, see [docs/SERVER.md](docs/SERVER.md). From there a phone can install it
+as an app.
 
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in

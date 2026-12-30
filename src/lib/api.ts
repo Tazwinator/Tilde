@@ -29,6 +29,7 @@ import type {
   WordDetail,
   WordHit,
 } from "./contract";
+import { startClip } from "./speaker";
 
 // Thin typed wrapper over the commands in crates/tilde-app/src/lib.rs.
 // Inside the desktop app they are Tauri commands; in a browser the same
@@ -198,13 +199,7 @@ export const api = {
 
   async speak(text: string): Promise<void> {
     const b64 = await invoke<string | null>("tts_speak", { text });
-    if (b64) {
-      try {
-        void new Audio(`data:audio/wav;base64,${b64}`).play();
-      } catch {
-        /* audio device unavailable */
-      }
-    }
+    if (b64) startClip(b64);
   },
 
   async ttsInfo(): Promise<TtsInfo> {
