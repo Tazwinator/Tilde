@@ -94,8 +94,8 @@
     const el = sentenceEls[sentence];
     if (!el) return;
     const { top, bottom } = el.getBoundingClientRect();
-    // the bar with the button covers the top
-    if (top < 80 || bottom > window.innerHeight - 40 - coveredBelow) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    // the bar with the button covers the top, and on a phone the nav the foot
+    if (top < 80 || bottom > window.innerHeight - 80 - coveredBelow) el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   function listen() {
@@ -127,7 +127,9 @@
   // The word stays in sight above its panel, once it is known how tall that is.
   $effect(() => {
     if (picked?.n == null || panelHeight === 0) return;
-    wordEls[picked.n]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const word = wordEls[picked.n];
+    // after its scroll margin, which leaves the room for the panel, is set too
+    void tick().then(() => word?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   });
 
   async function showEnglish(sentence: number, shown: boolean) {
