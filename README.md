@@ -41,8 +41,9 @@ on two evidence-based ideas:
 - **Placement quiz** — ten questions, asked once, to mark the commonest
   words as known if you know them already. "No lo sé" beats guessing, and
   you can skip the quiz and start from zero.
-- **Sidecar mode** ("Modo secundario") — a dimmed, keyboard-only quiz on
-  the words you have already met, designed to run next to a film or series.
+- **Sidecar mode** ("Modo secundario") — a dimmed quiz on the words you
+  have already met, designed to run next to a film or series and to be
+  answered without looking for the mouse.
 - **Sentence mining** — drop in a subtitle file (`.srt`, `.vtt` or plain
   text) from a show you watch; Tilde extracts sentences, matches them to
   the dictionary and can add the words to your deck.

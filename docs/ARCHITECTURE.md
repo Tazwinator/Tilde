@@ -10,7 +10,9 @@ Tilde is a desktop app with no server. A [Tauri 2](https://tauri.app/) shell
 written in Rust hosts a web UI (SvelteKit and Svelte 5) in the system
 webview, and the two talk only through Tauri commands. Nothing goes over the
 network at runtime: the dictionary, the example sentences and the voice are
-all on disk.
+all on disk. The one exception is the web shell, when it is told of an ntfy
+server: it sends the player's phone a message if their progress or its
+backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 
 ```
  ┌───────────────────────── webview ─────────────────────────┐
@@ -277,7 +279,7 @@ when the next session ends.
      word gets a game that it is ready for (`ladder.rs`), of the kind that
      has come up least so far (`Mix`).
    - `gen_reviews` (Solo repaso) serves only due cards, as review cards.
-   - `gen_sidecar` serves keyboard-only choice, listening and dictation
+   - `gen_sidecar` serves choice, listening and dictation
      rounds on words that have a card. With no cards it has no rounds, and
      the page says to play a session first.
 
@@ -620,7 +622,7 @@ deletes it in one transaction.
 | --- | --- |
 | `/` | Home: level, sessions to start, badges |
 | `/play?kind=` | A session. `+page.svelte` gives every session a `PlaySession.svelte` of its own, with one component per round type in `lib/components/rounds/` |
-| `/sidecar` | "Modo secundario": a dimmed, keyboard-only quiz on words already met, to run next to a film. A page of the main window without the app chrome, not a window of its own |
+| `/sidecar` | "Modo secundario": a dimmed quiz on words already met, to run next to a film and answer by keyboard or by touch. A page of the main window without the app chrome, not a window of its own |
 | `/placement` | The placement quiz, which the player can skip |
 | `/play?tense=` | The check of a verb tense, on the same page |
 | `/play?lesson=` | The questions of a grammar lesson, on the same page |
@@ -653,6 +655,7 @@ Shared pieces in `src/lib/`:
 | `confetti.ts` | The celebrations |
 | `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
+| `screen.ts` | Whether this is a phone, for scripts |
 | `motion.ts` | Transition durations that respect reduced motion |
 | `wordCard.ts` | Which word's card Explore shows when answers come back out of order |
 | `deal.ts` | How a match round's columns are dealt: never both in the same order |
@@ -674,10 +677,31 @@ Around the pages:
   the page, the feedback pill and the badge toasts all read. The bar beside
   the active link is one element that slides between the links, placed by
   measuring the link.
+- **Phones.** `phone:` is a Tailwind variant (`src/app.css`) for a window
+  under 768 px wide or 500 px high, and `side:` its opposite;
+  `lib/screen.ts` asks the same question from a script.
+  - The nav is a bar at the bottom there: the first four of `NAV` in
+    `+layout.svelte`, and the rest under "Más". A session has no bar, only
+    its ✕, which asks before it ends the session.
+  - Whatever has a fixed place reads what is taken of the window from the
+    variables in `app.css`: `--bottom` is the bar and what the phone draws
+    at its lower edge, `--pad-t` and `--pad-b` the room round the page. Give
+    a new toast or button `bottom-[calc(1.5rem+var(--bottom))]`, never a
+    bare `bottom-6`.
+  - `.key-hint` is for what names a key ("(Enter)", the digit on an option)
+    and is hidden where there is no mouse. `tests/css.test.ts` finds the ones
+    that lack it. `.touch-only` is the opposite.
+  - `.fit-word` with `fitWord()` makes a line smaller when its longest word
+    wouldn't fit, inside a box marked `@container`. A column on a phone is
+    narrower than *desafortunadamente*.
+  - In Explorar a word's card takes the place of the list, as an entry in the
+    browser's history (`pushState`), so that the phone's Back returns to the
+    list.
 - **Small windows.** The app opens at 1160×780 and allows 940×620. `short:`
   is a Tailwind variant (`src/app.css`) for a window under 720 px high, and
   `tight:` one for a box marked `data-tight`; a screen that has to fit
-  without scrolling packs tighter with them.
+  without scrolling packs tighter with them. The nav does too, so that eight
+  links fit.
 
 The interface text is Spanish: reading it is practice too. Text that
 explains something is written simply, and has its English one tap away
@@ -823,12 +847,14 @@ every couple of weeks.
 | What goes wrong | What happens |
 | --- | --- |
 | `content.db` missing or damaged | A native dialog, then the app exits; progress untouched |
-| User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is |
+| User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is. On a server the log says it, and a message to the player's phone |
 | User DB from a newer Tilde | Refused, with a message; the file is left as it is |
 | User DB from an older Tilde, and no room for a copy of it | Tilde doesn't start and says why; the file is left as it is |
 | Tilde is started twice | The window already open comes forward; failing that, the lock file refuses the second one with a dialog |
 | A write fails (full disk, busy file, damage) | Nothing of the command is saved, the player is told why in plain words, and the round or action can be tried again. `session_finish` is the exception: its summary always comes |
-| An automatic backup fails | Play goes on; Settings shows why until a backup works |
+| An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
+| A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
+| ntfy doesn't answer | The log says so, and nothing waits for it |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
 | A command never answers | The UI gives up after 30 s and shows an error |

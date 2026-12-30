@@ -4,7 +4,10 @@
 use super::*;
 use axum::http::Request as HttpRequest;
 use http_body_util::BodyExt;
+use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
 use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc;
 use tower::ServiceExt;
 
 /// A data directory, a built UI with one piece in it, and a server on them.
@@ -13,7 +16,13 @@ struct Site {
     app: Router,
 }
 
+const CONTENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db");
+
 fn site(password: Option<&str>) -> Site {
+    site_with(password, None)
+}
+
+fn site_with(password: Option<&str>, phone: Option<Ntfy>) -> Site {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("tilde_server_test_{}_{n}", std::process::id()));
@@ -23,8 +32,8 @@ fn site(password: Option<&str>) -> Site {
     std::fs::write(dir.join("web/_app/version.json"), "{}").unwrap();
     std::fs::write(dir.join("web/_app/immutable/app.abc.js"), "a piece").unwrap();
     std::fs::create_dir_all(dir.join("data")).unwrap();
-    let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"));
-    let server = Server::new(open_state(&dir.join("data"), content), "abc123".into());
+    let state = open_state(&dir.join("data"), Path::new(CONTENT), phone.as_ref());
+    let server = Server::new(state, "abc123".into(), phone);
     let app = router(Arc::new(server), &dir.join("web"), password.map(str::to_owned));
     Site { dir, app }
 }
@@ -66,13 +75,7 @@ impl Site {
 #[test]
 fn every_command_the_screens_call_is_answered() {
     let site = site(None);
-    let server = Server::new(
-        open_state(
-            &site.dir.join("data"),
-            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db")),
-        ),
-        String::new(),
-    );
+    let server = Server::new(open_state(&site.dir.join("data"), Path::new(CONTENT), None), String::new(), None);
     let api = include_str!("../../../src/lib/api.ts");
     let called: std::collections::BTreeSet<&str> = api
         .split("return invoke<")
@@ -196,5 +199,145 @@ async fn only_backups_in_the_folder_can_be_fetched_or_restored() {
         assert_eq!(site.get(&format!("/api/backup_download?path={path}")).await.status, StatusCode::NOT_FOUND, "{path}");
         let restored = site.call("backup_restore", serde_json::json!({ "path": path })).await;
         assert_eq!(restored.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Messages to the player's phone
+// ---------------------------------------------------------------------------
+
+/// Something in ntfy's place. It answers with `status`, or takes what comes
+/// and never answers, and hands on the token and the message of each request.
+fn stand_in(status: Option<u16>) -> (Ntfy, mpsc::Receiver<(String, Value)>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let (sent, received) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut open = Vec::new();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut lines = Vec::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line.trim().is_empty() {
+                    break;
+                }
+                lines.push(line.trim().to_owned());
+            }
+            assert_eq!(lines[0], "POST / HTTP/1.1");
+            let value = |name: &str| {
+                let of = |line: &String| line.split_once(": ").filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned());
+                lines.iter().find_map(of).unwrap_or_else(|| panic!("no {name} in {lines:?}"))
+            };
+            let mut body = vec![0; value("content-length").parse().unwrap()];
+            reader.read_exact(&mut body).unwrap();
+            if let Some(status) = status {
+                write!(stream, "HTTP/1.1 {status} So\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            }
+            open.push(stream);
+            if sent.send((value("authorization"), serde_json::from_slice(&body).unwrap())).is_err() {
+                return;
+            }
+        }
+    });
+    let phone = Ntfy::from_settings(|name| {
+        Some(match name {
+            "TILDE_NTFY_URL" => url.clone(),
+            "TILDE_NTFY_TOPIC" => "tilde".into(),
+            _ => "tk_test".into(),
+        })
+    });
+    (phone.unwrap(), received)
+}
+
+const SOON: Duration = Duration::from_secs(5);
+
+#[test]
+fn nothing_is_sent_unless_all_three_settings_are_there() {
+    let all = ["TILDE_NTFY_URL", "TILDE_NTFY_TOPIC", "TILDE_NTFY_TOKEN"];
+    let but = |missing: &str, value: Option<&str>| {
+        Ntfy::from_settings(|name| if name == missing { value.map(str::to_owned) } else { all.contains(&name).then(|| "http://x".into()) })
+    };
+    assert!(but("", None).is_some());
+    for name in all {
+        assert!(but(name, None).is_none(), "{name}");
+        assert!(but(name, Some("")).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn a_message_that_ntfy_refuses_says_why() {
+    let (phone, received) = stand_in(Some(403));
+    assert!(phone.send(&ntfy::test()).unwrap_err().contains("403"));
+    let (token, message) = received.recv_timeout(SOON).unwrap();
+    assert_eq!(token, "Bearer tk_test");
+    assert_eq!((&message["topic"], &message["priority"]), (&"tilde".into(), &3.into()));
+    assert_eq!(message["title"], "Tilde llega a tu móvil");
+}
+
+#[tokio::test]
+async fn damaged_progress_is_told_to_the_phone() {
+    let site = site(None);
+    let data = site.dir.join("data");
+    site.call("backup_export", serde_json::json!({})).await;
+    let damage = |backups: bool| {
+        if !backups {
+            std::fs::remove_dir_all(data.join("backups")).unwrap();
+        }
+        for file in ["tilde_user.db-wal", "tilde_user.db-shm"] {
+            let _ = std::fs::remove_file(data.join(file));
+        }
+        std::fs::write(data.join("tilde_user.db"), "not a database at all").unwrap();
+        let (phone, received) = stand_in(Some(200));
+        open_state(&data, Path::new(CONTENT), Some(&phone));
+        let message = received.recv_timeout(SOON).unwrap().1;
+        assert_eq!(message["title"], "Tu progreso estaba dañado");
+        // a start that finds nothing wrong says nothing
+        open_state(&data, Path::new(CONTENT), Some(&phone));
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+        message["message"].as_str().unwrap().to_owned()
+    };
+    let recovered = damage(true);
+    assert!(recovered.contains("Hemos recuperado tu copia de seguridad del ") && recovered.contains("put back your backup"), "{recovered}");
+    let fresh = damage(false);
+    assert!(fresh.contains("Empiezas con un progreso nuevo") && fresh.contains("a fresh one"), "{fresh}");
+}
+
+/// Plays a session of one answer to its end.
+async fn play(site: &Site) -> Answer {
+    let start = site.call("session_start", serde_json::json!({ "kind": "quick" })).await.json();
+    let id = start["sessionId"].as_i64().unwrap();
+    let result = serde_json::json!({ "roundIndex": 0, "correct": true, "durationMs": 900, "quality": null, "missedWordIds": [] });
+    let submit = serde_json::json!({ "sessionId": id, "roundId": start["rounds"][0]["id"], "result": result });
+    assert_eq!(site.call("round_submit", submit).await.status, StatusCode::OK);
+    site.call("session_finish", serde_json::json!({ "sessionId": id })).await
+}
+
+#[tokio::test]
+async fn a_failing_backup_is_told_once_and_never_holds_up_a_session() {
+    let (phone, received) = stand_in(None); // it never answers
+    let site = site_with(None, Some(phone));
+    let backups = site.dir.join("data/backups");
+    assert_eq!(play(&site).await.status, StatusCode::OK);
+    assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+
+    for _ in 0..2 {
+        let _ = std::fs::remove_dir_all(&backups);
+        std::fs::write(&backups, "not a folder").unwrap();
+        let from = std::time::Instant::now();
+        assert_eq!(play(&site).await.status, StatusCode::OK);
+        assert!(from.elapsed() < SOON);
+        let message = received.recv_timeout(SOON).unwrap().1;
+        assert_eq!(message["title"], "Tu copia de seguridad ha fallado");
+        assert!(message["message"].as_str().unwrap().contains("No se pudo crear la carpeta de copias"), "{message}");
+        // it is still failing, which is no news
+        play(&site).await;
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+
+        std::fs::remove_file(&backups).unwrap();
+        play(&site).await;
+        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
     }
 }

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { playRoundAudio } from "$lib/audio";
   import type { Round } from "$lib/contract";
-  import { textSize } from "$lib/defs";
+  import { fitWord, textSize } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
@@ -59,14 +59,14 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold">{promptText}</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{promptText}</h1>
   {#if round.grammar}
-    <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed">{round.prompt}</p>
+    <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed phone:mb-4 phone:p-4 phone:text-xl">{round.prompt}</p>
   {/if}
-  <div class="grid grid-cols-2 gap-4">
+  <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}
       <button
-        class="anim-pop min-h-24 rounded-3xl border-2 px-5 py-4 {textSize(opt)} font-bold transition-all duration-150
+        class="@container anim-pop min-h-24 rounded-3xl border-2 px-5 py-4 phone:min-h-15 phone:py-3 {textSize(opt)} font-bold transition-all duration-150
           {chosen === null
           ? 'border-white/10 bg-white/5 hover:-translate-y-0.5 hover:border-grape-400/60 hover:bg-white/10'
           : i === round.answerIndex
@@ -77,7 +77,9 @@
         disabled={chosen !== null}
         onclick={() => pick(i)}
       >
-        <span class="mr-2 text-sm font-black text-white/40" aria-hidden="true">{i + 1}</span>{opt}
+        <span class="fit-word" style={fitWord(opt)}>
+          <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{i + 1}</span>{opt}
+        </span>
       </button>
     {/each}
   </div>

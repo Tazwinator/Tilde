@@ -64,16 +64,16 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold">Escucha y escribe ✍️</h1>
-  <div class="mb-6 flex flex-col items-center gap-2">
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y escribe ✍️</h1>
+  <div class="mb-6 flex flex-col items-center gap-2 phone:mb-4">
     <button
-      class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110"
+      class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16"
       aria-label="Reproducir audio de nuevo (Ctrl+Espacio)"
       onclick={play}
     >
       🔊
     </button>
-    <p class="text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez</p>
+    <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez</p>
   </div>
   <form onsubmit={submit}>
     <!-- the box shakes, not the input: WebKit moves the text of an animated input down -->
@@ -87,7 +87,8 @@
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"
-        class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
+        enterkeyhint="done"
+        class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors phone:px-3 phone:py-3.5 phone:text-xl
           {checked === null
           ? 'border-white/15 bg-white/5 focus:border-grape-400'
           : lenientOk
@@ -105,10 +106,10 @@
     {#if checked === null}
       <button
         type="submit"
-        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
+        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
         disabled={typed.trim() === ""}
       >
-        Comprobar (Enter)
+        Comprobar <span class="key-hint">(Enter)</span>
       </button>
     {/if}
   </form>

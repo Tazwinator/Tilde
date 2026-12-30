@@ -54,7 +54,7 @@
   bind:this={panel}
   tabindex="-1"
   data-held
-  class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center' : 'anim-rise mx-auto mt-6 max-w-xl scroll-mb-6 text-center'}"
+  class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center' : 'anim-rise mx-auto mt-6 max-w-xl scroll-mb-6 text-center phone:mt-4'}"
 >
   {#if why}
     <div class="card mb-4 flow-root p-4 text-left">
@@ -81,18 +81,18 @@
   <button
     type="button"
     class={quiet
-      ? "rounded-full bg-white/10 px-5 py-2 text-lg hover:bg-white/20 disabled:opacity-40"
+      ? "rounded-full bg-white/10 px-5 py-2 text-lg hover:bg-white/20 disabled:opacity-40 phone:px-10 phone:py-2.5"
       : "pressable w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"}
     disabled={view.undoing}
     onclick={flow.continue}
   >
-    {#if quiet}seguir <span class="text-white/40">(Enter)</span>{:else}Seguir (Enter){/if}
+    {#if quiet}seguir <span class="key-hint text-white/40">(Enter)</span>{:else}Seguir <span class="key-hint">(Enter)</span>{/if}
   </button>
   {#if view.undo === "offered"}
     <button
       type="button"
       class={quiet
-        ? "px-3 py-1 text-base text-white/50 underline underline-offset-4 hover:text-white/80 disabled:opacity-40"
+        ? "px-3 py-1 text-base text-white/50 underline phone:py-2.5 underline-offset-4 hover:text-white/80 disabled:opacity-40"
         : "pressable mt-3 w-full rounded-3xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20 disabled:opacity-40"}
       disabled={view.undoing}
       onclick={() => void flow.undo()}
