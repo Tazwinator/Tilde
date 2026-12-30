@@ -322,6 +322,25 @@ impl ContentDb {
         .unwrap_or_default()
     }
 
+    /// Whether another word has a meaning of this one, the same first letter
+    /// and the same length: "los" and "las", "allí" and "allá". A verb and
+    /// another word don't count, since "to love" isn't "love".
+    pub fn has_a_double(&self, word: &WordCard) -> bool {
+        let meanings = gloss_parts(word.gloss_en.as_deref());
+        let is_verb = |w: &WordCard| w.pos.as_deref() == Some("verb");
+        self.conn
+            .prepare(&format!(
+                "SELECT {WORD} FROM words
+                 WHERE id != ?1 AND lemma != ?2 AND LENGTH(lemma) = LENGTH(?2)
+                   AND SUBSTR(lemma, 1, 1) = SUBSTR(?2, 1, 1) AND {TEACHABLE}"
+            ))
+            .and_then(|mut stmt| {
+                let mut others = stmt.query_map(rusqlite::params![word.word_id, word.lemma], word_from_row)?.filter_map(Result::ok);
+                Ok(others.any(|w| is_verb(&w) == is_verb(word) && !gloss_parts(w.gloss_en.as_deref()).is_disjoint(&meanings)))
+            })
+            .unwrap_or(false)
+    }
+
     /// Example sentences for a word, those whose translation shows the
     /// meaning on the word's card first. Within each kind they come as the
     /// pipeline numbered them: the more of a sentence's words the dictionary

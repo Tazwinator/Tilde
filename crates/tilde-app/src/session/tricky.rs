@@ -131,14 +131,19 @@ fn card(ctx: &mut GenCtx, id: i64, word: &WordCard, mixed_up: Option<WordCard>) 
 }
 
 /// Two questions about a word, of different kinds, the easier one first. They
-/// are those of its rung. A word that has slipped to the lowest, as most of
-/// these have, is only read there: its second is one of the next, since it
-/// was just shown.
+/// are those of its rung: where that has some to write as well as some to
+/// pick, one of each. A word that has slipped to the lowest, as most of these
+/// have, is only read there: its second is one of the next, since it was just
+/// shown.
 fn questions(ctx: &mut GenCtx, id: i64, word: &WordCard) -> Vec<(Round, &'static str)> {
     let games = match ctx.ladder.of(word.word_id) {
         Rung::Meet => [vec![Game::Read], shuffle(Rung::Hear.questions())].concat(),
         // reading it always makes a question, should the others make none
-        rung => [shuffle(rung.questions()), vec![Game::Read]].concat(),
+        rung => {
+            let (mut pick, mut write): (Vec<Game>, Vec<Game>) = shuffle(rung.questions()).into_iter().partition(|game| game.is_picked());
+            let first = pick.pop().into_iter().chain(write.pop());
+            first.chain(pick).chain([Game::Read]).collect()
+        }
     };
     let mut asked: Vec<(Game, (Round, &'static str))> = Vec::new();
     for game in games {

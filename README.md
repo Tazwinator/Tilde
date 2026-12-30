@@ -22,18 +22,18 @@ on two evidence-based ideas:
 
 ## Features
 
-- **Six game modes** feeding one smart review deck: word matching,
-  multiple choice, listening drills, sentence building, cloze deletion and
-  a full Castilian **verb conjugation trainer** (incl. vosotros), drilled
-  from Wiktionary's conjugation tables.
+- **Seven game modes** feeding one smart review deck: word matching,
+  multiple choice, listening drills, sentence building, cloze deletion,
+  writing the word and a full Castilian **verb conjugation trainer** (incl.
+  vosotros), drilled from Wiktionary's conjugation tables.
 - **Words in order of use** — new words come commonest first, with a noun
   or an adjective among every three. Each is shown on a card before it is
   ever asked, and "Ya me la sé" on the card files it as known.
 - **Nothing before its time** — sentences have only words you have met, in
   verb tenses you have open, and grow as you do. You recognise a word first,
-  then hear it, then write with it. The tenses open one by one in
-  "Gramática": with five questions if you know it already, or because you
-  say so.
+  then hear it, then write with it, and multiple choice fades as it sticks.
+  The tenses open one by one in "Gramática": with five questions if you know
+  it already, or because you say so.
 - **Grammar lessons** — half a screen of simple Spanish with the English a
   tap away, then ten questions, and a wrong answer says why. What a lesson
   taught comes back in your sessions days later. One so far: *ser* or

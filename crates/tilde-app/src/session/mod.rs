@@ -96,6 +96,7 @@ impl Grades {
             | Round::ListenType { word_id, .. }
             | Round::Build { word_id, .. }
             | Round::Cloze { word_id, .. }
+            | Round::Write { word_id, .. }
             | Round::ReviewCard { word_id, .. } => Grades::One(deck::Subject::Word(*word_id)),
             // the tense, not the verb: see `conjugation`
             Round::Conjugation { tense, .. } => match tenses::by_shown(tense) {
@@ -484,6 +485,7 @@ fn spoken_texts(round: &Round) -> Vec<String> {
             }
         }
         Round::Listen { es, .. } => vec![es.clone()],
+        Round::Write { answer, .. } => vec![answer.clone()],
         Round::ListenType { sentence_es, .. } | Round::Speak { sentence_es, .. } => vec![sentence_es.clone()],
         Round::ReviewCard { es, .. } => vec![es.clone()],
         _ => vec![],
@@ -605,6 +607,7 @@ fn gen_speaking(ctx: &mut GenCtx, n: usize) -> Rounds {
 
 /// The games of a session as they are dealt out: each word gets one that it
 /// is ready for (see `ladder`), and the kind that has come up least so far.
+/// The better a word has stuck, the less often its answer is one to pick.
 struct Mix {
     dealt: HashMap<Game, usize>,
     /// A dictation is the hardest round there is, and one or two a session
@@ -624,7 +627,8 @@ impl Mix {
             Game::Speak => self.to_say_left > 0,
             _ => true,
         });
-        games.sort_by(|a, b| share(a).total_cmp(&share(b)));
+        let picked = random() % 100 < rung.picked();
+        games.sort_by(|a, b| (a.is_picked() != picked).cmp(&(b.is_picked() != picked)).then(share(a).total_cmp(&share(b))));
         games
     }
 
@@ -693,7 +697,9 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
         tail.extend(mix.deal(ctx, id, &w));
     }
 
-    // match rounds (one or two)
+    // match rounds (one or two), for words that haven't stuck: they are
+    // multiple choice too
+    game_pool.retain(|w| ctx.ladder.of(w.word_id) < Rung::Make);
     for chunk in match_chunks(&game_pool, &ctx.definition_lang, (n_games / 6).min(2)) {
         let pairs = chunk
             .iter()

@@ -111,6 +111,20 @@ fn cloze(id: i64, word_id: i64) -> (Round, &'static str) {
     (round, "cloze")
 }
 
+fn write(id: i64, word_id: i64) -> (Round, &'static str) {
+    let round = Round::Write {
+        id,
+        word_id,
+        meaning: "to eat".into(),
+        sentence_es: Some("Quiero ___.".into()),
+        sentence_en: Some("I want to eat.".into()),
+        answer: "comer".into(),
+        hint: "c____".into(),
+        audio_base64: Some("UklGRg==".into()),
+    };
+    (round, "write")
+}
+
 fn conjugation(id: i64, word_id: i64) -> (Round, &'static str) {
     let round = Round::Conjugation {
         id,
@@ -202,7 +216,7 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
         let words = deck_words(app, 60);
         for word in [words[0], words[59]] {
             let several = pairs(0, &[word, words[1], words[2]]);
-            for round in [choice(0, word), cloze(0, word), dictation(0, word), build(0, word), conjugation(0, word), several] {
+            for round in [choice(0, word), cloze(0, word), dictation(0, word), build(0, word), write(0, word), conjugation(0, word), several] {
                 let start = session_of(app, vec![round]);
                 let before = learned(app);
                 give(app, &start, 0, RoundResult { missed_word_ids: vec![word, words[1], words[2]], ..result(false) });
@@ -211,7 +225,7 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
                 kinds.insert(app.state().sessions.lock().unwrap()[&start.session_id].round_types[0]);
             }
         }
-        for kind in ["choice", "match", "cloze", "build", "conjugation", "review_card", "listen_type"] {
+        for kind in ["choice", "match", "cloze", "build", "write", "conjugation", "review_card", "listen_type"] {
             assert!(kinds.contains(kind), "no {kind} round was missed: {kinds:?}");
         }
     });

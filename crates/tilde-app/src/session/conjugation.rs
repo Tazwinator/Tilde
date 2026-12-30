@@ -92,7 +92,7 @@ fn round(content: &ContentDb, id: i64, verb: &WordCard, tense: &Tense, row: &Con
 }
 
 /// The first letter of each word, and how many more there are.
-fn hint(form: &str) -> String {
+pub(super) fn hint(form: &str) -> String {
     let hidden = |word: &str| word.chars().enumerate().map(|(i, c)| if i == 0 { c } else { '_' }).collect::<String>();
     form.split(' ').map(hidden).collect::<Vec<_>>().join(" ")
 }

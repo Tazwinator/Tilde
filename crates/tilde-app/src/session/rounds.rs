@@ -1,7 +1,8 @@
 //! One function for each kind of round that has rules of its own.
 
-use super::options::{gloss_of, options_for, Shown};
+use super::conjugation::hint;
 use super::ladder::Game;
+use super::options::{gloss_of, options_for, Shown};
 use super::{shuffle, GenCtx};
 use crate::content::{gloss_parts, Example};
 use crate::reading::words_in;
@@ -19,6 +20,7 @@ pub(super) fn game_round(ctx: &mut GenCtx, game: Game, id: i64, w: &WordCard) ->
         Game::Read => Some(choice_round(ctx, id, w, Shown::Meaning)),
         Game::Recall => Some(choice_round(ctx, id, w, Shown::Word)),
         Game::Listen => listen_round(ctx, id, w),
+        Game::Write => write_round(ctx, id, w),
         Game::Dictation => dictation_round(ctx, id, w),
         Game::Speak => speak_round(ctx, id, w, true),
         Game::Cloze => {
@@ -68,6 +70,44 @@ pub(super) fn choice_round(ctx: &GenCtx, id: i64, w: &WordCard, shown: Shown) ->
         },
         "choice",
     )
+}
+
+/// The meaning, and nothing to pick the word from. With a sentence it is
+/// missing from, if there is one that has it as the dictionary does: the round
+/// asks for the word, and a form of it is another question. One that has it
+/// twice would give it away. `None` for a word that nobody could tell from
+/// another by its meaning and the hint.
+pub(super) fn write_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option<(Round, &'static str)> {
+    if ctx.content.has_a_double(w) {
+        return None;
+    }
+    let lemma = w.lemma.to_lowercase();
+    let gap = ctx.unused_examples(w.word_id, usize::MAX).take(3 * TRIES).find_map(|s| {
+        let en = s.en.filter(|en| !en.trim().is_empty())?;
+        let tokens = words_in(&s.es);
+        let mut places = tokens.iter().filter(|(_, token)| token.to_lowercase() == lemma);
+        let (start, token) = places.next().filter(|_| s.form == lemma)?;
+        if places.next().is_some() {
+            return None;
+        }
+        Some((s.id, format!("{}___{}", &s.es[..*start], &s.es[start + token.len()..]), en))
+    });
+    ctx.used_sentences.extend(gap.as_ref().map(|(sentence, ..)| *sentence));
+    let (sentence_es, sentence_en) = gap.map(|(_, es, en)| (es, en)).unzip();
+    Some((
+        Round::Write {
+            id,
+            word_id: w.word_id,
+            meaning: gloss_of(w, &ctx.definition_lang),
+            sentence_es,
+            sentence_en,
+            // "a" would be the whole answer
+            hint: if lemma.chars().count() == 1 { "_".into() } else { hint(&w.lemma) },
+            audio_base64: ctx.audio(&w.lemma),
+            answer: w.lemma.clone(),
+        },
+        "write",
+    ))
 }
 
 /// Hear the word, pick it out. `None` without a speech engine: there would be

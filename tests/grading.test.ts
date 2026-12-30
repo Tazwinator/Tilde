@@ -2,7 +2,7 @@
 // Frontend unit tests: `npm test` (Node's built-in runner).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { grade, gradeForm, norm, wroteWord } from "../src/lib/grading.ts";
+import { grade, gradeForm, gradeWord, norm, wroteWord } from "../src/lib/grading.ts";
 
 test("ñ is its own letter", () => {
   assert.equal(grade("ano", "año"), "wrong");
@@ -40,6 +40,18 @@ test("a dictation looks for the practised word, not the whole sentence", () => {
   assert.equal(wroteWord("tres anos", "años", "Tres años."), false);
   // not a word of the sentence as it stands: the whole sentence decides
   assert.equal(wroteWord("da me lo", "dame", "Dámelo."), null);
+});
+
+test("a word may come with an article, right or not", () => {
+  assert.equal(gradeWord("perro", "perro"), "right");
+  assert.equal(gradeWord("El perro", "perro"), "right");
+  assert.equal(gradeWord("el mano", "mano"), "right");
+  assert.equal(gradeWord("un arbol", "árbol"), "accents");
+  assert.equal(gradeWord("el gato", "perro"), "wrong");
+  // the article alone is still a word like any other
+  assert.equal(gradeWord("la", "la"), "right");
+  assert.equal(gradeWord("el", "la"), "wrong");
+  assert.equal(gradeWord("mi perro", "perro"), "wrong");
 });
 
 test("an accent makes a verb form wrong only if that is another form", () => {

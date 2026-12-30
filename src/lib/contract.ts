@@ -89,6 +89,7 @@ export type Round =
   | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
+  | ({ type: "write"; id: number; wordId: number; meaning: string; sentenceEs: string | null; sentenceEn: string | null; answer: string; hint: string; audioBase64: string | null })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });

@@ -1202,6 +1202,7 @@ test("every round type has its reveal time", () => {
     listen: 700,
     match: 600,
     build: 900,
+    write: 1200,
     conjugation: 900,
     listen_type: 900,
   });

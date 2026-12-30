@@ -90,6 +90,7 @@ export const GAME_LABELS: Record<string, string> = {
   match: "Parejas",
   build: "Construir",
   cloze: "Huecos",
+  write: "Escribir",
   article: "El o la",
   phrase: "Frases hechas",
   conjugation: "Conjugación",

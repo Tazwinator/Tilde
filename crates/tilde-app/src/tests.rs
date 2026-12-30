@@ -223,6 +223,16 @@ fn round_wire_format_matches_contract_ts() {
             hint: String::new(),
             twins: vec![],
         },
+        Round::Write {
+            id: 0,
+            word_id: 1,
+            meaning: String::new(),
+            sentence_es: None,
+            sentence_en: None,
+            answer: String::new(),
+            hint: String::new(),
+            audio_base64: None,
+        },
         Round::Speak { id: 0, word_id: 1, sentence_es: String::new(), sentence_en: None, audio_base64: None },
         Round::ReviewCard {
             id: 0,
@@ -464,6 +474,7 @@ fn quizzed(round: &Round) -> Vec<i64> {
         | Round::Cloze { word_id, .. }
         | Round::Article { word_id, .. }
         | Round::Conjugation { word_id, .. }
+        | Round::Write { word_id, .. }
         | Round::Speak { word_id, .. }
         | Round::ReviewCard { word_id, .. } => vec![*word_id],
     }

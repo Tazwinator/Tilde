@@ -36,6 +36,16 @@ export function grade(typed: string, answer: string): Verdict {
 }
 
 /**
+ * grade() for a single word. Whoever writes "el perro" for "perro" knows the
+ * word, and has said more than was asked. Whether it is "el" is a question of
+ * its own, asked elsewhere.
+ */
+export function gradeWord(typed: string, answer: string): Verdict {
+  const verdict = grade(typed, answer);
+  return verdict === "wrong" ? grade(norm(typed).replace(/^(el|la|los|las|un|una|unos|unas) /, ""), answer) : verdict;
+}
+
+/**
  * Whether `form`, the word a dictation practises, is in what was typed, so
  * that a slip in some other word of the sentence isn't held against this one.
  * Accents don't count, as in the sentence as a whole. Null when the sentence
