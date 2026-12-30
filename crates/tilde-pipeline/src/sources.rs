@@ -222,7 +222,8 @@ pub fn check(pins: &Pins) {
 }
 
 fn upstream_date(source: &Source) -> Option<String> {
-    let response = ureq::head(source.origins[0])
+    let response = agent()
+        .head(source.origins[0])
         .header("user-agent", AGENT)
         .call()
         .ok()?;
@@ -232,12 +233,46 @@ fn upstream_date(source: &Source) -> Option<String> {
 
 const AGENT: &str = "tilde-pipeline/0.3";
 
+/// Trusts the certificates this machine trusts, as curl does.
+fn agent() -> ureq::Agent {
+    let tls = ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .tls_config(tls)
+        // `get` follows them
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .build()
+        .into()
+}
+
+/// Release files are a redirect away. ureq reads the redirect's own body
+/// before it follows it, and fails on an empty one sent in chunks.
+fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
+    let mut at = url.to_string();
+    for _ in 0..5 {
+        let response = agent()
+            .get(&at)
+            .header("user-agent", AGENT)
+            .call()
+            .map_err(|e| format!("{url}: {e}"))?;
+        if !response.status().is_redirection() {
+            return Ok(response);
+        }
+        at = response
+            .headers()
+            .get("location")
+            .and_then(|to| to.to_str().ok())
+            .ok_or_else(|| format!("{url}: a redirect to nowhere"))?
+            .to_string();
+    }
+    Err(format!("{url}: too many redirects"))
+}
+
 /// Straight to disk: the largest of these is 3 GB.
 fn download(url: &str, to: &Path) -> Result<(), String> {
-    let response = ureq::get(url)
-        .header("user-agent", AGENT)
-        .call()
-        .map_err(|e| format!("{url}: {e}"))?;
+    let response = get(url)?;
     let part = PathBuf::from(format!("{}.part", to.display()));
     let mut file = File::create(&part).map_err(|e| format!("create {}: {e}", part.display()))?;
     std::io::copy(&mut response.into_body().into_reader(), &mut file)
