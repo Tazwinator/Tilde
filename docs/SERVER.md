@@ -99,7 +99,9 @@ Every night at about 05:00 it fetches `master`. If there is something new:
    there is a newer one.
 
 An update cuts off a session that is being played. What was already
-answered is saved, and the page says what happened.
+answered is saved, and the page says what happened. A page that was open
+meanwhile, on a computer or a phone, loads the new version by itself the
+next time you go to another page in it or start a session.
 
 What an update does comes with the version that is being replaced: a change
 to `deploy/tilde-update` works from the update after the one that brings it.

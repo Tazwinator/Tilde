@@ -9,10 +9,16 @@
   import { forgetLegacySoundFlag, setSfxEnabled, sfx } from "$lib/sfx";
   import { unlockSpeaker } from "$lib/speaker";
   import { motion } from "$lib/motion";
+  import { loadNewest } from "$lib/newest";
   import { failure, reportError } from "$lib/errors.svelte";
   import { dismissToast, toasts } from "$lib/celebrate.svelte";
 
   let { children }: { children: Snippet } = $props();
+
+  // "enter" is the page being loaded: that one is the newest there is
+  afterNavigate(({ type }) => {
+    if (type !== "enter") void loadNewest();
+  });
 
   // a failed call nobody caught still gets said out loud, with a way out
   onMount(() => {

@@ -1092,8 +1092,12 @@ pub fn word_reset(state: &AppState, word_id: i64) -> Result<(), String> {
     if !in_content(state, word_id) {
         return Ok(());
     }
-    let conn = state.user.locked();
-    deck::reset(&conn, word_id).map_err(|e| db::user_error(&e))
+    let mut conn = state.user.locked();
+    db::in_transaction(&mut conn, |tx| {
+        deck::reset(tx, word_id)?;
+        deck::reset(tx, session::articles::subject(word_id))
+    })
+    .map_err(|e| db::user_error(&e))
 }
 
 // --- tts ---
