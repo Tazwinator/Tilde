@@ -60,6 +60,7 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   listen: 700,
   match: 600,
   build: 900,
+  write: 1200, // the word is said as the answer is given
   conjugation: 900,
   listen_type: 900,
 };

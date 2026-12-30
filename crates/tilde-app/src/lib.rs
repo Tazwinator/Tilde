@@ -626,6 +626,7 @@ fn match_round_id(r: &Round) -> i64 {
         | Round::Build { id, .. }
         | Round::Cloze { id, .. }
         | Round::Conjugation { id, .. }
+        | Round::Write { id, .. }
         | Round::Speak { id, .. }
         | Round::ReviewCard { id, .. } => *id,
     }

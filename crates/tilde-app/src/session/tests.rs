@@ -885,6 +885,12 @@ fn generated_sessions_keep_what_each_round_promises() {
                     Round::Build { tiles, answer, .. } => {
                         assert_ne!(graded_as(&tiles.join(" ")), graded_as(answer), "dealt solved: {tiles:?}");
                     }
+                    Round::Write { word_id, meaning, sentence_es, sentence_en, .. } => {
+                        assert!(!meaning.is_empty() && sentence_es.is_some() == sentence_en.is_some());
+                        let w = content.word(*word_id).unwrap();
+                        let spanish = lang == "es" && w.gloss_es.is_some();
+                        assert_eq!(Some(meaning), if spanish { w.gloss_es.as_ref() } else { w.gloss_en.as_ref() });
+                    }
                     Round::Match { pairs, .. } => {
                         assert_eq!(pairs.len(), 4);
                         for (i, a) in pairs.iter().enumerate() {
@@ -901,7 +907,7 @@ fn generated_sessions_keep_what_each_round_promises() {
             }
         }
     }
-    for ty in ["new_word", "choice", "listen", "listen_type", "cloze", "build", "conjugation", "match", "review_card", "article", "new_phrase", "phrase"] {
+    for ty in ["new_word", "choice", "listen", "listen_type", "cloze", "build", "write", "conjugation", "match", "review_card", "article", "new_phrase", "phrase"] {
         assert!(seen.get(ty).copied().unwrap_or(0) > 0, "no {ty} round in ten sessions: {seen:?}");
     }
 }
@@ -965,6 +971,75 @@ fn dictations(g: &Generated) -> Vec<(i64, &str)> {
 }
 
 #[test]
+fn a_word_to_write_is_not_on_the_screen() {
+    with_ctx(|ctx| {
+        let words = ctx.content.new_candidates(400, &HashSet::new());
+        for w in &words {
+            ctx.reader.meet(w.word_id);
+        }
+        let (mut asked, mut with_a_sentence) = (0, 0);
+        for w in &words {
+            let Some((Round::Write { sentence_es, sentence_en, answer, hint, .. }, "write")) = write_round(ctx, 0, w) else {
+                continue;
+            };
+            asked += 1;
+            assert_eq!((&answer, hint.chars().count()), (&w.lemma, w.lemma.chars().count()));
+            assert!(hint.starts_with(w.lemma.chars().next().unwrap()) != (hint == "_") && hint != answer, "{answer}: {hint}");
+            let Some((es, en)) = sentence_es.zip(sentence_en) else { continue };
+            with_a_sentence += 1;
+            assert!(!en.trim().is_empty() && es.matches("___").count() == 1, "{es}");
+            let shown = crate::reading::words_in(&es);
+            assert!(!shown.iter().any(|(_, token)| token.to_lowercase() == w.lemma.to_lowercase()), "{answer}: {es}");
+        }
+        assert!(asked > 330 && with_a_sentence > 220, "{asked} of {} words, {with_a_sentence} in a sentence", words.len());
+        // "the; them", l__: it could be either
+        for (lemma, has) in [("los", true), ("las", true), ("allí", true), ("casa", false), ("amar", false), ("amor", false)] {
+            let w = word(ctx.content, lemma);
+            assert_eq!(ctx.content.has_a_double(&w), has, "{lemma}");
+            assert_eq!(write_round(ctx, 0, &w).is_none(), has, "{lemma}");
+        }
+    });
+}
+
+#[test]
+fn multiple_choice_fades_as_a_word_sticks() {
+    let content = content();
+    let (dir, user) = fresh_user();
+    let speaking = voice(&dir.0);
+    let deck = content.new_candidates(80, &HashSet::new());
+    // how many in a hundred of the games about words that have stuck this
+    // well have their answer among others, in some deep sessions
+    let picked = |stability: f64| {
+        for w in &deck {
+            give_card(&user, w.word_id, stability);
+        }
+        let (mut games, mut picks) = (0, 0);
+        for _ in 0..12 {
+            let g = generate(SessionKind::Deep, false, &content, &user, &speaking, "en");
+            let new: HashSet<i64> = g.rounds.iter().filter_map(|r| if let Round::NewWord { word, .. } = r { Some(word.word_id) } else { None }).collect();
+            for round in &g.rounds {
+                match round {
+                    Round::Choice { word_id, grammar: None, phrase: None, .. }
+                    | Round::Cloze { word_id, grammar: None, phrase: None, .. }
+                    | Round::Listen { word_id, .. } if !new.contains(word_id) => (games, picks) = (games + 1, picks + 1),
+                    Round::Write { .. } | Round::Build { .. } | Round::ListenType { .. } => games += 1,
+                    Round::Match { pairs, .. } => {
+                        assert!(stability < 4.0 || pairs.iter().all(|p| new.contains(&p.word_id)), "a pair for a word that has stuck");
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert!(games > 50, "{games} games");
+        100 * picks / games
+    };
+    assert_eq!(picked(2.3), 100);
+    let (stuck, known) = (picked(5.0), picked(30.0));
+    assert!((25..=55).contains(&stuck), "{stuck} in a hundred for words that have stuck");
+    assert!((3..=28).contains(&known), "{known} in a hundred for words that are known");
+}
+
+#[test]
 fn a_word_is_heard_once_recognised_and_written_once_it_has_stuck() {
     let content = content();
     let (dir, user) = fresh_user();
@@ -991,7 +1066,7 @@ fn a_word_is_heard_once_recognised_and_written_once_it_has_stuck() {
     for g in kinds.map(session) {
         for (round, ty) in g.rounds.iter().zip(&g.round_types) {
             *seen.entry(ty).or_default() += 1;
-            assert!(!["build", "listen_type", "conjugation"].contains(ty), "{ty} for a word that hasn't stuck");
+            assert!(!["build", "write", "listen_type", "conjugation"].contains(ty), "{ty} for a word that hasn't stuck");
             if let Round::Listen { word_id, .. } | Round::Cloze { word_id, .. } = round {
                 assert!(met(*word_id), "{ty} for a word first shown in this session");
             }

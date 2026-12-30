@@ -82,7 +82,7 @@ impl Month {
         // some of every kind of round. Chance decides which one a word gets,
         // so this is well below the 15 or more that the rarest of the first
         // ten usually comes to
-        let kinds = ["choice", "recall", "listen", "cloze", "build", "listen_type", "conjugation", "match", "review_card", "article"];
+        let kinds = ["choice", "recall", "listen", "cloze", "build", "write", "listen_type", "conjugation", "match", "review_card", "article"];
         for (kinds, least) in [(&kinds[..], 6), (&["speak"], 4), (&["new_phrase", "phrase", "gap"], 2)] {
             for kind in kinds {
                 let n = self.rounds.get(*kind).copied().unwrap_or(0);
@@ -181,6 +181,7 @@ fn play_a_month(app: &TestApp) -> Month {
                 Round::Cloze { sentence_es, options, answer_index, .. } => {
                     Some(sentence_es.replace("___", &options[*answer_index as usize]))
                 }
+                Round::Write { sentence_es, answer, .. } => sentence_es.as_ref().map(|es| es.replace("___", answer)),
                 _ => None,
             };
             if let Some(sentence) = sentence {
@@ -212,7 +213,7 @@ fn play_a_month(app: &TestApp) -> Month {
                 let ready = match kind.as_str() {
                     "recall" | "listen" | "cloze" => recognised.contains_key(&word) || stability >= 10.0,
                     "article" => recognised.get(&word).is_some_and(|times| *times >= 2) || stability >= 10.0,
-                    "build" | "listen_type" | "conjugation" => stability >= 4.0,
+                    "build" | "write" | "listen_type" | "conjugation" => stability >= 4.0,
                     "speak" => stability >= 10.0,
                     _ => true,
                 };

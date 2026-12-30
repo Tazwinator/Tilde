@@ -29,6 +29,7 @@
   import ListenType from "$lib/components/rounds/ListenType.svelte";
   import Build from "$lib/components/rounds/Build.svelte";
   import Cloze from "$lib/components/rounds/Cloze.svelte";
+  import Write from "$lib/components/rounds/Write.svelte";
   import Conjugation from "$lib/components/rounds/Conjugation.svelte";
   import Speak from "$lib/components/rounds/Speak.svelte";
   import ReviewCard from "$lib/components/rounds/ReviewCard.svelte";
@@ -359,6 +360,8 @@
               <Build round={round} onAnswered={flow.answer} />
             {:else if round.type === "cloze"}
               <Cloze round={round} onAnswered={flow.answer} />
+            {:else if round.type === "write"}
+              <Write round={round} definitionLang={view.definitionLang} onAnswered={flow.answer} />
             {:else if round.type === "conjugation"}
               <Conjugation round={round} onAnswered={flow.answer} />
             {:else if round.type === "speak"}

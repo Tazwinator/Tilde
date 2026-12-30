@@ -280,7 +280,8 @@ when the next session ends.
      an intro card followed by a first quiz), games, conjugation drills and
      match rounds. The intro blocks come first; the rest is shuffled. Each
      word gets a game that it is ready for (`ladder.rs`), of the kind that
-     has come up least so far (`Mix`). One game in four is about an article
+     has come up least so far, and less often multiple choice the better it
+     has stuck (`Mix`). One game in four is about an article
      or a set phrase instead, once there are any to ask about.
    - `gen_reviews` (Solo repaso) serves only due cards, as review cards.
    - `gen_sidecar` serves choice, listening and dictation
@@ -291,6 +292,7 @@ when the next session ends.
    - `tricky::rounds` ("Palabras difíciles") goes over up to ten words the
      player keeps missing: a few cards, a question about each of those
      words, the next few, and at the end each word once more in another way.
+     A word that has stuck before is asked to be picked once and written once.
    - `gen_speaking` (Hablar) is eight sentences to say aloud, on the words
      the player knows best. Without a speech engine it has no rounds.
 
@@ -385,16 +387,22 @@ to both.
 - **Each word climbs a ladder** (`session/ladder.rs`), which says what it can
   be asked in. A miss that weakens it takes it back down.
 
-  | Rung | Reached | Rounds |
-  | --- | --- | --- |
-  | `Meet` | with its card | read the word and pick its meaning; match |
-  | `Hear` | answered right on an earlier day | also pick the word for a meaning, listening, cloze |
-  | `Make` | FSRS expects it to last four days | also build, dictation, and its forms if it is a verb |
-  | `Say` | ten days, or the player said they know it | also a sentence to say aloud |
+  | Rung | Reached | Rounds | Picked |
+  | --- | --- | --- | --- |
+  | `Meet` | with its card | read the word and pick its meaning; match | all |
+  | `Hear` | answered right on an earlier day | also pick the word for a meaning, listening, cloze; match | all |
+  | `Make` | FSRS expects it to last four days | also write the word, build, dictation, and its forms if it is a verb; no more match | 40 in 100 |
+  | `Say` | ten days, or the player said they know it | also a sentence to say aloud | 15 in 100 |
 
   A word that will last ten days is on the top rung whatever its history.
   Review cards are for every word. What a word can do from some rung on is
   asked with `>=`: there may be another rung above.
+- **Multiple choice fades as a word sticks.** The last column is how many of
+  a word's games in Quick, Standard and Deep have the answer on the screen
+  to be picked (`Rung::picked`, `Game::is_picked`). `Mix` draws for each
+  word whether it gets one of those, and takes the other kind only when the
+  word has no round of the kind it drew. The sidecar, the placement quiz and
+  the questions about articles, phrases and grammar are not part of this.
 - **The verb tenses open one at a time** (`tenses.rs`): presente, perfecto,
   pretérito, imperfecto, futuro, condicional, imperativo, subjuntivo. The
   present always is open. The player opens the others in Gramática, by
@@ -530,6 +538,12 @@ alone.
   gap. The gap is the token the example is linked by. The other two or
   three options are similar words in the same form (`similar_words`),
   without any the translation names.
+- **Write** (read the meaning, write the word) shows the first letter and
+  how many follow, so that *coche* isn't marked wrong for *automóvil*. A word
+  that this can't tell from another (*los* and *las*, "the") isn't asked for
+  this way (`ContentDb::has_a_double`). There is a sentence with a gap if one
+  has the word as the dictionary does, and once only. A missing accent is
+  forgiven and shown, and *el perro* is fine for *perro*.
 - **Build** tiles are never dealt in an order that is already graded as
   right (`build_tiles`). Other orders can be good Spanish too, so a miss
   says what Tilde expected and isn't held against the word.

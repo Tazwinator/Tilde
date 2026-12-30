@@ -25,6 +25,8 @@ test("every kind of question reads as what was asked", () => {
   assert.equal(asked("listen_type", { answer: "Ella come." }), "Una frase, de oído");
   assert.equal(asked("build", { sentenceEn: "She eats.", answer: "Ella come." }), "She eats.");
   assert.equal(asked("cloze", { sentenceEs: "Ella ___.", sentenceEn: "She eats.", ...OPTIONS }), "Ella ___. · She eats.");
+  assert.equal(asked("write", { meaning: "to eat", sentenceEs: "Quiero ___.", sentenceEn: "I want to eat.", answer: "comer" }), "Escribir «to eat» · Quiero ___.");
+  assert.equal(asked("write", { meaning: "to eat", sentenceEs: null, sentenceEn: null, answer: "comer" }), "Escribir «to eat»");
   assert.equal(asked("article", { noun: "mano", gloss: "hand", article: "la" }), "¿«El» o «la»? ___ mano · hand");
   // a question about a set phrase has the shape of one about a word
   const phrase = { phrase: { es: "a veces", en: "sometimes" }, options: ["sometimes", "always"], answerIndex: 0 };
@@ -71,5 +73,6 @@ test("the reasons on offer fit the round", () => {
   // the player graded that one
   assert.deepEqual(reasons("review_card"), []);
   assert.match(reasonsFor("conjugation").at(-1).label, /escribir/);
+  assert.match(reasonsFor("write").at(-1).label, /escribir/);
   assert.match(reasonsFor("match").at(-1).label, /pulsar/);
 });

@@ -42,7 +42,7 @@ pub fn correct_answer_of(round: &Round) -> Option<String> {
         Round::ListenType { answer, .. } => Some(answer.clone()),
         Round::Build { answer, .. } => Some(answer.clone()),
         Round::Cloze { options, answer_index, .. } => options.get(*answer_index as usize).cloned(),
-        Round::Conjugation { answer, .. } => Some(answer.clone()),
+        Round::Conjugation { answer, .. } | Round::Write { answer, .. } => Some(answer.clone()),
         Round::Article { article, noun, .. } => Some(format!("{article} {noun}")),
         _ => None,
     }

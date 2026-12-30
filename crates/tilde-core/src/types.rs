@@ -219,6 +219,22 @@ pub enum Round {
         grammar: Option<GrammarNote>,
         phrase: Option<PhraseCard>,
     },
+    /// Write the word for a meaning, with nothing to pick it from.
+    Write {
+        id: i64,
+        word_id: i64,
+        /// In English, or the Spanish definition, as in `Choice`.
+        meaning: String,
+        /// A sentence with a gap for the word, and what it says in English:
+        /// both or neither.
+        sentence_es: Option<String>,
+        sentence_en: Option<String>,
+        /// The word as the dictionary has it.
+        answer: String,
+        hint: String,
+        /// The word, for when it has been answered.
+        audio_base64: Option<String>,
+    },
     /// Conjugate a verb: "tú ___ (hablar, presente)".
     Conjugation {
         id: i64,

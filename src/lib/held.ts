@@ -10,7 +10,7 @@ export interface Reason {
 }
 
 const HEARD: readonly Round["type"][] = ["listen", "listen_type"];
-const TYPED: readonly Round["type"][] = ["listen_type", "conjugation"];
+const TYPED: readonly Round["type"][] = ["listen_type", "write", "conjugation"];
 
 /** The reasons that make sense for a round; none for a card the player graded. */
 export function reasonsFor(type: Round["type"]): Reason[] {

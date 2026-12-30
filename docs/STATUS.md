@@ -11,9 +11,10 @@ Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. There are grammar lessons and mini stories, and of each
-only the first is written: the plan has two stories for each of the three
-levels. The sections below say what changed.
+keep being missed. Multiple choice gives way to writing as a word sticks.
+There are grammar lessons and mini stories, and of each only the first is
+written: the plan has two stories for each of the three levels. The sections
+below say what changed.
 
 ## What the round of fixes covered
 
@@ -140,6 +141,27 @@ are as they are.
   Anki has the same hour. A word is due from the start of its day, or
   practising a little earlier each day would find nothing to review. Cards
   from before keep the date they had until their next answer.
+- **Multiple choice fades, and isn't gone.** It is a kind start for a new
+  word, but a right pick among four says little about knowing one, and FSRS
+  took it for as much as any answer. A simulated learner played the real app
+  in each of eight ways, under several guesses about how memory works. After
+  four months with what is built, Tilde thinks 3.6 points too well of a
+  word, not 5.5, and 304 words are remembered a month after the last
+  session, not 298 (of 363), for 4 % more time. Should picking teach as much
+  as recalling, as many are remembered either way. After eight months the
+  ways differ by a word or two in a hundred, the better estimate stays, and
+  more words wait for review at one session a day (124 of 723, not 73).
+  Without multiple choice a session took 15 % longer and a quarter of the
+  first answers were misses, for no more words. The learner is made up: it
+  can't say whether writing a word teaches how to write it, which is a
+  reason of its own.
+- **A right pick still counts in full.** Graded as "hard", it made Tilde's
+  estimate about exact. But FSRS then takes the words for difficult ones, and
+  after four months over a hundred were waiting for review, not eleven, for
+  two more remembered. "Hard" only for words that have stuck changed next to
+  nothing, since they are seldom picked now.
+- **The word to write is the one in the dictionary**, never a form of it.
+  Forms are for the conjugation rounds, and one round should ask one thing.
 - **FSRS runs on its standard settings, for now.** It has 21 numbers for how
   memory fades, worked out from many other learners, and can work out the
   player's own from `reviews`. That takes several hundred reviews to be worth

@@ -51,6 +51,9 @@ export function describeDisputed(d: Disputed): DisputedText {
     case "cloze":
       asked = both(text(q.sentenceEs), text(q.sentenceEn));
       break;
+    case "write":
+      asked = both(`Escribir «${text(q.meaning)}»`, text(q.sentenceEs));
+      break;
     case "conjugation":
       asked = `${text(q.person)} ___ (${text(q.verb)} · ${text(q.tense)})`;
       break;

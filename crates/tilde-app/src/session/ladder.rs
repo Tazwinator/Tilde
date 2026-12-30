@@ -1,6 +1,7 @@
 //! How far the player is with each word, and what it may be asked in: first
 //! they recognise it, then they hear it and miss it in a sentence, and only
-//! once it has stuck do they write with it.
+//! once it has stuck do they write with it. From there on multiple choice
+//! fades: it is a kind way to meet a word, and little proof that it is known.
 
 use crate::day;
 use rusqlite::Connection;
@@ -27,8 +28,8 @@ pub enum Rung {
     /// Recognised on an earlier day: hear it, find it for its meaning, fill
     /// it in.
     Hear,
-    /// It has stuck for some days: build sentences, write them down, use its
-    /// forms.
+    /// It has stuck for some days: write it, build sentences, write them down,
+    /// use its forms.
     Make,
     /// They know it: say it in a sentence of their own voice.
     Say,
@@ -46,6 +47,8 @@ pub enum Game {
     Listen,
     Cloze,
     Build,
+    /// Read the meaning, write the word.
+    Write,
     Dictation,
     /// Read a sentence aloud, and compare.
     Speak,
@@ -56,8 +59,17 @@ impl Rung {
         match self {
             Rung::Meet => &[Game::Read],
             Rung::Hear => &[Game::Recall, Game::Listen, Game::Cloze],
-            Rung::Make => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Dictation],
-            Rung::Say => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Dictation, Game::Speak],
+            Rung::Make => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Write, Game::Dictation],
+            Rung::Say => &[Game::Recall, Game::Listen, Game::Cloze, Game::Build, Game::Write, Game::Dictation, Game::Speak],
+        }
+    }
+
+    /// How many in a hundred of its games let the player pick the answer.
+    pub fn picked(self) -> u64 {
+        match self {
+            Rung::Meet | Rung::Hear => 100,
+            Rung::Make => 40,
+            Rung::Say => 15,
         }
     }
 
@@ -69,10 +81,16 @@ impl Rung {
 }
 
 impl Game {
+    /// Whether the answer is there to be picked, among others.
+    pub fn is_picked(self) -> bool {
+        matches!(self, Game::Read | Game::Recall | Game::Listen | Game::Cloze)
+    }
+
     /// How often it comes up next to the others. The rounds that few words
     /// are ready for come up more, for those that are.
     pub fn weight(self) -> f64 {
         match self {
+            Game::Write => 3.0,
             Game::Build | Game::Dictation | Game::Speak => 2.0,
             _ => 1.0,
         }
@@ -177,8 +195,13 @@ mod tests {
         for (lower, higher) in [(Rung::Hear, Rung::Make), (Rung::Make, Rung::Say)] {
             assert!(lower.games().iter().all(|game| higher.games().contains(game)));
         }
-        let writing = [Game::Build, Game::Dictation];
+        let writing = [Game::Build, Game::Write, Game::Dictation];
         assert!(!Rung::Hear.games().iter().any(|game| writing.contains(game)));
         assert!(!Rung::Make.games().contains(&Game::Speak));
+        // a rung that lets nothing be picked would need a game for the rest
+        for rung in [Rung::Meet, Rung::Hear, Rung::Make, Rung::Say] {
+            assert_eq!(rung.picked() < 100, rung.games().contains(&Game::Write), "{rung:?}");
+        }
+        assert!(Rung::Hear.picked() > Rung::Make.picked() && Rung::Make.picked() > Rung::Say.picked());
     }
 }
