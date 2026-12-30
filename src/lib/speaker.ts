@@ -12,13 +12,22 @@ let element: HTMLAudioElement | null = null;
 // element plays now.
 let latest = 0;
 
-/** Plays a base64 wav in place of whatever is playing; null when it can't be. */
-export function startClip(base64: string): Clip | null {
+/**
+ * Plays a base64 wav in place of whatever is playing; null when it can't be.
+ * `done` hears whether it was played to its end, and nothing once the clip
+ * has been replaced by another.
+ */
+export function startClip(base64: string, done?: (heard: boolean) => void): Clip | null {
   try {
     const el = (element ??= new Audio());
     const mine = ++latest;
+    const over = (heard: boolean) => {
+      if (mine === latest) done?.(heard);
+    };
+    el.onended = () => over(true);
     el.src = `data:audio/wav;base64,${base64}`;
     void el.play().catch((e: unknown) => {
+      over(false);
       // AbortError: pausing a clip before it has started, or starting
       // another, rejects its play(), and that was us. NotAllowedError: a
       // browser makes no sound on a page nobody has touched yet, such as a

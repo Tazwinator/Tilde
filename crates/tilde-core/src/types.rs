@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 pub const TARGET_LANG: &str = "es";
 
 /// A text and its English.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bilingual {
     pub es: String,
@@ -444,6 +444,84 @@ pub struct LessonDone {
     pub id: String,
     /// The key of the tense that it opened just now.
     pub opened: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Stories
+// ---------------------------------------------------------------------------
+
+/// A story, as the list of them has it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryInfo {
+    pub id: String,
+    pub title: Bilingual,
+    /// What it is about, in a line or two.
+    pub about: Bilingual,
+    /// It is written for a player who has met about this many words.
+    pub level: i64,
+    /// How long it is, in words.
+    pub words: i64,
+    /// The share of those words that the player has met, 0 to 1. Names are
+    /// among them: there is nothing to know about "Luis".
+    pub known: f64,
+    /// The tenses it uses that the player doesn't have open.
+    pub closed_tenses: Vec<String>,
+    /// It is an easy read by now. Advice: any story can be opened.
+    pub ready: bool,
+    /// When the player last got to its end, in Unix seconds.
+    pub finished_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Story {
+    pub info: StoryInfo,
+    /// The text: the sentences of each paragraph.
+    pub paragraphs: Vec<Vec<StorySentence>>,
+    /// Every word that can be tapped, once.
+    pub words: Vec<WordHit>,
+    pub questions: Vec<StoryQuestion>,
+    pub audio_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorySentence {
+    pub es: String,
+    pub en: String,
+    /// `es`, cut up.
+    pub pieces: Vec<StoryPiece>,
+}
+
+/// A word, or what stands between two of them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryPiece {
+    pub text: String,
+    /// None for a name, a space or a comma.
+    pub word_id: Option<i64>,
+    /// What it means here, where that isn't what the dictionary says, with
+    /// the words that mean it together ("buenas noches").
+    pub note: Option<Bilingual>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryQuestion {
+    pub question: Bilingual,
+    pub options: Vec<Bilingual>,
+    pub answer_index: i32,
+    /// The sentence of the story that answers it.
+    pub because: Bilingual,
+}
+
+/// What finishing a story earned.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoryDone {
+    pub xp: i64,
+    pub level_up: Option<LevelInfo>,
 }
 
 // ---------------------------------------------------------------------------

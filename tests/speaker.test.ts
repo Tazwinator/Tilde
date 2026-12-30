@@ -67,3 +67,22 @@ test("stopping a clip leaves alone the one that took its place", () => {
   dos.stop();
   assert.equal(el.paused, true);
 });
+
+test("whoever starts a clip hears when it is over, unless another took its place", async () => {
+  tap(unlockSpeaker);
+  const [el] = phone.elements;
+  const heard = [];
+  startClip("uno", (whole) => heard.push(["uno", whole]));
+  startClip("dos", (whole) => heard.push(["dos", whole]));
+  el.onended();
+  assert.deepEqual(heard, [["dos", true]]);
+});
+
+test("a clip that the browser refuses is over at once", async () => {
+  phone.elements.length = 0;
+  const fresh = await import("../src/lib/speaker.ts?fresh");
+  const heard = [];
+  fresh.startClip("uno", (whole) => heard.push(whole));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(heard, [false]);
+});

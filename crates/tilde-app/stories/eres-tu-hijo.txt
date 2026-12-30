@@ -1,0 +1,226 @@
+# The first story of the first level. What the lines mean is in
+# docs/ARCHITECTURE.md, "Stories".
+title: ¿Eres tú, hijo?
+= Is that you, son?
+about: Todas las noches, una mujer llama a Luis. Pero Luis no es su hijo.
+= Every night, a woman calls Luis. But Luis is not her son.
+level: 150
+tenses: presente
+
+-- story
+
+Luis vive solo en una casa pequeña.
+= Luis lives alone in a small house.
+Tiene un buen trabajo, pero pocos amigos.
+= He has a good job, but few friends.
+Por las noches no habla con nadie.
+= At night he doesn't talk to anyone.
+~ por las noches: at night
+
+Una noche, a las diez, una mujer llama por teléfono.
+= One night, at ten o'clock, a woman phones.
+~ a las diez: at ten o'clock
+~ por teléfono: on the phone
+
+—¿Sí?
+= "Hello?"
+~ sí: hello? (on the phone)
+
+—¿Eres tú, hijo?
+= "Is that you, son?"
+
+—No, señora.
+= "No, madam."
+Yo no soy su hijo.
+= "I'm not your son."
+~ su: your (she is «usted»)
+
+—¿No?
+= "No?"
+Bueno, pues buenas noches.
+= "Well, good night then."
+~ bueno: well
+~ buenas noches: good night
+
+Pero la mujer vuelve a llamar.
+= But the woman calls again.
+~ vuelve a llamar: calls again
+Llama todas las noches, siempre a la misma hora.
+= She calls every night, always at the same time.
+~ todas las noches: every night
+~ a la misma hora: at the same time
+
+—¿Qué tal el día, hijo?
+= "How was your day, son?"
+~ qué tal: how is, how was
+
+—Señora, no soy su hijo.
+= "Madam, I'm not your son."
+~ su: your (she is «usted»)
+Me llamo Luis.
+= "My name is Luis."
+~ me llamo: my name is
+
+—Bueno, Luis.
+= "All right, Luis."
+~ bueno: all right
+¿Y qué tal el día?
+= "So how was your day?"
+~ qué tal: how is, how was
+
+Luis piensa un momento.
+= Luis thinks for a moment.
+
+—Bien —dice—.
+= "Fine," he says.
+Pero tengo mucho trabajo.
+= "But I have a lot of work."
+
+Ahora hablan todas las noches.
+= Now they talk every night.
+~ todas las noches: every night
+Hablan de la vida, de la gente y de sus cosas.
+= They talk about life, about people and about their own things.
+~ sus: their
+Ella siempre le dice «hijo», y Luis ya no dice que no.
+= She always calls him "son", and Luis no longer says no.
+~ le dice: calls him
+~ ya no: no longer
+Le gusta hablar con ella.
+= He likes talking to her.
+~ le gusta: he likes (it is pleasing to him)
+
+Pero una noche la mujer no llama.
+= But one night the woman doesn't call.
+
+Luis mira la hora.
+= Luis looks at the time.
+Ya son más de las diez.
+= It's already past ten.
+~ más de las diez: past ten o'clock
+Luis piensa: «¿Le pasa algo? ¿Está bien?».
+= Luis thinks: "Is something wrong with her? Is she all right?"
+~ le pasa algo: something is wrong with her
+~ está: is she
+No sabe su nombre, pero puede hacer una cosa: esta noche llama él.
+= He doesn't know her name, but there is one thing he can do: tonight he is the one who calls.
+~ su: her
+~ esta noche: tonight
+
+—¿Señora?
+= "Madam?"
+Soy yo, Luis.
+= "It's me, Luis."
+~ soy yo: it's me
+¿Está bien?
+= "Are you all right?"
+~ está: are you (to somebody you call «usted»)
+
+—Muy bien, hijo.
+= "Very well, son."
+¡Esta vez me llamas tú a mí!
+= "This time you're calling me!"
+~ esta vez: this time
+
+—Usted sabe que no soy su hijo, ¿verdad?
+= "You know that I'm not your son, don't you?"
+~ su: your (she is «usted»)
+~ verdad: don't you?, right?
+
+—Claro que lo sé —dice ella—.
+= "Of course I know," she says.
+~ claro que: of course
+Yo no tengo hijos.
+= "I don't have any children."
+~ hijos: children
+
+—¿No?
+= "No?"
+¿Y entonces por qué me llama?
+= "Then why do you call me?"
+~ por qué: why
+
+—Porque estoy sola, Luis.
+= "Because I'm alone, Luis."
+Como tú.
+= "Like you."
+
+Luis no sabe qué decir.
+= Luis doesn't know what to say.
+
+—¿Y cómo se llama?
+= "And what's your name?"
+~ cómo se llama: what's your name? (to somebody you call «usted»)
+
+—Carmen.
+= "Carmen."
+
+—Pues hasta mañana, Carmen.
+= "See you tomorrow, then, Carmen."
+~ hasta mañana: see you tomorrow
+
+—Buenas noches, hijo.
+= "Good night, son."
+~ buenas noches: good night
+~ hijo: son; in Spain, also what older people call somebody they are fond of
+
+-- questions
+
+¿Cómo es la vida de Luis?
+= What is Luis's life like?
+- Tiene muchos amigos.
+= He has many friends.
++ Tiene trabajo, pero está solo.
+= He has work, but he is alone.
+- No tiene trabajo.
+= He has no work.
+@ Tiene un buen trabajo, pero pocos amigos.
+
+¿Por qué mira Luis la hora?
+= Why does Luis look at the time?
++ Porque la mujer no llama.
+= Because the woman doesn't call.
+- Porque tiene mucho trabajo.
+= Because he has a lot of work.
+- Porque quiere salir de casa.
+= Because he wants to go out.
+@ Pero una noche la mujer no llama.
+
+¿Por qué llama Carmen a Luis?
+= Why does Carmen call Luis?
+- Porque él es su hijo.
+= Because he is her son.
+- Porque necesita dinero.
+= Because she needs money.
++ Porque está sola.
+= Because she is alone.
+@ —Porque estoy sola, Luis.
+
+-- words
+
+-: Luis Carmen
+amigo: amigos
+bueno: buen buenas
+cosa: cosas
+decir: dice
+estar: está estoy
+este: esta
+gustar: gusta
+hablar: habla hablan
+hijo: hijos
+llamar: llama llamas llamo
+mirar: mira
+mismo: misma
+noche: noches
+pasar: pasa
+pensar: piensa
+pequeño: pequeña
+poco: pocos
+poder: puede
+saber: sabe sé
+ser: eres son soy
+solo: sola
+tener: tengo tiene
+todo: todas
+vivir: vive
+volver: vuelve

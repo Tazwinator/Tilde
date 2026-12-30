@@ -6,8 +6,9 @@
   import { lessonToPropose } from "$lib/lessons";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
+  import { storyToPropose } from "$lib/stories";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
-  import type { Badge, LessonInfo, Profile, TenseInfo } from "$lib/contract";
+  import type { Badge, LessonInfo, Profile, StoryInfo, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
   let badges = $state<Badge[]>([]);
@@ -15,6 +16,8 @@
   let tense = $state<TenseInfo | null>(null);
   // and a lesson they can read
   let lesson = $state<LessonInfo | null>(null);
+  // a story that is an easy read by now
+  let story = $state<StoryInfo | null>(null);
   let loaded = $state(false);
 
   const CARDS = [
@@ -31,11 +34,18 @@
   });
 
   async function load() {
-    const [p, b, t, l] = await Promise.all([api.profile(), api.listBadges(), api.listTenses(), api.listLessons()]);
+    const [p, b, t, l, s] = await Promise.all([
+      api.profile(),
+      api.listBadges(),
+      api.listTenses(),
+      api.listLessons(),
+      api.listStories(),
+    ]);
     profile = p;
     badges = b;
     tense = tenseToPropose(t);
     lesson = lessonToPropose(l);
+    story = storyToPropose(s);
     loaded = true;
     if (await api.placementStatus() === null) {
       goto("/placement");
@@ -48,7 +58,7 @@
   }
 </script>
 
-{#snippet proposal(href: string, title: string, text: string)}
+{#snippet proposal(emoji: string, href: string, title: string, text: string)}
   <button
     class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
     onclick={() => {
@@ -56,7 +66,7 @@
       void goto(href);
     }}
   >
-    <span class="text-4xl" aria-hidden="true">🧩</span>
+    <span class="text-4xl" aria-hidden="true">{emoji}</span>
     <span class="min-w-0 flex-1">
       <span class="block text-xl font-extrabold">{title}</span>
       <span class="block text-lg text-white/80">{text}</span>
@@ -169,6 +179,7 @@
       waits for it -->
     {#if lesson}
       {@render proposal(
+        "🧩",
         `/grammar/lesson?id=${encodeURIComponent(lesson.id)}`,
         "Una lección nueva",
         `«${lesson.title.es}». Ya conoces sus palabras.`,
@@ -176,9 +187,20 @@
     {:else if tense}
       {@const texts = TENSE_TEXTS[tense.key]}
       {@render proposal(
+        "🧩",
         "/grammar",
         `Un tiempo nuevo: ${texts.name.es.toLowerCase()}`,
         `«${texts.example.es}» Ya tienes palabras para usarlo.`,
+      )}
+    {/if}
+
+    <!-- A story that is an easy read by now, until it has been read -->
+    {#if story}
+      {@render proposal(
+        "📖",
+        `/stories?id=${encodeURIComponent(story.id)}`,
+        `Una historia para ti: ${story.title.es}`,
+        "Ya conoces casi todas sus palabras.",
       )}
     {/if}
 

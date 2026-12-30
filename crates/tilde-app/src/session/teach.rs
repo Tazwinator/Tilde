@@ -44,3 +44,27 @@ impl NextWords {
         thing.or_else(|| ready(&self.common)).or_else(|| self.common.first().cloned())
     }
 }
+
+/// The first `n` words that a player who starts from nothing is taught, one
+/// after another, if they open each tense when they are advised to. It is
+/// what a story for so many words is written with.
+#[cfg(test)]
+pub fn first_words(content: &ContentDb, n: usize) -> Vec<WordCard> {
+    use crate::tenses::{TenseSet, TENSES};
+    let index = content.reading();
+    let mut words: Vec<WordCard> = Vec::with_capacity(n);
+    while words.len() < n {
+        // until the next tense opens
+        let (open, later): (Vec<_>, Vec<_>) = TENSES.iter().partition(|t| t.words as usize <= words.len());
+        let open = open.iter().fold(TenseSet::NONE, |set, t| set.with(TenseSet::of(t.key)));
+        let until = later.first().map_or(n, |t| n.min(t.words as usize));
+        let mut reader = Reader::new(&index, words.iter().map(|w| w.word_id).collect(), open);
+        let mut next = NextWords::new(content, &reader, until - words.len());
+        while words.len() < until {
+            let word = next.next(&reader).expect("the dictionary has more words than any level");
+            reader.meet(word.word_id);
+            words.push(word);
+        }
+    }
+    words
+}

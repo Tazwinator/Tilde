@@ -9,6 +9,7 @@ use std::time::Duration;
 mod articles_phrases;
 mod lessons;
 mod progression;
+mod stories;
 mod tenses;
 mod tricky_words;
 mod undo;
@@ -2709,6 +2710,8 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         round_undo(app.state(), start.session_id, match_round_id(&start.rounds[i]), Some(UndoReason::AlsoRight)).unwrap();
         let disputed = serde_json::to_value(&disputed_list(app.state())[0]).unwrap();
         let tenses = serde_json::to_value(tenses_list(app.state())).unwrap();
+        let id = stories_list(app.state()).remove(0).id;
+        let story = serde_json::to_value(story_get(app.state(), id.clone()).unwrap()).unwrap();
         let check = tense_check_start(app.state(), "futuro".into()).unwrap();
         let summary = serde_json::to_value(session_finish(app.state(), check.session_id)).unwrap();
         let lesson = serde_json::to_value(lesson_get(app.state(), "ser-estar".into()).unwrap()).unwrap();
@@ -2726,6 +2729,13 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
             ("TenseCheck", summary["tenseCheck"].clone()),
             ("SessionSummary", summary),
             ("TenseInfo", tenses["tenses"][0].clone()),
+            ("StoryInfo", story["info"].clone()),
+            ("StorySentence", story["paragraphs"][0][0].clone()),
+            ("StoryPiece", story["paragraphs"][0][0]["pieces"][0].clone()),
+            ("StoryQuestion", story["questions"][0].clone()),
+            ("Bilingual", story["info"]["title"].clone()),
+            ("Story", story),
+            ("StoryDone", serde_json::to_value(story_finish(app.state(), id, 0, 0).unwrap()).unwrap()),
             ("TenseList", tenses),
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
             ("WordDetail", detail.clone()),

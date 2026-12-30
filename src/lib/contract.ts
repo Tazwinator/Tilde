@@ -219,6 +219,67 @@ export interface LessonDone {
   opened: string | null;
 }
 
+/** A story, as the list of them has it. */
+export interface StoryInfo {
+  id: string;
+  title: Bilingual;
+  /** what it is about, in a line or two */
+  about: Bilingual;
+  /** it is written for a player who has met about this many words */
+  level: number;
+  /** how long it is, in words */
+  words: number;
+  /** the share of those words that the player has met, 0 to 1; names are among them */
+  known: number;
+  /** the tenses it uses that aren't open, by their keys in tenses.ts */
+  closedTenses: string[];
+  /** it is an easy read by now; advice, as any story can be opened */
+  ready: boolean;
+  /** when the player last got to its end, in Unix seconds */
+  finishedAt: number | null;
+}
+
+export interface Story {
+  info: StoryInfo;
+  /** the text: the sentences of each paragraph */
+  paragraphs: StorySentence[][];
+  /** every word that can be tapped, once */
+  words: WordHit[];
+  questions: StoryQuestion[];
+  audioAvailable: boolean;
+}
+
+export interface StorySentence {
+  es: string;
+  en: string;
+  /** `es`, cut up */
+  pieces: StoryPiece[];
+}
+
+/** A word, or what stands between two of them. */
+export interface StoryPiece {
+  text: string;
+  /** null for a name, a space or a comma */
+  wordId: number | null;
+  /** what it means here, where that isn't what the dictionary says, with the
+   * words that mean it together ("buenas noches") */
+  note: Bilingual | null;
+}
+
+export interface StoryQuestion {
+  question: Bilingual;
+  options: Bilingual[];
+  answerIndex: number;
+  /** the sentence of the story that answers it */
+  because: Bilingual;
+}
+
+/** What finishing a story earned. */
+export interface StoryDone {
+  xp: number;
+  levelUp: LevelInfo | null;
+}
+
 export interface PlacementItem {
   wordId: number;
   lemma: string;

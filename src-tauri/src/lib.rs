@@ -11,8 +11,8 @@ use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
     BackupFolder, Badge, Disputed, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
-    Profile, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TenseList, TtsInfo, UndoReason,
-    WordDetail, WordHit,
+    Profile, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone,
+    StoryInfo, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
 };
 
 // ---------------------------------------------------------------------------
@@ -90,6 +90,21 @@ fn lesson_start(state: State<AppState>, id: String) -> Result<SessionStart, Stri
 }
 
 #[tauri::command(async)]
+fn stories_list(state: State<AppState>) -> Vec<StoryInfo> {
+    tilde_app::stories_list(&state)
+}
+
+#[tauri::command(async)]
+fn story_get(state: State<AppState>, id: String) -> Result<Story, String> {
+    tilde_app::story_get(&state, id)
+}
+
+#[tauri::command(async)]
+fn story_finish(state: State<AppState>, id: String, correct: usize, duration_ms: i64) -> Result<StoryDone, String> {
+    tilde_app::story_finish(&state, id, correct, duration_ms)
+}
+
+#[tauri::command(async)]
 fn placement_status(state: State<AppState>) -> Option<PlacementResult> {
     tilde_app::placement_status(&state)
 }
@@ -117,6 +132,11 @@ fn phrase_search(state: State<AppState>, query: String, limit: i64) -> Vec<Phras
 #[tauri::command(async)]
 fn word_detail(state: State<AppState>, word_id: i64) -> Option<WordDetail> {
     tilde_app::word_detail(&state, word_id)
+}
+
+#[tauri::command(async)]
+fn word_add(state: State<AppState>, word_id: i64) -> Result<(), String> {
+    tilde_app::word_add(&state, word_id)
 }
 
 #[tauri::command(async)]
@@ -343,12 +363,16 @@ pub fn run() {
             lessons_list,
             lesson_get,
             lesson_start,
+            stories_list,
+            story_get,
+            story_finish,
             placement_status,
             placement_start,
             placement_submit,
             word_search,
             phrase_search,
             word_detail,
+            word_add,
             word_mark_known,
             word_reset,
             tts_speak,

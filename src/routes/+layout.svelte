@@ -44,6 +44,7 @@
     { href: "/play", emoji: "🎮", label: "Jugar" },
     { href: "/explore", emoji: "🔍", label: "Explorar" },
     { href: "/grammar", emoji: "🧩", label: "Gramática" },
+    { href: "/stories", emoji: "📖", label: "Historias" },
     { href: "/sentences", emoji: "💬", label: "Frases" },
     { href: "/stats", emoji: "📈", label: "Estadísticas" },
     { href: "/settings", emoji: "⚙️", label: "Ajustes" },

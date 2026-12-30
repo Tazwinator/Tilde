@@ -45,6 +45,10 @@ on two evidence-based ideas:
 - **Tricky words** — up to ten words you keep missing, shown again and then
   asked in two ways. If you take one word for another, you see the two side
   by side.
+- **Mini stories** — short stories written with the first words you learn.
+  Each says how many of its words you know. Tap a word for its meaning, or
+  to add it to your words; see any sentence in English; have it read aloud;
+  and answer three questions at the end. The first one is there, more follow.
 - **Placement quiz** — ten questions, asked once, to mark the commonest
   words as known if you know them already. "No lo sé" beats guessing, and
   you can skip the quiz and start from zero.
