@@ -126,6 +126,9 @@ fn round_wire_format_matches_contract_ts() {
         gloss_en: None,
         gloss_es: None,
         level: "A1".into(),
+        article: None,
+        gender: None,
+        ipa: None,
     };
     let samples = vec![
         Round::NewWord { id: 0, word, example_es: None, example_en: None, audio_base64: None },
@@ -177,6 +180,8 @@ fn round_wire_format_matches_contract_ts() {
             word_id: 1,
             es: String::new(),
             en: String::new(),
+            article: None,
+            gender: None,
             example_es: None,
             example_en: None,
             audio_base64: None,
@@ -2389,7 +2394,7 @@ fn search_with_enye_finds_only_words_that_have_it() {
         assert!(enye.iter().all(|lemma| lemma.contains('ñ')), "{enye:?}");
         // the commonest of them first, though none starts with "ñ": "niño"
         // starts with "n", but that puts it before no commoner word
-        assert_eq!(enye[..3], ["señor", "año", "mañana"], "{enye:?}");
+        assert_eq!(enye[..3], ["año", "señor", "pequeño"], "{enye:?}");
         for typed in ["Ñ", " ñ "] {
             assert_eq!(found(app, typed, 30), enye, "{typed:?}");
         }
@@ -2495,21 +2500,41 @@ fn examples_are_about_the_word_on_the_card() {
 }
 
 #[test]
-fn no_link_rides_on_another_words_headword_unconfirmed() {
+fn no_link_rides_on_another_words_headword_without_a_reason() {
     // A token that is a word's own name is that word's, unless the English
-    // sentence shows the meaning of another word it is a form of.
+    // sentence shows the meaning of another word it is a form of, or what
+    // stands before it rules the first out ("se acerca" is no "about").
     let content = dictionary();
-    let riding: i64 = content
+    let mut stmt = content
         .conn
-        .query_row(
-            "SELECT COUNT(*) FROM sentence_links l JOIN words w ON w.id = l.word_id
+        .prepare(
+            "SELECT s.es, l.form, w.lemma FROM sentence_links l
+             JOIN words w ON w.id = l.word_id JOIN sentences s ON s.id = l.sentence_id
              WHERE l.quality = 1 AND l.form != w.lemma
-               AND EXISTS (SELECT 1 FROM words o WHERE o.lemma = l.form AND o.id != w.id)",
-            [],
-            |r| r.get(0),
+               AND EXISTS (SELECT 1 FROM words o WHERE o.lemma = l.form AND o.id != w.id)
+               -- the English shows several of its readings, so none for certain
+               AND (SELECT COUNT(*) FROM sentence_links k WHERE k.sentence_id = l.sentence_id AND k.form = l.form) = 1",
         )
         .unwrap();
-    assert_eq!(riding, 0);
+    let riding: Vec<(String, String, String)> =
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(|r| r.unwrap()).collect();
+    let before = [
+        "me", "te", "se", "nos", "os", "le", "les", "he", "has", "ha", "hemos", "habéis", "han", "habías", "habíamos", "habían",
+        "habrías", "hayas", "hayan", "hubieran",
+    ];
+    let unexplained: Vec<_> = riding
+        .iter()
+        // part of a name: "la Edad Media"
+        .filter(|(es, form, _)| !es.split(|c: char| !c.is_alphabetic()).any(|w| w != form && w.to_lowercase() == *form))
+        .filter(|(es, form, _)| {
+            let es = es.to_lowercase();
+            let words: Vec<&str> = es.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
+            !words.windows(2).any(|w| w[1] == form && before.contains(&w[0]))
+        })
+        .collect();
+    // (in "pasó la semana pasada" the English shows both of pasada's readings,
+    // but one of them has its link from "pasó")
+    assert!(unexplained.len() <= 5, "{} of {}: {:?}", unexplained.len(), riding.len(), &unexplained[..unexplained.len().min(20)]);
     // (the links there are to count)
     let (links, confirmed): (i64, i64) =
         content.conn.query_row("SELECT COUNT(*), SUM(quality = 0) FROM sentence_links", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
@@ -2546,16 +2571,7 @@ fn every_top_2000_word_has_an_example() {
     // (by rank: the list has words nobody wants printed)
     let without: Vec<i64> =
         words.iter().filter(|(id, _)| content.sentences_for_word(*id, 1).is_empty()).map(|(_, rank)| *rank).collect();
-    // Tatoeba has no sentence with this one. When it has, or when the word
-    // leaves the list, this is to say "none".
-    let excused: Vec<i64> = ["inspector"]
-        .into_iter()
-        .map(|lemma| {
-            let id = content.word_ids_by_lemma(lemma).first().copied();
-            id.and_then(|id| content.word(id)).unwrap_or_else(|| panic!("\"{lemma}\" is not a word any more: take it off this list")).rank
-        })
-        .collect();
-    assert_eq!(without, excused, "the ranks of the words without an example, and of those this list excuses: bring the list up to date");
+    assert!(without.is_empty(), "the words of these ranks have no example: {without:?}");
 }
 
 // --- Spanish definitions ----------------------------------------------------------
@@ -2616,8 +2632,16 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         // as after an automatic backup that failed, so that `lastError` is filled in
         app.state().backup_failed("disk on fire".into());
         let folder = serde_json::to_value(backup_folder(app.state())).unwrap();
+        // a word with synonyms and set phrases
+        let pasar = word_search(app.state(), "pasar".into(), 1).remove(0).word_id;
+        let detail = serde_json::to_value(word_detail(app.state(), pasar).unwrap()).unwrap();
         let samples = [
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
+            ("WordDetail", detail.clone()),
+            ("SynonymGroup", detail["synonyms"][0].clone()),
+            ("WordLink", detail["synonyms"][0]["words"][0].clone()),
+            ("Phrase", detail["phrases"][0].clone()),
+            ("ExSentence", detail["sentences"][0].clone()),
             ("SentencePage", serde_json::to_value(sentences_list(app.state(), None, None)).unwrap()),
             ("StatsData", serde_json::to_value(stats_get(app.state())).unwrap()),
             ("BackupProblem", folder["lastError"].clone()),

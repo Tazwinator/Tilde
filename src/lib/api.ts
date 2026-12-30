@@ -3,6 +3,7 @@ import type {
   BackupFolder,
   Badge,
   ImportReport,
+  Phrase,
   PlacementAnswer,
   PlacementItem,
   PlacementResult,
@@ -98,6 +99,11 @@ export const api = {
 
   async searchWords(query: string, limit = 50): Promise<WordHit[]> {
     return invoke<WordHit[]>("word_search", { query, limit });
+  },
+
+  /** Set phrases ("sin embargo"); none for a query of one word. */
+  async searchPhrases(query: string, limit = 8): Promise<Phrase[]> {
+    return invoke<Phrase[]>("phrase_search", { query, limit });
   },
 
   /** null for a word id the dictionary doesn't have. */

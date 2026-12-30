@@ -4,13 +4,14 @@
   import { api } from "$lib/api";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
-  import type { ConjRow, WordDetail, WordHit } from "$lib/contract";
-  import { glossText, posLabel } from "$lib/defs";
+  import type { ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
+  import { articleNote, glossText, posLabel } from "$lib/defs";
   import { dueIn } from "$lib/format";
   import { createWordCard } from "$lib/wordCard";
 
   let query = $state("");
   let results = $state<WordHit[]>([]);
+  let phrases = $state<Phrase[]>([]);
   let detail = $state<WordDetail | null>(null);
   let defLang = $state("en");
   let searching = $state(false);
@@ -30,7 +31,7 @@
   // space at the edge of a block, and "verbo ·puesto" is what came out.
   const meta = $derived(
     detail
-      ? [detail.word.pos && posLabel(detail.word.pos), `puesto n.º ${detail.word.rank}`, detail.word.level].filter(Boolean).join(" · ")
+      ? [detail.word.ipa, detail.word.pos && posLabel(detail.word.pos, detail.word.gender), `puesto n.º ${detail.word.rank}`, detail.word.level].filter(Boolean).join(" · ")
       : "",
   );
   // "conocida" or "aprendiendo", by the same flag as the list beside it and
@@ -61,8 +62,9 @@
     const mine = ++searches;
     searching = true;
     try {
-      const found = await api.searchWords(query.trim(), MOST);
-      if (mine === searches) results = found;
+      const text = query.trim();
+      const found = await Promise.all([api.searchWords(text, MOST), api.searchPhrases(text)]);
+      if (mine === searches) [results, phrases] = found;
     } finally {
       if (mine === searches) searching = false;
     }
@@ -72,7 +74,7 @@
   // the two buttons on the open one: the last one asked for is the one shown.
   const card = createWordCard(api);
 
-  async function open(w: WordHit) {
+  async function open(w: { wordId: number }) {
     sfx.click();
     const answer = await card.open(w.wordId);
     if (!answer.current) return;
@@ -123,6 +125,16 @@
   });
 </script>
 
+{#snippet phrase(p: Phrase)}
+  <p class="text-lg font-extrabold">
+    {p.es} <span class="text-base font-normal text-white/55">{p.glossEn}</span>
+  </p>
+  {#if p.exampleEs}
+    <p class="text-base italic text-white/80">"{p.exampleEs}"</p>
+    {#if p.exampleEn}<p class="text-base text-white/55">{p.exampleEn}</p>{/if}
+  {/if}
+{/snippet}
+
 <div class="flex flex-col gap-6">
   <header>
     <h1 class="text-4xl font-extrabold">Explorar 🔍</h1>
@@ -141,14 +153,26 @@
   <div class="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
     <!-- Results list -->
     <div class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1" aria-label="Resultados">
-      {#if searching && results.length === 0}
+      {#if searching && results.length + phrases.length === 0}
         <p class="p-4 text-lg text-white/50">Buscando…</p>
-      {:else if results.length === 0}
+      {:else if results.length + phrases.length === 0}
         <div class="card p-8 text-center">
           <p class="text-4xl" aria-hidden="true">🕳️</p>
           <p class="mt-2 text-lg text-white/60">Nada por aquí. ¡Prueba otra palabra!</p>
         </div>
       {/if}
+      {#each phrases as p (p.id)}
+        <div class="card flex items-start gap-3 p-4">
+          <div class="min-w-0 flex-1">{@render phrase(p)}</div>
+          <button
+            class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20"
+            aria-label={`Escuchar «${p.es}»`}
+            onclick={() => void api.speak(p.es)}
+          >
+            🔊
+          </button>
+        </div>
+      {/each}
       {#each results as w (w.wordId)}
         <button
           class="card card-hover pressable flex items-center gap-3 p-4 text-left"
@@ -157,7 +181,9 @@
           <!-- A long lemma would squeeze the gloss to a letter or two: the
                gloss keeps room for a few words, and goes under it instead. -->
           <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-            <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">{w.lemma}</span>
+            <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">
+              {#if w.article}<span class="text-white/45">{w.article}</span>{" "}{/if}{w.lemma}
+            </span>
             <span class="min-w-24 flex-1 truncate text-base text-white/55">{glossText(w, defLang)}</span>
           </span>
           <span class="rounded-full bg-tubo-500/15 px-2.5 py-0.5 text-sm font-bold text-tubo-500">{w.level}</span>
@@ -182,8 +208,13 @@
         <div class="card anim-pop p-6">
           <div class="flex items-start gap-3">
             <div class="min-w-0 flex-1">
-              <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black">{detail.word.lemma}</h2>
+              <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere]">
+                {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
+              </h2>
               <p class="mt-0.5 text-base text-white/50">{meta}</p>
+              {#if articleNote(detail.word)}
+                <p class="mt-0.5 text-base font-semibold text-tubo-500">{articleNote(detail.word)}</p>
+              {/if}
             </div>
             <button
               class="pressable flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-xl shadow-lg hover:brightness-110"
@@ -211,13 +242,38 @@
             <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">🌱 sin tarjeta todavía</p>
           {/if}
 
+          {#if detail.synonyms.length > 0}
+            <h3 class="mt-5 text-lg font-extrabold">Sinónimos</h3>
+            {#each detail.synonyms as group (group.meaning)}
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <span class="text-base text-white/55">{group.meaning}</span>
+                {#each group.words as w (w.wordId)}
+                  <button
+                    class="pressable rounded-full bg-white/10 px-3.5 py-1 text-base font-bold hover:bg-white/20"
+                    onclick={() => open(w)}
+                  >
+                    {w.lemma}
+                  </button>
+                {/each}
+              </div>
+            {/each}
+          {/if}
+
           {#if detail.sentences.length > 0}
             <h3 class="mt-5 text-lg font-extrabold">Ejemplos</h3>
             {#each detail.sentences as s (s.id)}
               <div class="mt-2 rounded-2xl bg-white/5 p-3">
                 <p class="text-lg italic">"{s.es}"</p>
                 {#if s.en}<p class="text-base text-white/55">{s.en}</p>{/if}
+                {#if s.author}<p class="mt-0.5 text-xs text-white/35">{s.author} · Tatoeba</p>{/if}
               </div>
+            {/each}
+          {/if}
+
+          {#if detail.phrases.length > 0}
+            <h3 class="mt-5 text-lg font-extrabold">Expresiones</h3>
+            {#each detail.phrases as p (p.id)}
+              <div class="mt-2 rounded-2xl bg-white/5 p-3">{@render phrase(p)}</div>
             {/each}
           {/if}
 

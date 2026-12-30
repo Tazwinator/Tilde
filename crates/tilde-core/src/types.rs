@@ -74,6 +74,14 @@ pub struct WordCard {
     pub gloss_en: Option<String>,
     pub gloss_es: Option<String>,
     pub level: String,
+    /// A noun's article as it is learned with it ("el", "la", "el/la",
+    /// "los", "las"); none for the other parts of speech.
+    pub article: Option<String>,
+    /// "m", "f" or "mf". Not always what the article says: "el agua" is
+    /// feminine.
+    pub gender: Option<String>,
+    /// How it is said in Spain, "/ˈkasa/".
+    pub ipa: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,6 +165,9 @@ pub enum Round {
         word_id: i64,
         es: String,
         en: String,
+        /// `es`'s, as in `WordCard`.
+        article: Option<String>,
+        gender: Option<String>,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -262,6 +273,10 @@ pub struct WordHit {
     pub gloss_en: Option<String>,
     pub gloss_es: Option<String>,
     pub level: String,
+    /// As in `WordCard`.
+    pub article: Option<String>,
+    pub gender: Option<String>,
+    pub ipa: Option<String>,
     pub known: bool,
     /// The player has a card for the word, known or still being learned.
     pub in_deck: bool,
@@ -283,6 +298,36 @@ pub struct WordDetail {
     pub card: Option<CardStateInfo>,
     pub conjugations: Option<Vec<ConjRow>>,
     pub sentences: Vec<ExSentence>,
+    pub synonyms: Vec<SynonymGroup>,
+    pub phrases: Vec<Phrase>,
+}
+
+/// The words that share one meaning of a word.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SynonymGroup {
+    /// In English, one part of the word's gloss: "to happen".
+    pub meaning: String,
+    pub words: Vec<WordLink>,
+}
+
+/// A word named on another's card, to open its own from there.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WordLink {
+    pub word_id: i64,
+    pub lemma: String,
+}
+
+/// A set phrase: several words with a meaning of their own.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Phrase {
+    pub id: i64,
+    pub es: String,
+    pub gloss_en: String,
+    pub example_es: Option<String>,
+    pub example_en: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -292,6 +337,8 @@ pub struct ExSentence {
     pub es: String,
     pub en: Option<String>,
     pub mined: bool,
+    /// Who wrote it on Tatoeba.
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

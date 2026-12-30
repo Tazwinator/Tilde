@@ -10,7 +10,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, ImportReport, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
+    BackupFolder, Badge, ImportReport, Phrase, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
     RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TtsInfo, WordDetail,
     WordHit,
 };
@@ -57,6 +57,11 @@ fn placement_submit(state: State<AppState>, answers: Vec<PlacementAnswer>) -> Re
 #[tauri::command(async)]
 fn word_search(state: State<AppState>, query: String, limit: i64) -> Vec<WordHit> {
     tilde_app::word_search(&state, query, limit)
+}
+
+#[tauri::command(async)]
+fn phrase_search(state: State<AppState>, query: String, limit: i64) -> Vec<Phrase> {
+    tilde_app::phrase_search(&state, query, limit)
 }
 
 #[tauri::command(async)]
@@ -281,6 +286,7 @@ pub fn run() {
             placement_start,
             placement_submit,
             word_search,
+            phrase_search,
             word_detail,
             word_mark_known,
             word_reset,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
+  import { articleNote } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import { sfx } from "$lib/sfx";
 
@@ -66,7 +67,13 @@
       <p class="anim-pop mt-4 text-6xl font-black">{round.es}</p>
       <p class="mt-4 text-lg text-white/40">🔊 Escucha · Espacio o Enter para girar</p>
     {:else}
-      <p class="anim-pop text-5xl font-black text-grape-400">{round.es}</p>
+      <!-- the article only now: which one it takes is worth recalling too -->
+      <p class="anim-pop text-5xl font-black text-balance text-grape-400 [overflow-wrap:anywhere]">
+        {#if round.article}<span class="opacity-60">{round.article}</span>{" "}{/if}{round.es}
+      </p>
+      {#if articleNote(round)}
+        <p class="mt-1 text-base font-semibold text-tubo-500">{articleNote(round)}</p>
+      {/if}
       <p class="anim-pop mt-3 text-3xl font-bold text-lime-500">{round.en}</p>
       {#if round.exampleEs}
         <p class="mt-4 text-lg italic text-white/60">"{round.exampleEs}"</p>

@@ -116,6 +116,7 @@ commands! {
     placement_start() Plain,
     placement_submit(answers: Vec<PlacementAnswer>) Fallible,
     word_search(query: String, limit: i64) Plain,
+    phrase_search(query: String, limit: i64) Plain,
     word_detail(word_id: i64) Plain,
     word_mark_known(word_id: i64) Fallible,
     word_reset(word_id: i64) Fallible,

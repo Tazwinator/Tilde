@@ -31,9 +31,27 @@ const POS_LABELS: Record<string, string> = {
   intj: "interjección",
 };
 
-/** Spanish label for a part of speech from the content DB ("noun" → "sustantivo"). */
-export function posLabel(pos: string): string {
-  return POS_LABELS[pos] ?? pos;
+const GENDER_LABELS: Record<string, string> = {
+  m: "masculino",
+  f: "femenino",
+  mf: "masculino o femenino",
+};
+
+/**
+ * Spanish label for a part of speech from the content DB, with a noun's
+ * gender ("noun", "f" → "sustantivo femenino").
+ */
+export function posLabel(pos: string, gender: string | null = null): string {
+  const label = POS_LABELS[pos] ?? pos;
+  return gender && GENDER_LABELS[gender] ? `${label} ${GENDER_LABELS[gender]}` : label;
+}
+
+/**
+ * What to say of a noun whose article hides its gender: "el agua", but
+ * "agua fría". Null for every other word.
+ */
+export function articleNote(w: { article: string | null; gender: string | null }): string | null {
+  return w.article === "el" && w.gender === "f" ? "Lleva «el», pero es femenino" : null;
 }
 
 /**

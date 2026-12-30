@@ -43,6 +43,12 @@ export interface WordCard {
   glossEn: string | null;
   glossEs: string | null;
   level: string;
+  /** a noun's article as it is learned with it: "el", "la", "el/la", "los", "las" */
+  article: string | null;
+  /** "m", "f" or "mf"; not always what the article says ("el agua" is feminine) */
+  gender: string | null;
+  /** how it is said in Spain, "/ˈkasa/" */
+  ipa: string | null;
 }
 
 export interface MatchPair {
@@ -60,7 +66,7 @@ export type Round =
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string })
-  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
+  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
 
 export interface RoundResult {
   roundIndex: number;
@@ -128,6 +134,10 @@ export interface WordHit {
   glossEn: string | null;
   glossEs: string | null;
   level: string;
+  /** these three as in WordCard */
+  article: string | null;
+  gender: string | null;
+  ipa: string | null;
   known: boolean;
   /** the player has a card for the word, known or still being learned */
   inDeck: boolean;
@@ -144,6 +154,8 @@ export interface ExSentence {
   es: string;
   en: string | null;
   mined: boolean;
+  /** who wrote it on Tatoeba */
+  author: string | null;
 }
 
 export interface CardStateInfo {
@@ -160,6 +172,29 @@ export interface WordDetail {
   card: CardStateInfo | null;
   conjugations: ConjRow[] | null;
   sentences: ExSentence[];
+  synonyms: SynonymGroup[];
+  phrases: Phrase[];
+}
+
+/** The words that share one meaning of a word. */
+export interface SynonymGroup {
+  /** in English, one part of the word's gloss: "to happen" */
+  meaning: string;
+  words: WordLink[];
+}
+
+export interface WordLink {
+  wordId: number;
+  lemma: string;
+}
+
+/** A set phrase: several words with a meaning of their own. */
+export interface Phrase {
+  id: number;
+  es: string;
+  glossEn: string;
+  exampleEs: string | null;
+  exampleEn: string | null;
 }
 
 export interface ImportReport {

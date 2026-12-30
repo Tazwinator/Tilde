@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { glossText, posLabel } from "$lib/defs";
+  import { articleNote, glossText, posLabel } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import { activates } from "$lib/keys";
   import { KNOWN_ALREADY } from "$lib/sessionFlow";
@@ -46,9 +46,17 @@
   smallest window the card still ends above the bottom edge -->
 <div class="card anim-pop mx-auto max-w-xl p-8 text-center short:p-6">
   <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">✨ Palabra nueva</p>
-  <h1 class="anim-pop my-5 text-6xl font-black tracking-tight short:my-3">{round.word.lemma}</h1>
+  <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3">
+    {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
+  </h1>
+  {#if round.word.ipa}
+    <p class="-mt-3 mb-3 text-lg text-white/45 short:-mt-2 short:mb-1">{round.word.ipa}</p>
+  {/if}
   {#if round.word.pos}
-    <p class="mb-2 text-sm font-semibold uppercase text-white/40">{posLabel(round.word.pos)} · {round.word.level}</p>
+    <p class="mb-2 text-sm font-semibold uppercase text-white/40">{posLabel(round.word.pos, round.word.gender)} · {round.word.level}</p>
+  {/if}
+  {#if articleNote(round.word)}
+    <p class="mb-2 text-base font-semibold text-tubo-500">{articleNote(round.word)}</p>
   {/if}
   <p class="text-2xl font-bold text-grape-400">{gloss}</p>
 
