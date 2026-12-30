@@ -3,8 +3,8 @@
 # push. The frontend and the Rust side run side by side; what fails is shown
 # in full.
 #
-#   scripts/check.sh           what CI checks
-#   scripts/check.sh --server  and install it as a server in a throwaway Debian
+#   scripts/check.sh           CI's first job
+#   scripts/check.sh --server  and its second: install it as a server in a throwaway Debian
 #                              machine (needs Podman or Docker; deploy/test.sh)
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +34,7 @@ frontend() {
 
 rust() {
   local bad=0
+  run "word database" scripts/fetch-content-db.sh || return 1
   run "formatting" cargo fmt -p tilde-pipeline --check || bad=1
   run "rust tests" cargo test --workspace || bad=1
   run "clippy" cargo clippy --workspace --all-targets -- -D warnings || bad=1

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 455" width="680" height="455" role="img" aria-labelledby="title desc">
+  <title id="title">Where content.db comes from and where it is kept</title>
+  <desc id="desc">Film subtitles, Wiktionary, Tatoeba and Tilde's own fixes are combined by the database builder into content.db. It used to be stored inside git, which kept every copy. Now each version is a download on a release page, and a small note in git says which version to use.</desc>
+  <!-- Has its own background, so it reads the same on a light or a dark page. -->
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; text-anchor: middle; }
+    .t { font-size: 14px; font-weight: 600; }
+    .s { font-size: 12px; }
+    .label { font-size: 12px; text-anchor: start; fill: #57606a; }
+    .page { fill: #ffffff; }
+    .line { fill: none; stroke: #6e7781; stroke-width: 1.5; }
+    .head { fill: none; stroke: #6e7781; stroke-width: 1.5; }
+    .blue rect { fill: #ddf0ff; stroke: #5b9bd0; }     .blue text { fill: #0b3d66; }
+    .purple rect { fill: #ece6fd; stroke: #9080d0; }   .purple text { fill: #3b2a80; }
+    .gray rect { fill: #eeeeea; stroke: #96958c; }     .gray text { fill: #35342f; }
+    .amber rect { fill: #fdecc8; stroke: #c99230; }    .amber text { fill: #5c3a00; }
+    .red rect { fill: #fde4e1; stroke: #d08078; }      .red text { fill: #74201a; }
+    .green rect { fill: #dff3e4; stroke: #5faa75; }    .green text { fill: #12472a; }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="head" d="M2 1L8 5L2 9"/>
+    </marker>
+  </defs>
+  <rect class="page" width="680" height="455" rx="10"/>
+  <text class="label" x="15" y="20">Where it comes from</text>
+  <g class="blue">
+    <rect x="15" y="30" width="155" height="52" rx="8"/>
+    <text class="t" x="92.5" y="52">Film subtitles</text>
+    <text class="s" x="92.5" y="70">how common words are</text>
+  </g>
+  <g class="blue">
+    <rect x="180" y="30" width="155" height="52" rx="8"/>
+    <text class="t" x="257.5" y="52">Wiktionary</text>
+    <text class="s" x="257.5" y="70">meanings and verbs</text>
+  </g>
+  <g class="blue">
+    <rect x="345" y="30" width="155" height="52" rx="8"/>
+    <text class="t" x="422.5" y="52">Tatoeba</text>
+    <text class="s" x="422.5" y="70">example sentences</text>
+  </g>
+  <g class="purple">
+    <rect x="510" y="30" width="155" height="52" rx="8"/>
+    <text class="t" x="587.5" y="52">Tilde's own fixes</text>
+    <text class="s" x="587.5" y="70">hand-written, in git</text>
+  </g>
+  <path class="line" d="M92 82V100H340V118" marker-end="url(#head)"/>
+  <path class="line" d="M257 82V100"/>
+  <path class="line" d="M422 82V100"/>
+  <path class="line" d="M587 82V100H340"/>
+  <g class="gray">
+    <rect x="190" y="120" width="300" height="52" rx="8"/>
+    <text class="t" x="340" y="142">Tilde's database builder</text>
+    <text class="s" x="340" y="160">combines them, about 8 minutes</text>
+  </g>
+  <path class="line" d="M340 172V198" marker-end="url(#head)"/>
+  <g class="amber">
+    <rect x="190" y="200" width="300" height="52" rx="8"/>
+    <text class="t" x="340" y="222">content.db</text>
+    <text class="s" x="340" y="240">the finished word database, 44 MB</text>
+  </g>
+  <path class="line" d="M340 252V272H172V298" marker-end="url(#head)"/>
+  <path class="line" d="M340 272H507V298" marker-end="url(#head)"/>
+  <g class="red">
+    <rect x="15" y="300" width="315" height="52" rx="8"/>
+    <text class="t" x="172.5" y="322">Before: stored inside git</text>
+    <text class="s" x="172.5" y="340">every rebuilt copy was kept forever</text>
+  </g>
+  <path class="line" d="M172 352V386" marker-end="url(#head)"/>
+  <g class="red">
+    <rect x="15" y="388" width="315" height="52" rx="8"/>
+    <text class="t" x="172.5" y="410">The repo kept growing</text>
+    <text class="s" x="172.5" y="428">about 18 MB for each full rebuild</text>
+  </g>
+  <g class="green">
+    <rect x="350" y="300" width="315" height="52" rx="8"/>
+    <text class="t" x="507.5" y="322">Now: on a release page</text>
+    <text class="s" x="507.5" y="340">one download for each version</text>
+  </g>
+  <path class="line" d="M425 388V354" marker-end="url(#head)"/>
+  <path class="line" d="M590 352V386" marker-end="url(#head)"/>
+  <g class="green">
+    <rect x="350" y="388" width="150" height="52" rx="8"/>
+    <text class="t" x="425" y="410">Small note in git</text>
+    <text class="s" x="425" y="428">says which version</text>
+  </g>
+  <g class="green">
+    <rect x="515" y="388" width="150" height="52" rx="8"/>
+    <text class="t" x="590" y="410">Building Tilde</text>
+    <text class="s" x="590" y="428">downloads, checks it</text>
+  </g>
+</svg>

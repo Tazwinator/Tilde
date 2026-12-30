@@ -1,6 +1,7 @@
 # Tilde as a web app: tilde-server (crates/tilde-server) serving the built
 # screens and the same commands the desktop app has, with Piper speech.
 #
+#   ./scripts/fetch-content-db.sh
 #   docker build -t tilde .
 #   docker run -d -p 8080:8080 -v tilde-data:/data -e TILDE_PASSWORD=... tilde
 #

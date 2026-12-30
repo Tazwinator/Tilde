@@ -4,8 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# for when the word database is a download instead of a file in git
-if [ -x scripts/fetch-content-db.sh ]; then scripts/fetch-content-db.sh; fi
+scripts/fetch-content-db.sh
 
 npm ci --no-audit --no-fund
 npm run build

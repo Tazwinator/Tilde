@@ -49,13 +49,16 @@ all on disk.
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
 | `scripts/check.sh` | Every CI check, on your machine |
-| `src-tauri/resources/content.db` | The word database, committed and bundled |
+| `src-tauri/resources/content.db` | The word database, bundled; a release asset, not in git |
+| `src-tauri/resources/content.db.pin` | Which release holds this commit's `content.db`, and its sha256 |
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |
 | `crates/tilde-pipeline/` | Builds `content.db` from open data; not shipped |
 | `crates/tilde-pipeline/curation/` | Hand-made corrections fed into the pipeline, and the registry of word ids |
 | `scripts/setup-tts.sh` | Installs Piper and the Castilian voice (pinned, checksummed) |
+| `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
+| `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `tests/` | Frontend unit tests (`node --test`) |
-| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting |
+| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting, and an install as a server |
 
 ## Runtime
 
@@ -593,20 +596,23 @@ lemmas get new ids, and no line is ever removed.
 - Renaming a headword without losing its id is a hand edit of the registry;
   the file's header says how.
 - The test `committed_content_matches_the_word_id_registry` fails when the
-  committed database and the registry disagree.
+  pinned database (the one `content.db.pin` names) and the registry
+  disagree.
 
 **The build report.** The build prints what a person should look at:
 curated definitions of words no longer in the list, blocklisted sentences
 Tatoeba no longer has, the commonest *vos* tokens (a name among them
 belongs in `curation/exclude.txt`), and the commonest words left without a
-usable example. It ends with what changed against the committed database
+usable example. It ends with what changed against the database in place
 (`ids::report`): the lemmas that entered and left, pairs that look like one
 word under a new headword, the glosses that changed among the 5,000
 commonest words, and an `ERROR` if any id would change.
 
 The database is written under a temporary name and renamed into place.
-Rebuilding changes `content.db` in git, so rebuild only when the pipeline or
-curation changes, and check what changed before committing it.
+Rebuild when the pipeline or curation changes, or when the Wiktionary
+extracts have enough that is new, and check what changed before publishing
+it. [WORD_DATABASE.md](WORD_DATABASE.md) has the steps, and a check to make
+every couple of weeks.
 
 ## Resilience, in one place
 
@@ -647,7 +653,10 @@ About the Rust tests:
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
-crate.
+crate, on every pull request and on `master`. A second job installs Tilde as
+a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
+`scripts/check.sh` before pushing, with `--server` when the server or
+`deploy/` changed.
 
 ## Conventions
 

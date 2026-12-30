@@ -59,6 +59,22 @@ are as they are.
 - **Not built:** a floating always-on-top window for Modo secundario; a
   Windows CI job (Windows is not a target yet); deleting, searching or
   word-by-word display of mined sentences in Frases; a streak counter.
+- **The word database is a release asset, not a file in git.** A full
+  rebuild added about 18 MB (compressed) to the history, which had made a
+  54 MB clone. Git LFS was the other choice; GitHub's free LFS quota
+  is 10 GiB of bandwidth a month and every CI checkout of a 44 MB file
+  counts against it, while release downloads are free. A small pin file
+  (`src-tauri/resources/content.db.pin`, release name and sha256) is what
+  is committed instead, so a commit still says exactly which database it
+  was tested with. `scripts/fetch-content-db.sh` gets it,
+  `scripts/publish-content-db.sh` publishes a rebuild. Old versions stay
+  in the history of commits before the move.
+- **The checks run twice:** locally before a push, and on GitHub for every
+  pull request and for `master`. GitHub's runners are free for a public
+  repository; if this one goes private, they use up a monthly allowance.
+- **The word database is looked at every couple of weeks**, to see whether
+  Wiktionary has enough that is new for a rebuild:
+  [WORD_DATABASE.md](WORD_DATABASE.md).
 
 ## How it was verified
 
@@ -111,8 +127,6 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   fixed by hand. Expect more that miss the everyday word.
 - `round_log.session_id` restarts with the app, so it does not identify a
   session across runs. Nothing reads it.
-- The word database is a 44 MB file committed whole on every rebuild.
-  Git LFS, or a release asset, would stop the repository growing.
 
 ## Finding data problems
 
@@ -193,6 +207,8 @@ Decisions, and the reason for each:
 - **The server builds each version**, rather than GitHub building it and the
   server downloading it: no dependence on build minutes or a registry, and
   only the clone's remote changes when the repository moves to a Forgejo.
+  The word database is the exception: a download from GitHub's releases,
+  wherever the repository is.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an

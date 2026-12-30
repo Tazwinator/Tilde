@@ -1,0 +1,7 @@
+# The word database this commit is written for. content.db itself is not in
+# git: it is an asset of the GitHub release named below, and
+# scripts/fetch-content-db.sh downloads it and checks it against the sha256.
+# scripts/publish-content-db.sh rewrites this file after a rebuild; commit it
+# together with curation/word_ids.tsv.
+CONTENT_DB_RELEASE=content-db-c49f992f8158
+CONTENT_DB_SHA256=c49f992f81587f95ba8991d624940398d32827d878489b0115a48be49b7dfb30

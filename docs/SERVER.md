@@ -15,7 +15,8 @@ This is for a Debian 13 container (LXC) on Proxmox with nothing else in it.
 Any other Debian 13 machine works the same. Tilde runs there directly, as a
 systemd service, and `deploy/` keeps it on the newest `master`. The
 container builds each version itself, so nothing depends on a registry or
-on somebody else's build minutes.
+on somebody else's build minutes. Only the word database is a download, from
+Tilde's releases on GitHub ([WORD_DATABASE.md](WORD_DATABASE.md)).
 
 ### The container
 
@@ -87,7 +88,8 @@ Debian's own updates (`apt update && apt upgrade`) are yours to do.
 
 Every night at about 04:30 it fetches `master`. If there is something new:
 
-1. It builds it. If that fails, nothing else happens.
+1. It builds it, and downloads the word database if this version has
+   another one. If that fails, nothing else happens.
 2. It stops Tilde and copies your progress to
    `/var/lib/tilde/before-update/`.
 3. It starts the new version and waits until it answers.
@@ -107,12 +109,16 @@ clone's remote:
 runuser -u tilde-build -- git -C /opt/tilde/src remote set-url origin <url>
 ```
 
+The word database still comes from GitHub then: the address is in
+`scripts/fetch-content-db.sh`.
+
 ## With Docker or Podman, by hand
 
 The `Dockerfile` packages the same thing as an image. Nothing here updates
 it.
 
 ```sh
+./scripts/fetch-content-db.sh
 docker build -t tilde .
 docker run -d --name tilde -p 8080:8080 --restart unless-stopped \
   -e TILDE_PASSWORD='something long' -e TZ=Europe/London \
@@ -161,6 +167,7 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 ## Working on it
 
 ```sh
+./scripts/fetch-content-db.sh
 npm ci && npm run build
 TILDE_CONTENT_DB=src-tauri/resources/content.db cargo run -p tilde-server
 ```
