@@ -6,9 +6,11 @@
   // bare "Jugar" while a quick session is up) or "Otra" changes the key, and
   // the old instance is torn down whole: there is no state to reset by hand.
   const requested = $derived(page.url.searchParams.get("kind"));
+  // the check of a verb tense, from Gramática
+  const tense = $derived(page.url.searchParams.get("tense"));
   let run = $state(0);
 </script>
 
-{#key `${requested}|${run}`}
-  <PlaySession {requested} onAgain={() => (run += 1)} />
+{#key `${requested}|${tense}|${run}`}
+  <PlaySession {requested} {tense} onAgain={() => (run += 1)} />
 {/key}

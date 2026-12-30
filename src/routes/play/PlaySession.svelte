@@ -12,10 +12,15 @@
   import { needsPacking, watchOverflow, type Overflow } from "$lib/overflow";
   import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
-  import type { RoundFeedback, SessionSummary } from "$lib/contract";
+  import { checkResult, type Bilingual } from "$lib/tenses";
+  import type { RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import NewWord from "$lib/components/rounds/NewWord.svelte";
+  import NewPhrase from "$lib/components/rounds/NewPhrase.svelte";
+  import Article from "$lib/components/rounds/Article.svelte";
+  import TrickyWord from "$lib/components/rounds/TrickyWord.svelte";
   import Choice from "$lib/components/rounds/Choice.svelte";
   import Match from "$lib/components/rounds/Match.svelte";
   import Listen from "$lib/components/rounds/Listen.svelte";
@@ -31,13 +36,31 @@
   // state. What happens when lives in sessionFlow.ts; this is the screen.
   let {
     requested,
+    tense,
     onAgain,
   }: {
     /** `?kind=` from the URL, unchecked */
     requested: string | null;
+    /** `?tense=`, unchecked too: the session is the check of this verb tense */
+    tense: string | null;
     /** start another session like this one */
     onAgain: () => void;
   } = $props();
+
+  // What it says when there is nothing to ask, for the kinds that have more
+  // to it than nothing being due.
+  const EMPTY: Partial<Record<SessionKind, { title: string } & Bilingual>> = {
+    articles_phrases: {
+      title: "Aquí todavía no hay nada",
+      es: "«El», «la» y las frases hechas salen de las palabras que ya conoces. Juega una sesión normal y vuelve.",
+      en: "«El», «la» and the set phrases come from the words you already know. Play a normal session and come back.",
+    },
+    tricky_words: {
+      title: "¡Ninguna palabra difícil!",
+      es: "Aquí vuelven las palabras que fallas dos veces o más. Ahora mismo no tienes ninguna.",
+      en: "Words you miss twice or more come back here. Right now you have none.",
+    },
+  };
 
   const PRAISE = ["¡Bien!", "¡Perfecto!", "¡Excelente!", "¡Genial!", "¡Muy bien!", "¡Brutal!"];
 
@@ -46,11 +69,13 @@
   // destructure it.
   const view = $state<FlowView>(initialView());
 
-  // svelte-ignore state_referenced_locally -- `requested` is fixed for this instance's lifetime (the page keys on it)
+  // svelte-ignore state_referenced_locally -- `requested` and `tense` are fixed for this instance's lifetime (the page keys on them)
+  const [checked, asked] = [tense, requested];
   const flow = createFlow(
     view,
     {
-      api,
+      // a check is played like any other session, and only starts otherwise
+      api: checked ? { ...api, startSession: () => api.startTenseCheck(checked) } : api,
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -63,8 +88,10 @@
       onDone,
       revealMs: playRevealMs,
     },
-    { requested },
+    { requested: asked, fixedKind: checked ? "quick" : undefined },
   );
+  /** where the session was started from, and where leaving it goes */
+  const home = checked ? { href: "/grammar", label: "🧩 Gramática" } : { href: "/", label: "🏠 Inicio" };
 
   function flashText(fb: RoundFeedback): string {
     if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
@@ -81,7 +108,8 @@
   }
 
   function onDone(summary: SessionSummary) {
-    if (summary.accuracy >= 0.8) {
+    // a check that wasn't passed is no party, however it went
+    if (summary.tenseCheck ? summary.tenseCheck.passed : summary.accuracy >= 0.8) {
       confetti(window.innerWidth / 2, window.innerHeight * 0.3, 160);
       sfx.fanfare();
     }
@@ -109,6 +137,7 @@
   const DOT = { right: "bg-lime-500/70", miss: "bg-coral-500/70", undone: "bg-white/40" };
 
   const round = $derived(view.session?.rounds[view.idx] ?? null);
+  const nothing = $derived(view.kind ? EMPTY[view.kind] : undefined);
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
   // A round starts at its top, wherever the one before was scrolled to: on a
@@ -119,6 +148,7 @@
   });
 
   let showExit = $state(false);
+  let english = $state(false);
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -160,7 +190,7 @@
   async function exitSession() {
     showExit = false;
     await flow.exit();
-    void goto("/");
+    void goto(home.href);
   }
 
   function accuracyColor(a: number): string {
@@ -200,16 +230,26 @@
       >
         {view.session ? "🔁 Otra" : "🔁 Reintentar"}
       </button>
-      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto("/")}>
-        🏠 Inicio
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
+        {home.label}
       </button>
     </div>
   </div>
 {:else if view.phase === "empty"}
   <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">🌿</p>
-    <h1 class="text-3xl font-extrabold">Nada que repasar ahora mismo</h1>
-    {#if view.kind !== "standard"}
+    <h1 class="text-3xl font-extrabold">{nothing?.title ?? "Nada que repasar ahora mismo"}</h1>
+    {#if nothing}
+      <div class="flex items-start gap-3">
+        <div class="min-w-0 flex-1">
+          <p class="text-lg text-white/60">{nothing.es}</p>
+          {#if english}
+            <p class="mt-1 text-base text-tubo-500/90" lang="en">{nothing.en}</p>
+          {/if}
+        </div>
+        <EnglishButton bind:shown={english} />
+      </div>
+    {:else if view.kind !== "standard"}
       <p class="text-lg text-white/60">Tus palabras están frescas. ¿Una sesión normal con alguna nueva?</p>
     {:else}
       <p class="text-lg text-white/60">Tus palabras están frescas. Vuelve dentro de un rato.</p>
@@ -269,8 +309,17 @@
       {#key view.idx}
         <div class="anim-rise">
           {#if round}
+            {#if (round.type === "choice" || round.type === "cloze") && round.phrase}
+              <p class="mb-2 text-center text-base font-bold uppercase tracking-widest text-tubo-500">💬 Frase hecha</p>
+            {/if}
             {#if round.type === "new_word"}
               <NewWord round={round} definitionLang={view.definitionLang} onAnswered={flow.answer} />
+            {:else if round.type === "new_phrase"}
+              <NewPhrase round={round} onAnswered={flow.answer} />
+            {:else if round.type === "tricky_word"}
+              <TrickyWord round={round} definitionLang={view.definitionLang} onAnswered={flow.answer} />
+            {:else if round.type === "article"}
+              <Article round={round} onAnswered={flow.answer} />
             {:else if round.type === "choice"}
               <Choice round={round} definitionLang={view.definitionLang} onAnswered={flow.answer} />
             {:else if round.type === "match"}
@@ -287,6 +336,12 @@
               <Conjugation round={round} onAnswered={flow.answer} />
             {:else if round.type === "review_card"}
               <ReviewCard round={round} onAnswered={flow.answer} />
+            {/if}
+            {#if view.held && round.type === "cloze" && round.phrase}
+              <!-- the gap may be only a part of it: "de menos" -->
+              <p class="anim-rise mt-5 text-center text-xl">
+                <strong class="text-lime-500">{round.phrase.es}</strong> <span class="text-white/60">= {round.phrase.en}</span>
+              </p>
             {/if}
             {#if view.held}
               <Held {view} {flow} {round} />
@@ -318,6 +373,7 @@
   </div>
 {:else if view.phase === "done" && view.summary}
   {@const summary = view.summary}
+  {@const check = summary.tenseCheck && { ...summary.tenseCheck, ...checkResult(summary.tenseCheck.key, summary.tenseCheck.passed, summary.correct) }}
   {@const ring = accuracyRing(summary.rounds, summary.accuracy)}
   {@const time = sessionMinutes(summary.minutes)}
   <!-- Session summary. Never taller than the window (less the
@@ -331,7 +387,7 @@
     class="mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
-    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">¡Sesión completada! 🎊</h1>
+    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">{check?.title ?? "¡Sesión completada! 🎊"}</h1>
 
     <!-- A box that scrolls must take the keyboard's focus, or only a mouse
       wheel reaches what is below: the arrow keys scroll what has the focus. -->
@@ -391,9 +447,21 @@
         </div>
       </div>
 
+      {#if check}
+        <div class="flex w-full shrink-0 items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="text-lg text-white/80">{check.text.es}</p>
+            {#if english}
+              <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{check.text.en}</p>
+            {/if}
+          </div>
+          <EnglishButton bind:shown={english} />
+        </div>
+      {/if}
+
       {#if summary.newWords.length > 0}
         <div class="w-full shrink-0">
-          <p class="mb-2 text-center text-lg font-bold text-white/70">Palabras nuevas en tu colección ✨</p>
+          <p class="mb-2 text-center text-lg font-bold text-white/70">Nuevas en tu colección ✨</p>
           <div class="flex flex-wrap justify-center gap-2">
             {#each summary.newWords as w (w)}
               <span class="anim-pop rounded-full bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500">{w}</span>
@@ -427,23 +495,25 @@
     </div>
 
     <div class="flex w-full shrink-0 gap-3">
+      <!-- a tense that is open needs no other check: on to playing with it -->
       <button
         class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
         onclick={() => {
           sfx.click();
-          onAgain();
+          if (check?.passed) void goto("/play");
+          else onAgain();
         }}
       >
-        🔁 Otra
+        {check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
       </button>
       <button
         class="pressable flex-1 rounded-3xl bg-white/10 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
         onclick={() => {
           sfx.click();
-          goto("/");
+          goto(home.href);
         }}
       >
-        🏠 Inicio
+        {home.label}
       </button>
     </div>
   </div>

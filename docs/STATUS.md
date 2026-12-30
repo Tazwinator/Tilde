@@ -8,15 +8,17 @@ usual jobs. How the code works is in [ARCHITECTURE.md](ARCHITECTURE.md);
 this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
-(schema 4, 2026-12-30), and mistakes got kinder in every round. The sections
-below say what changed.
+(schema 4, 2026-12-30), mistakes got kinder in every round, and words,
+sentences and verb tenses now come when the player is ready for them.
+Articles and set phrases have rounds of their own, and so do the words that
+keep being missed. The sections below say what changed.
 
 ## What the round of fixes covered
 
 | Area | What changed |
 |---|---|
 | Word ids | A word keeps its id in every build (`curation/word_ids.tsv`), so a player's cards stay on their words when the word list changes |
-| What gets taught, and when | New words in order of frequency; no quizzing of words never shown; a placement quiz that runs once; "Ya me la sé"; one definition of "known" |
+| What gets taught, and when | New words in order of frequency (by now with a few exceptions, below); no quizzing of words never shown; a placement quiz that runs once; "Ya me la sé"; one definition of "known" |
 | Rounds | One option builder for every multiple-choice round; cloze blanks the linked token and shows the translation; match and build rounds graded fairly |
 | English glosses, flags, junk | Rules for Peninsular senses, cognates, pointer senses; vulgar and Latin-American flags; names, English and stray forms out of the list |
 | Spanish definitions | Everyday sense first; the 3,000 commonest words reviewed by hand in `curation/definiciones.tsv` |
@@ -54,8 +56,43 @@ are as they are.
   form of that verb: *hablo* for *habló* is a different answer, *comio* for
   *comió* is a slip.
 - **One migration for several features.** `items` and `finished` came before
-  anything uses them, because each change to the progress file is one that
-  an older Tilde can't open.
+  anything used them, because each change to the progress file is one that
+  an older Tilde can't open. The verb tenses are the first to use both.
+- **New words are not strictly by frequency.** One that has a sentence the
+  player can read goes before the commoner ones that have none yet, and
+  every third is a noun or an adjective. A simulated month showed why: of
+  the first 42 sentences, 37 had a word never met, and the first 24 words
+  had no noun among them.
+- **Sentences have no unknown word at all**, not even one that could be
+  guessed. It costs little: with 100 words met and only the present open,
+  96 in 100 of them have a sentence that can be read. The limit on length
+  is about what is there: with few words met, most sentences that can be
+  read are shorter than it allows.
+- **Nothing is locked for good.** The number of words a tense waits for is
+  advice. "Abrir de todos modos" opens any of them, and it can be closed
+  again.
+- **A check of a tense forgives one miss of five**, and asks about the
+  commonest verbs, which are the irregular ones. It grades nothing: it is a
+  test, not practice.
+- **A verb form says nothing about the verb.** Conjugation rounds used to
+  move the verb's own card. Now each tense has review dates, and the verb is
+  practised like any other word.
+- **An article never counts against its word**, nor a set phrase against
+  the words in it. Each has review dates of its own.
+- **El or la leans on the nouns that need it.** Three in four nouns take
+  the article their ending says, and are asked about now and then so that
+  the exceptions stay exceptions. *La mano* and *el problema* come up twelve
+  times as readily, *la noche* six.
+- **A set phrase waits for a sentence, not only for its words.** Of 1,134
+  phrases, 1,092 are asked about. A simulated player who opens the tenses as
+  advised has 17 of them open at 100 words, 109 at 300, 229 at 500 and 667 at
+  2,000. With every tense open it is 32 at 100 and 140 at 300.
+- **A few in every session, never many:** one question in a quick session,
+  two in a normal one, four in a deep one, in place of games. Whoever wants
+  more has a session of their own for it.
+- **A tricky word is asked in two ways the day it is shown again**, although
+  a word that has slipped is otherwise only read on that day. Its card has
+  just been on the screen, and one way alone is easily learned by heart.
 - **On a phone the nav is a bar at the bottom, and a session has none.** The
   bar would take a tenth of the screen, and a thumb that lands on it would
   end the session without asking.
@@ -174,6 +211,12 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 
 - 26 of the 5,000 commonest words have no usable example, none of them
   among the first 2,000.
+- One sentence in twenty can be read by nobody, however much they know: it
+  has a word the dictionary lacks or a form that `forms` doesn't explain
+  (*vos* forms, misspellings). They are never shown in a session. The gap
+  that matters most, *tus*, is filled in by hand in `reading.rs`.
+- Which of two tenses a form is (*hablamos*) is read off the English, so a
+  loose translation can let a past through as a present.
 - *vestir* and *ver* share *visto*, *ser* and *ir* share *fue*: a sentence
   whose English shows neither is an example of both. The app shows such
   examples last.
@@ -187,6 +230,12 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   hand. Expect a few that miss the everyday word.
 - Synonyms and phrases are Wiktionary's. They were read through, and the
   misleading ones listed; a rebuild from newer data can bring new ones.
+- Some nouns have the wrong article in the word database (*disco*), and some
+  phrases a gloss that says too little (*al lado*, "beside" only with *de*).
+  The app leaves them out by name (`NOT_ASKED` in `session/articles.rs` and
+  in `phrases.rs`), but Explorar shows them. The next rebuild should mend
+  them in `curation/genders.tsv` and `curation/bad_phrases.txt`; those two
+  lists say which.
 - "Preguntas dudosas" stays on the player's machine: nobody hears of a
   question until it is copied from there.
 - `round_log.session_id` restarts with the app, so it does not identify a

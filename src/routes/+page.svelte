@@ -5,10 +5,13 @@
   import { plural } from "$lib/format";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
-  import type { Badge, Profile } from "$lib/contract";
+  import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
+  import type { Badge, Profile, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
   let badges = $state<Badge[]>([]);
+  // a verb tense the player has the words for by now
+  let tense = $state<TenseInfo | null>(null);
   let loaded = $state(false);
 
   const CARDS = [
@@ -16,6 +19,8 @@
     { kind: "standard", emoji: "🎯", title: "Sesión normal", desc: "6 min · el dulce punto", mins: 6, accent: "from-grape-500 to-fuchsia-500" },
     { kind: "deep", emoji: "🌊", title: "Sesión profunda", desc: "12 min · sumérgete del todo", mins: 12, accent: "from-sky-500 to-indigo-500" },
     { kind: "review_only", emoji: "🔁", title: "Solo repaso", desc: "Repasa lo que ya casi sabes", mins: 4, accent: "from-emerald-400 to-teal-500" },
+    { kind: "articles_phrases", emoji: "🧲", title: "El, la y frases", desc: "4 min · «la mano», «a veces»…", mins: 4, accent: "from-rose-400 to-pink-600" },
+    { kind: "tricky_words", emoji: "🌶️", title: "Palabras difíciles", desc: "4 min · las que se te resisten", mins: 4, accent: "from-red-500 to-amber-500" },
   ] as const;
 
   $effect(() => {
@@ -23,9 +28,10 @@
   });
 
   async function load() {
-    const [p, b] = await Promise.all([api.profile(), api.listBadges()]);
+    const [p, b, t] = await Promise.all([api.profile(), api.listBadges(), api.listTenses()]);
     profile = p;
     badges = b;
+    tense = tenseToPropose(t);
     loaded = true;
     if (await api.placementStatus() === null) {
       goto("/placement");
@@ -97,6 +103,7 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {#each CARDS as c (c.kind)}
           {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
+          {@const due = c.kind === "articles_phrases" ? profile.articlesPhrasesDue : profile.reviewsDue}
           <button
             class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
             onclick={() => play(c.kind)}
@@ -106,7 +113,11 @@
               <span class="block text-xl font-extrabold">{c.title}</span>
               <span class="block text-base text-white/60">{c.desc}</span>
               <span class="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
-                <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(profile.reviewsDue, "repaso", "repasos")}</span>
+                {#if c.kind === "tricky_words"}
+                  <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🌶️ {plural(profile.trickyWords, "palabra", "palabras")}</span>
+                {:else}
+                  <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(due, "repaso", "repasos")}</span>
+                {/if}
                 {#if fresh > 0}
                   <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-2.5 py-0.5 text-tubo-500">✨ {plural(fresh, "nueva", "nuevas")}</span>
                 {/if}
@@ -132,6 +143,25 @@
         </button>
       </div>
     </section>
+
+    <!-- A new tense: proposed, and nothing waits for it -->
+    {#if tense}
+      {@const texts = TENSE_TEXTS[tense.key]}
+      <button
+        class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
+        onclick={() => {
+          sfx.click();
+          void goto("/grammar");
+        }}
+      >
+        <span class="text-4xl" aria-hidden="true">🧩</span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-xl font-extrabold">Un tiempo nuevo: {texts.name.es.toLowerCase()}</span>
+          <span class="block text-lg text-white/80">«{texts.example.es}» Ya tienes palabras para usarlo.</span>
+        </span>
+        <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
+      </button>
+    {/if}
 
     <!-- Badges strip -->
     <section aria-label="Insignias">

@@ -11,7 +11,7 @@ use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
     BackupFolder, Badge, Disputed, ImportReport, Phrase, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
-    RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TtsInfo, UndoReason,
+    RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TenseList, TtsInfo, UndoReason,
     WordDetail, WordHit,
 };
 
@@ -57,6 +57,21 @@ fn disputed_list(state: State<AppState>) -> Vec<Disputed> {
 #[tauri::command(async)]
 fn disputed_remove(state: State<AppState>, id: i64) -> Result<(), String> {
     tilde_app::disputed_remove(&state, id)
+}
+
+#[tauri::command(async)]
+fn tenses_list(state: State<AppState>) -> TenseList {
+    tilde_app::tenses_list(&state)
+}
+
+#[tauri::command(async)]
+fn tense_open(state: State<AppState>, key: String, open: bool) -> Result<TenseList, String> {
+    tilde_app::tense_open(&state, key, open)
+}
+
+#[tauri::command(async)]
+fn tense_check_start(state: State<AppState>, key: String) -> Result<SessionStart, String> {
+    tilde_app::tense_check_start(&state, key)
 }
 
 #[tauri::command(async)]
@@ -286,7 +301,9 @@ pub fn run() {
                     .show(|_| {});
             }
             let tts = tts::Tts::discover(&app_dir);
-            app.manage(AppState::new(content, opened.conn, tts, app_dir.clone()));
+            let state = AppState::new(content, opened.conn, tts, app_dir.clone());
+            state.warm_up();
+            app.manage(state);
             // What a killed run left half-written. In the background: the
             // backup folder may be a slow network or synced one.
             std::thread::spawn(move || {
@@ -305,6 +322,9 @@ pub fn run() {
             session_finish,
             disputed_list,
             disputed_remove,
+            tenses_list,
+            tense_open,
+            tense_check_start,
             placement_status,
             placement_start,
             placement_submit,

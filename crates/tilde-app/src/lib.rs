@@ -6,7 +6,10 @@ pub mod backup;
 pub mod content;
 pub mod db;
 pub mod deck;
+pub mod phrases;
+pub mod reading;
 pub mod session;
+pub mod tenses;
 pub mod tts;
 
 #[cfg(test)]
@@ -14,16 +17,18 @@ mod tests;
 
 use content::ContentDb;
 use rusqlite::Connection;
-use session::{Grades, Miss, Session};
+use session::{Generated, Grades, Miss, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use tenses::Tense;
 use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
+    TenseCheck, TenseInfo, TenseList,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -55,6 +60,12 @@ impl AppState {
             next_session: AtomicI64::new(1),
             backup_error: Mutex::new(None),
         }
+    }
+
+    /// Does in the background what the first session would otherwise wait
+    /// for: working out what each example sentence asks of its reader.
+    pub fn warm_up(&self) {
+        self.content.locked().warm_up();
     }
 
     /// A backup into the current folder worked, so whatever stopped the last
@@ -175,6 +186,8 @@ pub fn profile_get(state: &AppState) -> Profile {
         cefr_estimate: session::cefr_estimate(known).to_string(),
         reviews_due,
         new_words_by_kind: new_words,
+        articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
+        tricky_words: session::tricky::words(&conn, content.word_ids()).len() as i64,
         days_since_last_session: if sessions_total == 0 { -1 } else { days_since },
         sessions_total,
         badges_count,
@@ -185,18 +198,17 @@ pub fn profile_get(state: &AppState) -> Profile {
 }
 
 pub fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
-    let conn = state.user.locked();
-    let s = settings(&conn);
-    let content = state.content.locked();
-    let generated = session::generate(
-        kind,
-        &content,
-        &conn,
-        &state.tts,
-        &s.definition_lang,
-    );
-    drop(conn);
-    drop(content);
+    let generated = {
+        let conn = state.user.locked();
+        let s = settings(&conn);
+        let content = state.content.locked();
+        session::generate(kind, &content, &conn, &state.tts, &s.definition_lang)
+    };
+    begin(state, kind, None, generated)
+}
+
+/// Opens a session with these rounds, for the player to play.
+fn begin(state: &AppState, kind: SessionKind, check: Option<&'static Tense>, generated: Generated) -> SessionStart {
     // synthesize the audio the rounds will want, in play order, while the
     // player gets going; rounds fetch anything not ready yet on demand
     if !generated.to_speak.is_empty() {
@@ -212,6 +224,7 @@ pub fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
     let now = deck::now();
     let session = Session {
         kind,
+        check,
         rounds: generated.rounds.clone(),
         round_types: generated.round_types,
         grades: generated.grades,
@@ -361,14 +374,19 @@ fn grade_round(
         }
     }
 
-    // a new word joins the deck once its intro has actually been seen
-    if let Round::NewWord { word, .. } = &round {
+    // a new word or phrase joins the deck once its intro has actually been seen
+    let shown = match &round {
+        Round::NewWord { word, .. } => Some((deck::Subject::Word(word.word_id), &word.lemma)),
+        Round::NewPhrase { phrase, .. } => Some((session::phrases::subject(&phrase.es), &phrase.es)),
+        _ => None,
+    };
+    if let Some((subject, name)) = shown {
         if quality == Some(4) {
             // "Ya me la sé": known, and not one of the session's new words
-            deck::mark_known(tx, word.word_id)?;
+            deck::mark_known(tx, subject)?;
         } else {
-            deck::introduce(tx, word.word_id)?;
-            session.new_words.push(word.lemma.clone());
+            deck::introduce(tx, subject)?;
+            session.new_words.push(name.clone());
         }
     }
 
@@ -408,6 +426,9 @@ fn grade_of(round: &Round, result: &RoundResult) -> Option<i32> {
         Round::Build { .. } if !result.correct => return None,
         // A sentence by ear is many words, and only one is being practised.
         Round::ListenType { .. } => result.word_correct.unwrap_or(result.correct),
+        Round::Article { exception, ending, article, gender, .. } if result.correct => {
+            return Some(session::articles::right_answer(*exception, ending.as_deref(), article, gender));
+        }
         _ => result.correct,
     };
     Some(if right { 3 } else { 1 })
@@ -571,6 +592,9 @@ fn save_session_event(conn: &Connection, live: &HashSet<i64>, session: &mut Sess
 fn match_round_id(r: &Round) -> i64 {
     match r {
         Round::NewWord { id, .. }
+        | Round::NewPhrase { id, .. }
+        | Round::TrickyWord { id, .. }
+        | Round::Article { id, .. }
         | Round::Choice { id, .. }
         | Round::Match { id, .. }
         | Round::Listen { id, .. }
@@ -595,6 +619,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
             level_up: None,
             new_badges: vec![],
             best_combo: 0,
+            tense_check: None,
         };
     };
     let user = state.user.locked();
@@ -696,7 +721,11 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     // the session's XP is already in the total; compare with where it started
     let total = total_xp(&user);
     let level_up = session::level_up(total - session.xp, total);
-    let summary = session::session_summary(&user, &session, level_up, badges);
+    let mut summary = session::session_summary(&user, &session, level_up, badges);
+    summary.tense_check = session.check.map(|tense| TenseCheck {
+        key: tense.key.into(),
+        passed: finish_check(&user, &session, tense),
+    });
     if played {
         match backup::write(&user, &backup::folder(&state.app_dir), backup::Kind::Auto) {
             Ok(_) => state.backup_worked(),
@@ -704,6 +733,68 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
         }
     }
     summary
+}
+
+// --- tenses ---
+
+/// Opens the tense if the session, which was its check, was passed. One left
+/// half-way is not.
+fn finish_check(user: &Connection, session: &Session, tense: &Tense) -> bool {
+    let (correct, answered) = (session.correct, session.total_graded);
+    if session.answered.len() < session.rounds.len() || !session::check_passed(correct, answered) {
+        return false;
+    }
+    let opened = tenses::set_open(user, tense, Some(correct as f64 / answered as f64));
+    if let Err(e) = &opened {
+        eprintln!("could not open a tense: {e}");
+    }
+    opened.is_ok()
+}
+
+fn tense(key: &str) -> Result<&'static Tense, String> {
+    tenses::by_key(key).ok_or_else(|| format!("No existe el tiempo «{key}»."))
+}
+
+/// The verb tenses, in the order they open.
+pub fn tenses_list(state: &AppState) -> TenseList {
+    let conn = state.user.locked();
+    let open = tenses::open(&conn);
+    TenseList {
+        words_met: deck::counts(&conn, state.content.locked().word_ids()).1,
+        tenses: tenses::TENSES
+            .iter()
+            .map(|t| TenseInfo { key: t.key.into(), open: open.has(t), words: t.words })
+            .collect(),
+    }
+}
+
+/// Opens a tense because the player says so ("Abrir de todos modos"), or
+/// closes it again. The present stays open.
+pub fn tense_open(state: &AppState, key: String, open: bool) -> Result<TenseList, String> {
+    let tense = tense(&key)?;
+    {
+        let conn = state.user.locked();
+        let is_open = tenses::open(&conn).has(tense);
+        let change = match (is_open, open) {
+            (false, true) => tenses::set_open(&conn, tense, None),
+            (true, false) => tenses::set_closed(&conn, tense),
+            _ => Ok(()),
+        };
+        change.map_err(|e| db::user_error(&e))?;
+    }
+    Ok(tenses_list(state))
+}
+
+/// Starts the check of a tense ("Ya me lo sé"): a session of five questions
+/// that `session_finish` opens the tense for, if they go well.
+pub fn tense_check_start(state: &AppState, key: String) -> Result<SessionStart, String> {
+    let tense = tense(&key)?;
+    let generated = {
+        let conn = state.user.locked();
+        session::tense_check(&state.content.locked(), &conn, tense)
+    };
+    // to everything else it is a session like any other, and a short one
+    Ok(begin(state, SessionKind::Quick, Some(tense), generated))
 }
 
 // --- placement ---

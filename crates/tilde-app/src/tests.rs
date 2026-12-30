@@ -6,6 +6,10 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod articles_phrases;
+mod progression;
+mod tenses;
+mod tricky_words;
 mod undo;
 mod update;
 
@@ -134,7 +138,7 @@ fn round_wire_format_matches_contract_ts() {
         ipa: None,
     };
     let samples = vec![
-        Round::NewWord { id: 0, word, example_es: None, example_en: None, audio_base64: None },
+        Round::NewWord { id: 0, word: word.clone(), example_es: None, example_en: None, audio_base64: None },
         Round::Choice {
             id: 0,
             word_id: 1,
@@ -142,6 +146,34 @@ fn round_wire_format_matches_contract_ts() {
             prompt_lang: "es".into(),
             options: vec![],
             answer_index: 0,
+            audio_base64: None,
+            phrase: None,
+        },
+        Round::TrickyWord {
+            id: 0,
+            word,
+            example_es: None,
+            example_en: None,
+            synonyms: vec![],
+            mixed_up: None,
+            audio_base64: None,
+        },
+        Round::NewPhrase {
+            id: 0,
+            phrase: tilde_core::types::PhraseCard { es: String::new(), en: String::new() },
+            example_es: None,
+            example_en: None,
+            audio_base64: None,
+        },
+        Round::Article {
+            id: 0,
+            word_id: 1,
+            noun: String::new(),
+            gloss: String::new(),
+            article: "la".into(),
+            gender: "f".into(),
+            ending: None,
+            exception: false,
             audio_base64: None,
         },
         Round::Match { id: 0, pairs: vec![] },
@@ -169,6 +201,7 @@ fn round_wire_format_matches_contract_ts() {
             sentence_en: String::new(),
             options: vec![],
             answer_index: 0,
+            phrase: None,
         },
         Round::Conjugation {
             id: 0,
@@ -403,19 +436,20 @@ fn submit(
 
 /// The first round that asks something (not an intro card).
 fn first_quiz(start: &SessionStart) -> usize {
-    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. })).expect("a round that isn't an intro")
+    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. })).expect("a round that isn't an intro")
 }
 
 /// The words a round asks about; none for an intro card, which only shows one.
 fn quizzed(round: &Round) -> Vec<i64> {
     match round {
-        Round::NewWord { .. } => vec![],
+        Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. } => vec![],
         Round::Match { pairs, .. } => pairs.iter().map(|p| p.word_id).collect(),
         Round::Choice { word_id, .. }
         | Round::Listen { word_id, .. }
         | Round::ListenType { word_id, .. }
         | Round::Build { word_id, .. }
         | Round::Cloze { word_id, .. }
+        | Round::Article { word_id, .. }
         | Round::Conjugation { word_id, .. }
         | Round::ReviewCard { word_id, .. } => vec![*word_id],
     }
@@ -625,7 +659,7 @@ fn a_stale_session_or_a_repeat_submit_grades_nothing() {
         let feedback = answer(app, &ghost, 0, true);
         assert_eq!(feedback.xp_gained, 0);
 
-        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. })).unwrap();
+        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. })).unwrap();
         assert!(answer(app, &start, i, true).xp_gained > 0);
         assert_eq!(answer(app, &start, i, true).xp_gained, 0, "second submit was graded");
         assert_eq!(count(app, "round_log"), 1);
@@ -764,7 +798,9 @@ fn every_logged_round_type_has_a_label() {
         .filter_map(|l| l.trim().split_once(':'))
         .map(|(k, _)| k.trim().to_string())
         .collect();
-    for tag in ts_round_keys().into_keys().filter(|t| t != "new_word") {
+    // a question on a set phrase goes by "phrase", whatever its kind
+    let logged = ts_round_keys().into_keys().chain(["phrase".into()]);
+    for tag in logged.filter(|t| session::is_answered(t)) {
         assert!(labelled.contains(&tag), "no label for round type {tag}");
     }
 }
@@ -787,6 +823,8 @@ fn starting_a_session_does_not_wait_for_speech() {
     with(
         move || mock_app_speaking(slow_voice),
         |app| {
+            // done once for all of them, and by the shells as they start
+            app.state().content.lock().unwrap().reading();
             let started = std::time::Instant::now();
             let start = session_start(app.state(), SessionKind::Standard);
             let took = started.elapsed();
@@ -2665,7 +2703,15 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         answer(app, &start, i, false);
         round_undo(app.state(), start.session_id, match_round_id(&start.rounds[i]), Some(UndoReason::AlsoRight)).unwrap();
         let disputed = serde_json::to_value(&disputed_list(app.state())[0]).unwrap();
+        let tenses = serde_json::to_value(tenses_list(app.state())).unwrap();
+        let check = tense_check_start(app.state(), "futuro".into()).unwrap();
+        let summary = serde_json::to_value(session_finish(app.state(), check.session_id)).unwrap();
         let samples = [
+            ("SessionStart", serde_json::to_value(&start).unwrap()),
+            ("TenseCheck", summary["tenseCheck"].clone()),
+            ("SessionSummary", summary),
+            ("TenseInfo", tenses["tenses"][0].clone()),
+            ("TenseList", tenses),
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
             ("WordDetail", detail.clone()),
             ("SynonymGroup", detail["synonyms"][0].clone()),

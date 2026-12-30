@@ -410,6 +410,14 @@ pub(crate) fn damage_page(path: &std::path::Path, object: &str) {
 }
 
 /// A new progress database as an earlier Tilde left it, at that `version`.
+/// A progress database of a test's own, in memory.
+#[cfg(test)]
+pub(crate) fn in_memory() -> Connection {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(&MIGRATIONS.concat()).unwrap();
+    conn
+}
+
 #[cfg(test)]
 pub(crate) fn at_version(path: &std::path::Path, version: i64) -> Connection {
     let conn = connect(path).unwrap();
