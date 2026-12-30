@@ -2,12 +2,13 @@
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
-  import { createVoice, playRoundAudio, stopAudio } from "$lib/audio";
+  import { playRoundAudio, stopAudio } from "$lib/audio";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Bilingual, Story, StoryDone, WordHit } from "$lib/contract";
   import { reportError } from "$lib/errors.svelte";
   import { createReadAloud } from "$lib/readAloud";
   import { sfx } from "$lib/sfx";
+  import { startClip } from "$lib/speaker";
   import { createStopwatch, marksNewWords, numbered, spoken, type NumberedPiece } from "$lib/stories";
   import StoryQuestions from "./StoryQuestions.svelte";
   import StorySummary from "./StorySummary.svelte";
@@ -70,7 +71,7 @@
         s.paragraphs.flat().map((sentence) => spoken(sentence.es)),
         {
           tts: (t) => api.ttsAudio(t),
-          start: createVoice(),
+          start: startClip,
           pause: () => new Promise((resolve) => setTimeout(resolve, 350)),
           onChange: follow,
         },

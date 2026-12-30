@@ -759,7 +759,7 @@ Shared pieces in `src/lib/`:
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
-| `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, and none that arrives after the player has moved on. `createVoice` in `audio.ts` plays a story's sentences on one audio element, as an iPhone asks for |
+| `audio.ts`, `clipPlayer.ts` | Plays round audio: one clip at a time, and none that arrives after the player has moved on |
 | `sfx.ts` | Sound effects, muted until the saved setting has been read |
 | `speaker.ts` | The one audio element that every spoken clip is played on, and the tap that unlocks it on an iPhone |
 | `confetti.ts` | The celebrations |
