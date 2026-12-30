@@ -51,16 +51,16 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold">Conjuga el verbo 🔮</h1>
-  <div class="card mb-6 p-6 text-center">
-    <p class="text-3xl font-black">
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Conjuga el verbo 🔮</h1>
+  <div class="card mb-6 p-6 text-center phone:mb-3 phone:p-4">
+    <p class="text-3xl font-black phone:text-2xl phone:text-balance">
       <span class="text-grape-400">{round.person}</span> ___
-      <span class="text-xl font-semibold text-white/50">({round.verb} · {round.tense})</span>
+      <span class="text-xl font-semibold text-white/50 phone:text-lg">({round.verb} · {round.tense})</span>
     </p>
   </div>
 
-  <div class="mb-5 flex justify-center">
-    <span class="rounded-full bg-mango-500/15 px-5 py-2 text-2xl font-bold tracking-widest text-mango-500" title="Pista">
+  <div class="mb-5 flex justify-center phone:mb-3">
+    <span class="min-w-0 rounded-3xl bg-mango-500/15 px-5 py-2 text-center text-2xl font-bold tracking-widest text-mango-500 [overflow-wrap:anywhere] phone:py-1 phone:text-xl" title="Pista">
       {round.hint}
     </span>
   </div>
@@ -75,7 +75,8 @@
       autocapitalize="off"
       autocorrect="off"
       spellcheck="false"
-      class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
+      enterkeyhint="done"
+      class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors phone:px-3 phone:py-3.5
         {checked === null
         ? 'border-white/15 bg-white/5 focus:border-grape-400'
         : checked
@@ -97,10 +98,10 @@
     {#if checked === null}
       <button
         type="submit"
-        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
+        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
         disabled={typed.trim() === ""}
       >
-        Comprobar (Enter)
+        Comprobar <span class="key-hint">(Enter)</span>
       </button>
     {/if}
   </form>

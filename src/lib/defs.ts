@@ -65,6 +65,16 @@ export function textSize(text: string, normal = "text-2xl"): string {
 }
 
 /**
+ * For the style of a `.fit-word` (app.css), which makes a line smaller when
+ * its longest word would not fit: how many letters that word has. A phone's
+ * columns are narrower than "desafortunadamente".
+ */
+export function fitWord(text: string): string {
+  const longest = Math.max(1, ...text.split(/\s+/).map((word) => [...word].length));
+  return `--letters: ${longest}`;
+}
+
+/**
  * Size and shape of the feedback pill, by the same lengths as textSize():
  * a short cheer is a big round pill, a sentence wraps in a rounded box.
  */

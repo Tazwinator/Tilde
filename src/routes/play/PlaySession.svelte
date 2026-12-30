@@ -121,6 +121,13 @@
   const round = $derived(view.session?.rounds[view.idx] ?? null);
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
+  // A round starts at its top, wherever the one before was scrolled to: on a
+  // phone a miss can take the page down to "Seguir".
+  $effect(() => {
+    void view.idx;
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+  });
+
   let showExit = $state(false);
   let english = $state(false);
   let roundBox = $state<HTMLDivElement>();
@@ -185,7 +192,7 @@
   </div>
 {:else if view.phase === "error"}
   <!-- the error toast says what failed; this is the way on -->
-  <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center">
+  <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">😕</p>
     {#if view.session}
       <h1 class="text-3xl font-extrabold">No se ha podido cerrar la sesión</h1>
@@ -210,7 +217,7 @@
     </div>
   </div>
 {:else if view.phase === "empty"}
-  <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center">
+  <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">🌿</p>
     <h1 class="text-3xl font-extrabold">Nada que repasar ahora mismo</h1>
     {#if view.kind !== "standard"}
@@ -237,33 +244,34 @@
   <div class="relative mx-auto max-w-3xl">
     <!-- Top bar. A deep session has some forty rounds, more dots than the
       row has room for: then it is the dots that give way (closer together,
-      and narrower), never the ✕ or the score beside them. -->
-    <div class="mb-8 flex items-center gap-4">
+      and narrower), never the ✕ or the score beside them. On a phone they
+      close up into one bar, in as many colours. -->
+    <div class="mb-8 flex items-center gap-4 phone:mb-4 phone:gap-2.5">
       <button
-        class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl font-black hover:bg-white/20"
+        class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl font-black hover:bg-white/20 phone:h-11 phone:w-11"
         aria-label="Salir de la sesión"
         onclick={openExit}
       >
         ✕
       </button>
-      <div class="flex min-w-0 flex-1 items-center {view.session.rounds.length > 24 ? 'gap-1' : 'gap-1.5'}" aria-label="Progreso de la sesión">
+      <div class="flex min-w-0 flex-1 items-center phone:gap-0 phone:overflow-hidden phone:rounded-full {view.session.rounds.length > 24 ? 'gap-1' : 'gap-1.5'}" aria-label="Progreso de la sesión">
         {#each view.session.rounds as _, i (i)}
           <span
-            class="h-2 rounded-full transition-all duration-300
-              {i < view.idx ? `w-2 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-6 bg-grape-400' : 'w-2 bg-white/15'}"
+            class="h-2 rounded-full transition-all duration-300 phone:flex-1 phone:rounded-none
+              {i < view.idx ? `w-2 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-6 bg-grape-400 phone:flex-[2]' : 'w-2 bg-white/15'}"
           ></span>
         {/each}
       </div>
       {#if view.combo > 1}
         <!-- it starts to glow at three in a row -->
         <span
-          class="shrink-0 whitespace-nowrap rounded-full bg-orange-500/20 px-3.5 py-1.5 text-lg font-black text-orange-400"
+          class="shrink-0 whitespace-nowrap rounded-full bg-orange-500/20 px-3.5 py-1.5 text-lg font-black text-orange-400 phone:px-2.5 phone:py-1 phone:text-base"
           class:anim-glow={view.combo >= 3}
         >
           🔥 x{view.combo}
         </span>
       {/if}
-      <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400">⚡ {view.xp} XP</span>
+      <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400 phone:px-2.5 phone:py-1 phone:text-base">⚡ {view.xp} XP</span>
     </div>
 
     <!-- Round. The box can take focus (by script only) so that the keys go
@@ -324,7 +332,7 @@
   {@const check = summary.tenseCheck && { ...summary.tenseCheck, ...checkResult(summary.tenseCheck.key, summary.tenseCheck.passed, summary.correct) }}
   {@const ring = accuracyRing(summary.rounds, summary.accuracy)}
   {@const time = sessionMinutes(summary.minutes)}
-  <!-- Session summary. Never taller than the window (the 4rem is the
+  <!-- Session summary. Never taller than the window (less the
     layout's padding above and below), so that "Otra" and "Inicio" are always
     in view. When there is a lot to list, this is what gives way, in order:
     the ring shrinks; then the summary packs itself tight (`data-tight`: the
@@ -332,17 +340,17 @@
     what is still too much scrolls inside the card, whose lower edge fades
     out for as long as something is below it. -->
   <div
-    class="mx-auto flex max-h-[calc(100vh-4rem)] max-w-2xl flex-col items-center gap-6 short:gap-3"
+    class="mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
-    <h1 class="anim-pop shrink-0 text-4xl font-extrabold short:text-3xl">{check?.title ?? "¡Sesión completada! 🎊"}</h1>
+    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">{check?.title ?? "¡Sesión completada! 🎊"}</h1>
 
     <!-- A box that scrolls must take the keyboard's focus, or only a mouse
       wheel reaches what is below: the arrow keys scroll what has the focus. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       bind:this={summaryCard}
-      class="card flex min-h-0 w-full flex-col items-center gap-6 overflow-y-auto overflow-x-hidden p-8 short:gap-3 short:p-5"
+      class="card flex min-h-0 w-full flex-col items-center gap-6 overflow-y-auto overflow-x-hidden p-8 short:gap-3 short:p-5 phone:p-4"
       class:more-below={summaryFit.moreBelow}
       role={summaryFit.scrolls ? "group" : undefined}
       aria-label={summaryFit.scrolls ? "Resumen de la sesión" : undefined}
@@ -350,10 +358,11 @@
     >
       <!-- No box of its own until the summary is packed tight: the ring and
         the figures are the card's own rows, and the ring is the one row
-        that shrinks (its drawing stays round and centred in a flatter box). -->
-      <div class="contents tight:flex tight:w-full tight:shrink-0 tight:items-center tight:gap-4">
+        that shrinks (its drawing stays round and centred in a flatter box).
+        A phone is too narrow for the ring beside the figures. -->
+      <div class="contents sm:tight:flex sm:tight:w-full sm:tight:shrink-0 sm:tight:items-center sm:tight:gap-4">
         <svg
-          class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 tight:shrink-0"
+          class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 sm:tight:shrink-0"
           viewBox="0 0 120 120"
           role="img"
           aria-label={ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
@@ -378,17 +387,17 @@
           <text x="60" y="84" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.5)">precisión</text>
         </svg>
 
-        <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center tight:w-auto tight:min-w-0 tight:flex-1">
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5">
-            <p class="text-3xl font-black text-grape-400">⚡ {summary.xp}</p>
+        <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center sm:tight:w-auto sm:tight:min-w-0 sm:tight:flex-1 phone:gap-2">
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
+            <p class="whitespace-nowrap text-3xl font-black text-grape-400 phone:text-xl">⚡ {summary.xp}</p>
             <p class="text-sm text-white/50">XP ganada</p>
           </div>
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5">
-            <p class="text-3xl font-black text-orange-400">🔥 {summary.bestCombo}</p>
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
+            <p class="whitespace-nowrap text-3xl font-black text-orange-400 phone:text-xl">🔥 {summary.bestCombo}</p>
             <p class="text-sm text-white/50">mejor combo</p>
           </div>
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5">
-            <p class="text-3xl font-black text-tubo-500">⏱ {time.count}</p>
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
+            <p class="whitespace-nowrap text-3xl font-black text-tubo-500 phone:text-xl">⏱ {time.count}</p>
             <p class="text-sm text-white/50">{time.unit}</p>
           </div>
         </div>
@@ -471,7 +480,7 @@
   pill gets its time over the summary. -->
 {#if view.flash}
   {#key view.flash.seq}
-    <div class="pointer-events-none fixed bottom-10 left-[var(--nav-w)] right-0 z-50 flex justify-center px-4">
+    <div class="pointer-events-none fixed bottom-[calc(2.5rem+var(--bottom))] left-[var(--nav-w)] right-0 z-50 flex justify-center px-4">
       <div
         class="anim-pop max-w-xl text-balance break-words px-6 py-3 text-center font-black shadow-2xl
           {pillShape(view.flash.text)} bg-lime-500 text-night-900"

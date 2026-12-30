@@ -2,6 +2,7 @@
   import "../app.css";
   import { fly } from "svelte/transition";
   import type { Snippet } from "svelte";
+  import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import { api } from "$lib/api";
@@ -42,13 +43,35 @@
     { href: "/settings", emoji: "⚙️", label: "Ajustes" },
   ];
 
+  // On a phone the nav is a bar at the bottom, with room for five: the first
+  // four, and "Más", which opens the rest.
+  const IN_BAR = 4;
+  const inBar = NAV.slice(0, IN_BAR);
+  const underMore = NAV.slice(IN_BAR);
+
   const isShellRoute = $derived(page.route?.id !== "/sidecar");
+  // No bar in a session: it would take a tenth of the screen, and a thumb
+  // that lands on it would end the session without asking. The ✕ asks.
+  const inSession = $derived(page.route?.id === "/play");
   const activeIdx = $derived.by(() => {
     const p = page.url.pathname;
     if (p.startsWith("/play")) return 1;
     const idx = NAV.findIndex((n) => n.href === p);
     return idx === -1 ? 0 : idx;
   });
+
+  const TAB =
+    "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 [@media(height<500px)]:flex-row [@media(height<500px)]:gap-1";
+
+  let moreOpen = $state(false);
+  let moreButton = $state<HTMLButtonElement>();
+  afterNavigate(() => (moreOpen = false));
+
+  function onKey(e: KeyboardEvent) {
+    if (!moreOpen || e.key !== "Escape") return;
+    moreOpen = false;
+    moreButton?.focus();
+  }
 
   // The bar beside the active link is one element that slides between them.
   // Its place is measured from the link itself, not worked out from an
@@ -57,10 +80,11 @@
   let barY = $state(0);
   let barSlides = $state(false);
 
-  $effect(() => {
+  function placeBar() {
     const el = links[activeIdx];
     if (el) barY = el.offsetTop;
-  });
+  }
+  $effect(placeBar);
 
   // The slide is switched on only after the bar has been painted where it
   // belongs: the app can open on any page, and the bar must just be there,
@@ -74,15 +98,28 @@
   });
 </script>
 
+{#snippet tab(emoji: string, label: string, active: boolean)}
+  <span
+    class="flex h-7 w-14 items-center justify-center rounded-full text-xl leading-none transition-colors [@media(height<500px)]:w-8 {active ? 'bg-white/15' : ''}"
+    aria-hidden="true">{emoji}</span
+  >
+  <span class="text-xs {active ? 'font-extrabold' : 'font-semibold'}">{label}</span>
+{/snippet}
+
+<!-- the links are lower, or further apart, in a window of another size, and
+  have no place at all while the nav is at the bottom -->
+<svelte:window onresize={placeBar} onkeydown={onKey} />
+
 {#if isShellRoute}
-  <div class="flex min-h-screen">
+  <div class="flex min-h-dvh">
+    <!-- `short:` packs it so that eight links fit the smallest window -->
     <nav
-      class="fixed bottom-0 left-0 top-0 z-40 flex w-[var(--nav-w)] flex-col gap-2 border-r border-white/10 bg-white/[0.03] px-2.5 py-5 backdrop-blur md:px-4"
+      class="fixed bottom-0 left-0 top-0 z-40 flex w-[var(--nav-w)] flex-col gap-2 border-r border-white/10 bg-white/[0.03] px-4 py-5 backdrop-blur phone:hidden"
       aria-label="Navegación principal"
     >
       <a
         href="/"
-        class="pressable mb-6 flex items-center gap-2.5 px-1 md:px-2"
+        class="pressable mb-6 flex items-center gap-2.5 px-2 short:mb-4"
         onclick={() => sfx.click()}
         aria-label="Tilde · inicio"
       >
@@ -92,12 +129,12 @@
         >
           ~
         </span>
-        <span class="hidden text-2xl font-extrabold tracking-tight md:inline">Tilde</span>
+        <span class="text-2xl font-extrabold tracking-tight">Tilde</span>
       </a>
 
-      <div class="relative flex flex-col gap-2">
+      <div class="relative flex flex-col gap-2 short:gap-1">
         <div
-          class="absolute left-0 top-0 h-14 w-1.5 rounded-full bg-gradient-to-b from-grape-400 to-tubo-500
+          class="absolute left-0 top-0 h-14 w-1.5 short:h-12 rounded-full bg-gradient-to-b from-grape-400 to-tubo-500
             {barSlides ? 'transition-transform duration-300 ease-out' : ''}"
           style="transform: translateY({barY}px)"
           aria-hidden="true"
@@ -106,7 +143,7 @@
           <a
             bind:this={links[i]}
             href={item.href}
-            class="pressable relative flex h-14 items-center gap-3 rounded-2xl px-2.5 text-lg transition-colors md:px-3
+            class="pressable relative flex h-14 items-center gap-3 rounded-2xl px-3 text-lg transition-colors short:h-12
               {i === activeIdx
               ? 'bg-white/10 font-bold text-white'
               : 'text-white/60 hover:bg-white/5 hover:text-white'}"
@@ -114,15 +151,80 @@
             onclick={() => sfx.click()}
           >
             <span class="w-6 text-center text-xl" aria-hidden="true">{item.emoji}</span>
-            <span class="hidden md:inline">{item.label}</span>
+            <span>{item.label}</span>
           </a>
         {/each}
       </div>
 
-      <div class="mt-auto hidden px-3 text-sm text-white/40 md:block">
+      <div class="mt-auto px-3 text-sm text-white/40">
         <p>español · es-ES</p>
       </div>
     </nav>
+
+    {#if !inSession}
+      <!-- The same nav on a phone. Its height is `--bar-h` in app.css, which
+        is 0 while this isn't on the page. -->
+      <nav
+        class="bottom-bar fixed inset-x-0 z-40 flex border-t border-white/10 bg-night-800 side:hidden"
+        aria-label="Navegación principal"
+      >
+        {#each inBar as item, i (item.href)}
+          <a
+            href={item.href}
+            class="{TAB} {i === activeIdx ? 'text-white' : 'text-white/60'}"
+            aria-current={i === activeIdx ? "page" : undefined}
+            onclick={() => sfx.click()}
+          >
+            {@render tab(item.emoji, item.label, i === activeIdx)}
+          </a>
+        {/each}
+        <button
+          bind:this={moreButton}
+          type="button"
+          class="{TAB} {moreOpen || activeIdx >= IN_BAR ? 'text-white' : 'text-white/60'}"
+          aria-expanded={moreOpen}
+          aria-controls="nav-more"
+          onclick={() => {
+            sfx.click();
+            moreOpen = !moreOpen;
+          }}
+        >
+          {@render tab("☰", "Más", moreOpen || activeIdx >= IN_BAR)}
+        </button>
+        <!-- after its button, so that Tab goes from one to the other -->
+        <div
+          id="nav-more"
+          class="absolute bottom-full right-2 mb-2 w-60 rounded-3xl border border-white/15 bg-night-700 p-2 shadow-2xl {moreOpen ? 'anim-rise' : 'hidden'}"
+        >
+          {#each underMore as item, i (item.href)}
+            {@const active = IN_BAR + i === activeIdx}
+            <a
+              href={item.href}
+              class="pressable flex h-14 items-center gap-3 rounded-2xl px-4 text-lg [@media(height<500px)]:h-11 {active ? 'bg-white/10 font-bold text-white' : 'text-white/75'}"
+              aria-current={active ? "page" : undefined}
+              onclick={() => {
+                sfx.click();
+                // also when it is the page we are on, which is no navigation
+                moreOpen = false;
+              }}
+            >
+              <span class="w-6 text-center text-xl" aria-hidden="true">{item.emoji}</span>
+              <span>{item.label}</span>
+            </a>
+          {/each}
+        </div>
+      </nav>
+      {#if moreOpen}
+        <!-- a tap anywhere else closes it, and does nothing more -->
+        <button
+          type="button"
+          tabindex="-1"
+          class="fixed inset-0 z-30 cursor-default bg-black/50 side:hidden"
+          aria-label="Cerrar"
+          onclick={() => (moreOpen = false)}
+        ></button>
+      {/if}
+    {/if}
 
     <!-- min-w-0: as a flex item the page would otherwise grow to fit its
       widest row (a long session's progress dots) instead of letting that
@@ -131,7 +233,10 @@
       {#key page.url.pathname}
         <!-- No out-transition: it kept the old page in the document, stacked
           on the new one, for as long as it ran. -->
-        <div class="mx-auto max-w-4xl px-5 py-8 md:px-10" in:fly={{ y: 14, duration: motion(220) }}>
+        <div
+          class="mx-auto max-w-4xl px-10 pb-[var(--pad-b)] pt-[var(--pad-t)] phone:pl-[max(1rem,env(safe-area-inset-left))] phone:pr-[max(1rem,env(safe-area-inset-right))]"
+          in:fly={{ y: 14, duration: motion(220) }}
+        >
           {@render children()}
         </div>
       {/key}
@@ -145,7 +250,7 @@
   the error toast. The region is always there so a screen reader hears what
   is added to it; only the toasts themselves take clicks. -->
 <div
-  class="pointer-events-none fixed right-0 top-6 z-[60] flex flex-col items-center gap-2 px-4 {isShellRoute ? 'left-[var(--nav-w)]' : 'left-0'}"
+  class="pointer-events-none fixed right-0 top-[calc(1.5rem+env(safe-area-inset-top,0px))] z-[60] flex flex-col items-center gap-2 px-4 {isShellRoute ? 'left-[var(--nav-w)]' : 'left-0'}"
   role="status"
   aria-live="polite"
 >
@@ -168,7 +273,7 @@
 
 {#if failure.message}
   <div
-    class="anim-pop fixed bottom-6 left-1/2 z-[9800] flex w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl"
+    class="anim-pop fixed bottom-[calc(1.5rem+var(--bottom))] left-1/2 z-[9800] flex w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl phone:gap-2 phone:px-4"
     role="alert"
   >
     <div class="min-w-0 flex-1">

@@ -1,7 +1,7 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { articleNote, pillShape, posLabel, textSize } from "../src/lib/defs.ts";
+import { articleNote, fitWord, pillShape, posLabel, textSize } from "../src/lib/defs.ts";
 
 test("long pill texts get a smaller font and a rounded box", () => {
   assert.equal(pillShape("¡Perfecto!"), "text-2xl rounded-full");
@@ -32,4 +32,13 @@ test("only a feminine noun that takes «el» gets a note", () => {
   for (const [article, gender] of [["la", "f"], ["el", "m"], ["el/la", "mf"], [null, null]]) {
     assert.equal(articleNote({ article, gender }), null, `${article} ${gender}`);
   }
+});
+
+test("a line is made to fit by its longest word", () => {
+  assert.equal(fitWord("casa"), "--letters: 4");
+  assert.equal(fitWord("on top of something; on oneself"), "--letters: 10");
+  // letters, not the units a decomposed or a rare one is stored in
+  assert.equal(fitWord("añón"), "--letters: 4");
+  // never 0: the size is divided by it
+  assert.equal(fitWord(""), "--letters: 1");
 });
