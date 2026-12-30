@@ -47,20 +47,20 @@
 </script>
 
 {#if loaded && profile}
-  <div class="flex flex-col gap-8">
+  <div class="flex flex-col gap-8 phone:gap-6">
     <!-- Header -->
-    <header class="card anim-rise p-6">
-      <div class="flex flex-wrap items-center gap-5">
+    <header class="card anim-rise p-6 phone:p-5">
+      <div class="flex flex-wrap items-center gap-5 phone:gap-4">
         <div
-          class="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-grape-500 to-fuchsia-500 text-white shadow-lg shadow-grape-500/40"
+          class="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-grape-500 to-fuchsia-500 text-white shadow-lg shadow-grape-500/40 phone:h-18 phone:w-18"
         >
           <span class="text-3xl font-black leading-none">{profile.level}</span>
           <span class="text-[11px] font-semibold uppercase tracking-wider opacity-90">nivel</span>
         </div>
         <!-- a floor on the title column: when there is less room than that
           beside the chips, they take a row of their own instead of squeezing it -->
-        <div class="min-w-[15rem] flex-1">
-          <h1 class="text-3xl font-extrabold tracking-tight">
+        <div class="min-w-[15rem] flex-1 max-sm:min-w-0">
+          <h1 class="text-3xl font-extrabold tracking-tight max-sm:text-2xl max-sm:leading-snug">
             ¡Hola! <span class="text-grape-400">Nivel {profile.level} · {profile.levelName}</span>
           </h1>
           <div class="mt-2 h-4 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.round(profile.levelProgress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de nivel">
@@ -71,19 +71,19 @@
           </div>
           <p class="mt-1.5 text-sm text-white/60">{profile.xp} XP · {Math.round(profile.levelProgress * 100)}% hacia el siguiente nivel</p>
         </div>
-        <div class="flex flex-wrap gap-2.5">
-          <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-4 py-1.5 text-base font-bold text-tubo-500" title="Estimación CEFR">MCER {profile.cefrEstimate}</span>
-          <span class="whitespace-nowrap rounded-full bg-white/10 px-4 py-1.5 text-base font-bold" title="Minutos totales">⏱ {profile.minutesTotal} min</span>
-          <span class="whitespace-nowrap rounded-full bg-lime-500/20 px-4 py-1.5 text-base font-bold text-lime-500" title="Palabras conocidas">📖 {plural(profile.wordsKnown, "palabra", "palabras")}</span>
+        <div class="flex flex-wrap gap-2.5 max-sm:w-full max-sm:gap-2">
+          <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-4 py-1.5 text-base font-bold text-tubo-500 max-sm:px-3" title="Estimación CEFR">MCER {profile.cefrEstimate}</span>
+          <span class="whitespace-nowrap rounded-full bg-white/10 px-4 py-1.5 text-base font-bold max-sm:px-3" title="Minutos totales">⏱ {profile.minutesTotal} min</span>
+          <span class="whitespace-nowrap rounded-full bg-lime-500/20 px-4 py-1.5 text-base font-bold text-lime-500 max-sm:px-3" title="Palabras conocidas">📖 {plural(profile.wordsKnown, "palabra", "palabras")}</span>
         </div>
       </div>
     </header>
 
     <!-- Welcome back banner -->
     {#if profile.daysSinceLastSession >= 3}
-      <section class="card anim-rise flex items-center gap-4 border-grape-400/30 bg-gradient-to-r from-grape-500/20 to-transparent p-6" in:fade={{ duration: motion(300) }}>
+      <section class="card anim-rise flex items-center gap-4 border-grape-400/30 bg-gradient-to-r from-grape-500/20 to-transparent p-6 max-sm:flex-wrap phone:p-5" in:fade={{ duration: motion(300) }}>
         <span class="anim-float text-5xl" aria-hidden="true">👋</span>
-        <div class="flex-1">
+        <div class="min-w-0 flex-1">
           <h2 class="text-2xl font-extrabold">¡Qué gusto verte!</h2>
           <p class="text-lg text-white/80">
             {profile.wordsKnown >= 2 ? `Tus ${profile.wordsKnown} palabras siguen aquí, esperándote.` : "Lo que has aprendido sigue aquí, esperándote."}
@@ -91,7 +91,7 @@
           </p>
         </div>
         <button
-          class="pressable rounded-2xl bg-lime-500 px-6 py-3 text-lg font-extrabold text-night-900 shadow-lg shadow-lime-500/30 hover:brightness-110"
+          class="pressable rounded-2xl bg-lime-500 px-6 py-3 text-lg font-extrabold text-night-900 shadow-lg shadow-lime-500/30 hover:brightness-110 max-sm:w-full"
           onclick={() => play(profile!.reviewsDue > 0 ? "review_only" : "quick")}
         >
           Empezar →
@@ -102,11 +102,11 @@
     <!-- Play cards -->
     <section aria-label="Sesiones de juego">
       <h2 class="mb-4 text-2xl font-extrabold">Elige tu aventura</h2>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {#each CARDS as c (c.kind)}
           {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
           <button
-            class="card card-hover pressable group flex items-center gap-4 p-5 text-left"
+            class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
             onclick={() => play(c.kind)}
           >
             <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br {c.accent} text-3xl shadow-lg" aria-hidden="true">{c.emoji}</span>
@@ -125,7 +125,7 @@
         {/each}
 
         <button
-          class="card card-hover pressable group flex items-center gap-4 p-5 text-left sm:col-span-2"
+          class="card card-hover pressable group flex items-center gap-4 p-5 text-left sm:col-span-2 phone:p-4"
           onclick={() => {
             sfx.click();
             goto("/sidecar");
@@ -134,7 +134,7 @@
           <span class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-600 to-slate-800 text-3xl shadow-lg" aria-hidden="true">🍿</span>
           <span class="min-w-0 flex-1">
             <span class="block text-xl font-extrabold">Modo secundario</span>
-            <span class="block text-base text-white/60">Juega mientras ves una peli · solo teclado, cero distracciones</span>
+            <span class="block text-base text-white/60">Juega mientras ves una peli · <span class="key-hint">solo teclado,{" "}</span>cero distracciones</span>
           </span>
           <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
         </button>

@@ -29,7 +29,7 @@ function ensureCanvas(): HTMLCanvasElement {
   if (!canvas) {
     canvas = document.createElement("canvas");
     canvas.style.cssText =
-      "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999";
+      "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999";
     canvas.setAttribute("aria-hidden", "true");
     document.body.appendChild(canvas);
   }

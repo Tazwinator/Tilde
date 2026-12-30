@@ -5,12 +5,17 @@
 #
 #   systemctl start tilde-update     now, instead of tonight
 #   journalctl -u tilde-update       what it did
+#   tilde-update test-message        try the messages to your phone
 #
 # Nothing that is running is touched until the new version is built. Then
 # your progress is copied (to /var/lib/tilde/before-update/) and the new
 # version takes over. If it doesn't come up healthy, the old one and that
 # copy are put back, that version isn't tried again, and this fails until
 # there is a newer one, so that it shows in `systemctl --failed`.
+#
+# After a run by systemd, not one by hand, systemd also runs `tilde-update
+# tell`: it sends the player's phone what the run meant for them, if anything
+# (docs/SERVER.md).
 set -euo pipefail
 
 ROOT=/opt/tilde
@@ -31,16 +36,18 @@ activate() { # activate VERSION: what is started from now on
   systemctl daemon-reload
 }
 
+setting() { sed -n "s/^$1=//p" /etc/tilde.env | tail -n 1 | tr -d "\"' \t\r"; }
 address() {
   local own
-  own=$(sed -n 's/^TILDE_ADDR=//p' /etc/tilde.env | tr -d "\"'")
+  own=$(setting TILDE_ADDR)
   echo "${own:-0.0.0.0:8080}"
 }
+health() { player env TILDE_ADDR="$(address)" current/tilde-server healthcheck 2>/dev/null; }
 
 starts() { # starts VERSION: whether it does, and answers
   systemctl start tilde || return 1
   for _ in $(seq "$WAIT"); do
-    if player env TILDE_ADDR="$(address)" current/tilde-server healthcheck 2>/dev/null | grep -q "$1"; then return 0; fi
+    if health | grep -q "$1"; then return 0; fi
     # it keeps dying
     if [ "$(systemctl show -P NRestarts tilde)" -ge 3 ]; then return 1; fi
     sleep 1
@@ -53,22 +60,31 @@ last_words() {
   journalctl -u tilde -n 15 -o cat --no-pager >&2 || true
 }
 
+# What `tell` goes by once this has ended, however it ends: `updated OLD NEW`,
+# `nothing`, or what it was doing when it failed (`reason` has those). No
+# update fails for want of it.
+note() { { echo "$*" >last-run; } 2>/dev/null || true; }
+
 old=''
 main() {
   local new release
   if [ -L current ]; then old=$(basename "$(readlink current)"); fi
+  note fetch
   builder git fetch --quiet --depth 1 origin master
   new=$(builder git rev-parse FETCH_HEAD)
 
   if [ "$new" = "$old" ]; then
+    note nothing
     echo "Tilde is on the newest version (${old:0:7})."
     return 0
   fi
   if [ "$new" = "$(cat bad-version 2>/dev/null)" ]; then
+    note start "$new"
     echo "Staying on ${old:0:7}: the newest version, ${new:0:7}, didn't start when it was tried." >&2
     return 1
   fi
 
+  note build "$new"
   builder git checkout --quiet --force --detach "$new"
   release=releases/$new
   if [ ! -e "$release/version.env" ]; then # which is written last
@@ -87,6 +103,7 @@ main() {
   builder env TILDE_TTS_DIR="$ROOT/tts" scripts/setup-tts.sh ||
     echo "Couldn't get Piper. Tilde speaks with espeak-ng until an update can." >&2
 
+  note switch "$new"
   if [ -z "$old" ]; then
     activate "$new"
     if ! starts "$new"; then
@@ -97,6 +114,7 @@ main() {
     fi
     systemctl enable --quiet tilde
     systemctl enable --quiet --now tilde-update.timer
+    note nothing
     echo "Tilde ${new:0:7} is running, and updates itself every night."
     echo "Open http://$(hostname -I | cut -d' ' -f1):$(address | sed 's/.*://') in a browser. Any user name works."
     return 0
@@ -115,6 +133,7 @@ main() {
     rm -f bad-version
     # the version before this one stays; older ones go
     find releases -mindepth 1 -maxdepth 1 ! -name "$new" ! -name "$old" -exec rm -rf {} +
+    note updated "$old" "$new"
     echo "Tilde is now on ${new:0:7}."
     return 0
   fi
@@ -126,11 +145,129 @@ main() {
   player find "$DATA/before-update" -type f -exec mv -t "$DATA" {} +
   activate "$old"
   trap - EXIT
+  note start "$new"
   rm -rf "$release"
   starts "$old"
   echo "Back on ${old:0:7}, with your progress as it was." >&2
   return 1
 }
 
-main "$@"
+# --- Messages to the player's phone ------------------------------------------
+# Through their own ntfy server, if /etc/tilde.env says where that is. In
+# simple Spanish, with the same in English under it.
+
+json() { # json TEXT: as it goes inside a JSON string
+  printf %s "$1" | tr '\n' '\036' | tr -d '\000-\035\037' | sed -e 's/["\\]/\\&/g' -e 's/\x1e/\\n/g'
+}
+
+can_send() { [ -n "$(setting TILDE_NTFY_URL)" ] && [ -n "$(setting TILDE_NTFY_TOPIC)" ] && [ -n "$(setting TILDE_NTFY_TOKEN)" ]; }
+
+send() { # send PRIORITY TITLE MESSAGE: whether ntfy has it. 2 is silent, 3 normal, 4 loud
+  local url
+  url=$(setting TILDE_NTFY_URL)
+  # the token goes in by a file, because `ps` shows everybody the arguments
+  if ! curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json' \
+    -H @<(printf 'Authorization: Bearer %s\n' "$(setting TILDE_NTFY_TOKEN)") \
+    --data-binary "{\"topic\":\"$(json "$(setting TILDE_NTFY_TOPIC)")\",\"title\":\"$(json "$2")\",\"message\":\"$(json "$3")\",\"priority\":$1}" \
+    "${url%/}/"; then
+    echo "The message \"$2\" didn't reach ntfy." >&2
+    return 1
+  fi
+}
+
+is_up() { # it may be just starting
+  local limit=$((SECONDS + 30))
+  until health >/dev/null; do
+    if [ "$SECONDS" -ge "$limit" ]; then return 1; fi
+    sleep 1
+  done
+}
+
+whats_new() { # whats_new OLD NEW: the titles of what was merged between them, newest first
+  local commits url format='%x1e%s%n%b'
+  # The clone here has only the newest commit. This one has the latest fifty
+  # and none of their files.
+  commits=$(builder mktemp -d)
+  url=$(builder git remote get-url origin)
+  {
+    { builder timeout 30 git clone --quiet --bare --depth 50 --filter=tree:0 --single-branch --branch master "$url" "$commits" &&
+      builder git -C "$commits" log --first-parent --format="$format" "$1..$2"; } 2>/dev/null ||
+      builder git log -1 --format="$format" "$2"
+  } | awk 'BEGIN { RS = "\036"; FS = "\n" }
+    $1 != "" && ++n <= 10 {
+      title = $1 # which on GitHub is the first line of what follows, for a merge
+      if (title ~ /^Merge pull request /) for (i = 2; i <= NF; i++) if ($i != "") { title = $i; break }
+      print "• " title
+    }'
+  builder rm -rf "$commits"
+}
+
+reason() { # reason WHAT: why there was no update. Spanish, and then English
+  case $1 in
+    fetch) echo "No se ha podido mirar si hay una versión nueva."; echo "It couldn't check for a new version." ;;
+    build) echo "No se ha podido preparar la versión nueva."; echo "The new version couldn't be built." ;;
+    start) echo "La versión nueva no arranca."; echo "The new version doesn't start." ;;
+    switch) echo "Algo ha fallado al cambiar de versión."; echo "Something went wrong while changing versions." ;;
+    *) echo "Algo ha fallado al actualizar Tilde."; echo "Something went wrong while updating Tilde." ;;
+  esac
+}
+
+tell() {
+  local what='' a='' b='' spanish english problem
+  can_send || return 0
+  read -r what a b 2>/dev/null <last-run || true
+
+  if [ "${SERVICE_RESULT:-success}" = success ]; then
+    if [ "$what" = updated ]; then
+      spanish="Ya está funcionando. Esto es lo nuevo:" english="It's up and running. This is what's new:"
+      if [ -e told ]; then
+        spanish="El problema de la última vez está resuelto. Esto es lo nuevo:" english="Last time's problem is fixed. This is what's new:"
+      fi
+      send 2 "Tilde tiene una versión nueva" "$spanish"$'\n'"$english"$'\n\n'"$(whats_new "$a" "$b")" || return 0
+    elif [ -e told ]; then
+      send 2 "Tilde se actualiza otra vez" $'El problema de la última vez está resuelto. No había nada nuevo.\n\nLast time\'s problem is fixed. There was nothing new.' || return 0
+    fi
+    rm -f told
+    return 0
+  fi
+
+  # Each problem once, not every night until it is fixed. `told` has the
+  # ones since the last update that went well.
+  problem="$what $a"
+  { read -r spanish; read -r english; } < <(reason "$what")
+  if is_up; then
+    if grep -qxF "$problem" told 2>/dev/null; then return 0; fi
+    case $what in
+      fetch | build | start)
+        spanish+=" Sigues con la que tenías y tu progreso está a salvo."
+        english+=" You're still on the one you had, and your progress is safe."
+        ;;
+      *) spanish+=" Tilde funciona, con la que tenías." english+=" Tilde is running, on the one you had." ;;
+    esac
+    send 2 "Tilde no se ha actualizado" "$spanish"$'\n\n'"$english"$'\n\njournalctl -u tilde-update' || return 0
+  else
+    problem+=" down"
+    if grep -qxF "$problem" told 2>/dev/null; then return 0; fi
+    send 4 "Tilde no funciona" "$spanish Y ahora Tilde no responde: hay que mirarlo en el servidor."$'\n\n'"$english And now Tilde isn't answering: it needs a look on the server."$'\n\njournalctl -u tilde -u tilde-update' || return 0
+  fi
+  echo "$problem" >>told
+}
+
+test_message() { # one from here and one from Tilde itself, which sends its own
+  local name
+  for name in TILDE_NTFY_URL TILDE_NTFY_TOPIC TILDE_NTFY_TOKEN; do
+    if [ -z "$(setting $name)" ]; then echo "$name isn't set in /etc/tilde.env." >&2; return 1; fi
+    export "$name=$(setting $name)"
+  done
+  send 2 "Tilde llega a tu móvil" $'Esto es una prueba. Los mensajes sobre las actualizaciones llegarán así, en silencio.\n\nThis is a test. Messages about updates will arrive like this one, silently.'
+  player current/tilde-server test-message
+  echo "Sent two messages: a silent one about updates and a normal one about your progress."
+}
+
+case ${1:-} in
+  '') main ;;
+  tell) tell ;;
+  test-message) test_message ;;
+  *) echo "Usage: tilde-update [test-message]" >&2; exit 2 ;;
+esac
 exit

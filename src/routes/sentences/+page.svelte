@@ -93,14 +93,14 @@
   </header>
 
   <!-- Import zone -->
-  <section class="card border-dashed p-8 text-center" aria-label="Importar subtítulos">
+  <section class="card border-dashed p-8 text-center phone:p-5" aria-label="Importar subtítulos">
     <div class="anim-float text-5xl" aria-hidden="true">📥</div>
     <h2 class="mt-2 text-2xl font-extrabold">Importa un archivo</h2>
     <p class="mt-1 text-lg text-white/60">Subtítulos (.srt / .vtt) o texto (.txt) — lo leemos todo en local.</p>
     <input
       bind:this={fileInput}
       type="file"
-      accept=".srt,.vtt,.txt"
+      accept=".srt,.vtt,.txt,application/x-subrip,text/vtt,text/plain"
       class="hidden"
       aria-label="Seleccionar archivo de subtítulos"
       onchange={onFile}
@@ -114,7 +114,7 @@
     </button>
 
     {#if report}
-      <div class="anim-pop mx-auto mt-6 max-w-lg rounded-3xl bg-white/5 p-5 text-left">
+      <div class="anim-pop mx-auto mt-6 max-w-lg rounded-3xl bg-white/5 p-5 text-left [overflow-wrap:anywhere] phone:p-4">
         {#if report.sentencesAdded > 0}
           <p class="text-xl font-extrabold text-lime-500">¡Importado: {report.fileTitle}!</p>
         {:else if report.sentencesFound === 0}
@@ -129,16 +129,16 @@
           <p class="mt-1 text-base text-white/60">Ya tenías todas las frases que reconocimos.</p>
         {/if}
         {#if report.sentencesRecognised > 0}
-          <div class="mt-3 grid grid-cols-3 gap-3 text-center">
-            <div class="rounded-2xl bg-white/5 p-3">
+          <div class="mt-3 grid grid-cols-3 gap-3 text-center phone:gap-2">
+            <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
               <p class="text-2xl font-black">{report.sentencesFound}</p>
               <p class="text-sm text-white/50">frases vistas</p>
             </div>
-            <div class="rounded-2xl bg-white/5 p-3">
+            <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
               <p class="text-2xl font-black text-tubo-500">{report.sentencesAdded}</p>
               <p class="text-sm text-white/50">añadidas</p>
             </div>
-            <div class="rounded-2xl bg-white/5 p-3">
+            <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
               <p class="text-2xl font-black text-lime-500">{report.wordsMatched}</p>
               <p class="text-sm text-white/50">palabras reconocidas</p>
             </div>
@@ -167,7 +167,8 @@
     {/if}
     <div class="flex flex-col gap-3">
       {#each sentences as s (s.id)}
-        <div class="card flex items-center gap-3 p-4">
+        <!-- on a phone the sentence has the row to itself, and its button the next -->
+        <div class="card flex items-center gap-3 p-4 max-sm:flex-wrap">
           <button
             class="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-lg hover:bg-white/20"
             aria-label="Escuchar frase"
@@ -175,15 +176,15 @@
           >
             🔊
           </button>
-          <div class="min-w-0 flex-1">
-            <p class="text-lg font-semibold leading-snug">{s.es}</p>
-            <span class="mt-1 inline-block rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-white/50">{s.source}</span>
+          <div class="min-w-0 flex-1 max-sm:w-[calc(100%-3.5rem)] max-sm:flex-none">
+            <p class="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{s.es}</p>
+            <span class="mt-1 inline-block max-w-full truncate rounded-full bg-white/10 px-2.5 py-0.5 align-top text-xs font-bold text-white/50" title={s.source}>{s.source}</span>
           </div>
           {#if s.inDeck}
-            <span class="rounded-full bg-lime-500/20 px-3.5 py-1.5 text-sm font-extrabold text-lime-500">✓ en el mazo</span>
+            <span class="rounded-full bg-lime-500/20 px-3.5 py-1.5 text-sm font-extrabold text-lime-500 max-sm:ml-14">✓ en el mazo</span>
           {:else}
             <button
-              class="pressable rounded-full bg-grape-500 px-3.5 py-1.5 text-sm font-extrabold hover:brightness-110 disabled:opacity-60"
+              class="pressable rounded-full bg-grape-500 px-3.5 py-1.5 text-sm font-extrabold hover:brightness-110 disabled:opacity-60 max-sm:ml-14 phone:py-2.5"
               disabled={adding.includes(s.id)}
               onclick={() => addToDeck(s.id)}
             >

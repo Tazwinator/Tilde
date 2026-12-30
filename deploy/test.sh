@@ -2,7 +2,8 @@
 # Installs Tilde in a throwaway Debian machine with nothing in it, the way
 # docs/SERVER.md says (its own `apt install` line included), and then gives
 # it updates: a good one, one that breaks the progress and dies, one that
-# doesn't build, and the one that fixes it. Run it before merging what
+# doesn't build, and the one that fixes it, with something in ntfy's place to
+# see what the player's phone is told. Run it before merging what
 # changes the server or this folder. Needs Podman or Docker, about 4 GB of
 # disk while it runs, and a few minutes, most of them for the real build.
 #
@@ -68,9 +69,9 @@ SRC=/opt/tilde/src
 step() { echo "--- $*"; }
 fail() { echo "$*" >&2; exit 1; }
 origin() { git -C /srv/tilde -c user.name=test -c user.email=test@localhost "$@"; }
-publish() { # a new version on master, in $newest
+publish() { # publish [TITLE [TEXT]]: a new version on master, in $newest
   origin add -A
-  origin commit -q --allow-empty -m "a version"
+  origin commit -q --allow-empty -m "${1:-a version}" -m "${2:-}"
   newest=$(origin rev-parse HEAD)
 }
 builds() { # what deploy/build does in the next version, instead of building
@@ -83,6 +84,32 @@ is_on() {
   curl -fsS "$URL/healthz" | grep -q "\"$1\"" || fail "expected $1, got $(curl -sS "$URL/healthz")"
 }
 progress() { call word_detail '{"wordId":62}' | grep -q '"known":true' || fail "the progress is gone"; }
+night() { # what the timer does, however soon after the last time
+  systemctl reset-failed tilde-update 2>/dev/null || true
+  systemctl start tilde-update
+}
+# ntfy's place is taken by a server that keeps what it is sent, a line each
+ntfy_starts() {
+  systemd-run --quiet --unit ntfy node -e 'require("http").createServer((q, a) => {
+    let body = ""
+    q.on("data", (d) => (body += d)).on("end", () => {
+      const known = q.method === "POST" && q.url === "/" && q.headers.authorization === "Bearer tk_test"
+      if (known) require("fs").appendFileSync("/tmp/ntfy", JSON.stringify(JSON.parse(body)) + "\n")
+      a.writeHead(known ? 200 : 401).end("{}")
+    })
+  }).listen(8081)'
+  for _ in $(seq 30); do curl -s -o /dev/null localhost:8081 && return; sleep 1; done
+  fail "nothing in ntfy's place"
+}
+told() { # told PRIORITY TEXT...: the phone got one message since the last time, with all of that in it
+  local text
+  [ "$(wc -l </tmp/ntfy)" = 1 ] || fail "expected one message, got: $(cat /tmp/ntfy)"
+  grep -q "\"topic\":\"tilde\".*\"priority\":$1}" /tmp/ntfy || fail "not to the topic, or not with priority $1: $(cat /tmp/ntfy)"
+  shift
+  for text in "$@"; do grep -qF -- "$text" /tmp/ntfy || fail "no '$text' in $(cat /tmp/ntfy)"; done
+  : >/tmp/ntfy
+}
+told_nothing() { [ ! -s /tmp/ntfy ] || fail "a message for nothing: $(cat /tmp/ntfy)"; }
 started() { systemctl show -P ExecMainStartTimestampMonotonic tilde; }
 
 for _ in $(seq 30); do
@@ -138,13 +165,31 @@ before=$(started)
 tilde-update
 [ "$before" = "$(started)" ] || fail "restarted for nothing"
 
-step "A new version, from the timer's service"
+step "Messages to the player's phone, once there is somewhere to send them"
+if tilde-update test-message; then fail "a message to nowhere"; fi
+: >/tmp/ntfy
+ntfy_starts
+printf 'TILDE_NTFY_URL=%s\n' http://localhost:8081 >>/etc/tilde.env
+systemctl restart tilde
+night
+told_nothing
+printf 'TILDE_NTFY_TOPIC=%s\nTILDE_NTFY_TOKEN="%s"\n' tilde tk_test >>/etc/tilde.env
+systemctl restart tilde
+tilde-update test-message
+[ "$(grep -c '"title":"Tilde llega a tu móvil"' /tmp/ntfy)" = 2 ] || fail "expected two messages, got: $(cat /tmp/ntfy)"
+: >/tmp/ntfy
+night
+told_nothing
+
+step "Two new versions at once, from the timer's service"
 builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
-publish
+publish 'Merge pull request #1 from somebody/ñ' 'La "ñ" \ y más'
+publish 'Without a pull request' 'and more about it'
 second=$newest
-systemctl start tilde-update
+night
 is_on "$second"
 progress
+told 2 '"title":"Tilde tiene una versión nueva"' '\n\n• Without a pull request\n• La \"ñ\" \\ y más"'
 
 step "A version that breaks the progress and dies"
 builds 'cp -r /opt/tilde/current/content.db /opt/tilde/current/web out/
@@ -157,22 +202,47 @@ is_on "$second"
 progress
 
 step "The same one again: left alone"
+told_nothing # by hand
 before=$(started)
-if systemctl start tilde-update 2>/dev/null; then fail "a broken version passed for an update"; fi
+if night 2>/dev/null; then fail "a broken version passed for an update"; fi
 systemctl is-failed --quiet tilde-update || fail "nobody would notice"
+told 2 '"title":"Tilde no se ha actualizado"' "La versión nueva no arranca." "your progress is safe"
 
 step "One that doesn't build: nothing touched"
 builds 'exit 7'
 publish
-if tilde-update; then fail "a version that doesn't build passed for an update"; fi
+for _ in 1 2; do
+  if night 2>/dev/null; then fail "a version that doesn't build passed for an update"; fi
+done
 [ "$before" = "$(started)" ] || fail "restarted for nothing"
+told 2 '"title":"Tilde no se ha actualizado"' "No se ha podido preparar la versión nueva."
 
-step "The version that fixes it"
+step "One that leaves nothing running: the port is taken"
 builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
 publish
-tilde-update
+systemctl stop tilde
+systemd-run --quiet --unit port node -e 'require("net").createServer((c) => c.destroy()).listen(8080)'
+if night 2>/dev/null; then fail "nothing runs, and that passed for an update"; fi
+told 4 '"title":"Tilde no funciona"' "Tilde isn't answering"
+systemctl stop port
+
+step "The version that fixes it, with ntfy down"
+systemctl stop ntfy
+publish
+night
 is_on "$newest"
 progress
+journalctl -u tilde-update --no-pager | grep -q "didn't reach ntfy" || fail "the log doesn't say that a message was lost"
+
+step "And with ntfy back, that all is well"
+ntfy_starts
+night
+night
+told 2 '"title":"Tilde se actualiza otra vez"'
+publish
+night
+is_on "$newest"
+told 2 '"title":"Tilde tiene una versión nueva"' "Ya está funcionando."
 [ "$(find /opt/tilde/releases -mindepth 1 -maxdepth 1 | wc -l)" = 2 ] || fail "old versions pile up"
 
 step "Crashed: started again"

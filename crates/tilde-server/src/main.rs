@@ -11,13 +11,18 @@
 //! - `TILDE_PASSWORD`   asks the browser for this password (any user name)
 //! - `TILDE_TTS_DIR`    where Piper and its voice are (see scripts/setup-tts.sh)
 //! - `TILDE_VERSION`    what `/healthz` says is running (the image sets the commit)
+//! - `TILDE_NTFY_URL`, `TILDE_NTFY_TOPIC`, `TILDE_NTFY_TOKEN` where to send
+//!   messages for the player's phone (none, unless all three are set)
 //!
 //! `tilde-server healthcheck` asks a server running with the same settings
-//! whether it is well, for the container's health check.
+//! whether it is well, for the container's health check. `tilde-server
+//! test-message` sends the phone a message.
 //!
 //! There is one profile, as on the desktop. Without `TILDE_PASSWORD`, anyone
 //! who can reach the port plays as you: keep it on a private network or
 //! behind a reverse proxy that asks for a login.
+
+mod ntfy;
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
@@ -27,11 +32,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
+use ntfy::Ntfy;
 use serde::Deserialize;
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
@@ -47,13 +53,26 @@ struct Server {
     /// which is how a session cut off by the restart is told apart.
     first_session: i64,
     version: String,
+    phone: Option<Ntfy>,
+    /// The latest automatic backup failed, and the phone knows.
+    backup_failing: AtomicBool,
 }
 
 impl Server {
-    fn new(app: AppState, version: String) -> Server {
+    fn new(app: AppState, version: String, phone: Option<Ntfy>) -> Server {
         let first_session = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |t| t.as_millis() as i64);
         app.next_session.store(first_session, Ordering::SeqCst);
-        Server { app, first_session, version }
+        Server { app, first_session, version, phone, backup_failing: AtomicBool::new(false) }
+    }
+
+    /// Tells the phone that the automatic backups have stopped working: once,
+    /// and not again until one has worked.
+    fn watch_backups(&self) {
+        let problem = self.app.backup_error.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+        let known = self.backup_failing.swap(problem.is_some(), Ordering::SeqCst);
+        if let (Some(phone), Some(problem), false) = (&self.phone, problem, known) {
+            phone.send_soon(ntfy::backup_failed(&problem.message));
+        }
     }
 }
 
@@ -208,7 +227,11 @@ async fn command(
     // Every command blocks (SQLite, speech, zip files): off the async threads.
     let answer = tokio::task::spawn_blocking(move || match refuse(&server, &cmd, &args) {
         Some(why) => Some(Err(why)),
-        None => dispatch(&server.app, &cmd, args),
+        None => {
+            let answer = dispatch(&server.app, &cmd, args);
+            server.watch_backups();
+            answer
+        }
     })
     .await;
     match answer {
@@ -331,12 +354,16 @@ fn fail(message: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
-fn open_state(app_dir: &Path, content_db: &Path) -> AppState {
+fn open_state(app_dir: &Path, content_db: &Path, phone: Option<&Ntfy>) -> AppState {
     let content = ContentDb::open(content_db)
         .unwrap_or_else(|e| fail(format!("Cannot open the word database at {}: {e}", content_db.display())));
     let opened = tilde_app::open_progress(app_dir).unwrap_or_else(|e| fail(format!("Cannot open the progress database: {e}")));
     if let Some(aside) = &opened.set_aside {
         eprintln!("{}", tilde_app::set_aside_message(aside, opened.recovered.as_ref()));
+        if let Some(phone) = phone {
+            let when = opened.recovered.as_ref().map(tilde_app::backup_time);
+            phone.send_soon(ntfy::progress_damaged(when.as_deref()));
+        }
     }
     let tts = tts::Tts::discover(app_dir);
     AppState::new(content, opened.conn, tts, app_dir.to_path_buf())
@@ -409,6 +436,11 @@ async fn main() {
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
         return healthcheck(&addr).unwrap_or_else(|e| fail(e));
     }
+    let phone = Ntfy::from_env();
+    if std::env::args().nth(1).as_deref() == Some("test-message") {
+        let phone = phone.unwrap_or_else(|| fail("TILDE_NTFY_URL, TILDE_NTFY_TOPIC and TILDE_NTFY_TOKEN aren't all set."));
+        return phone.send(&ntfy::test()).unwrap_or_else(|e| fail(format!("ntfy didn't take it: {e}")));
+    }
     let app_dir = env_path("TILDE_DATA_DIR", "data");
     let content_db = env_path("TILDE_CONTENT_DB", "resources/content.db");
     let web_dir = env_path("TILDE_WEB_DIR", "build");
@@ -426,7 +458,8 @@ async fn main() {
         fail(format!("No built UI in {} (run `npm run build`, or set TILDE_WEB_DIR).", web_dir.display()));
     }
 
-    let server = Arc::new(Server::new(open_state(&app_dir, &content_db), version));
+    let app = open_state(&app_dir, &content_db, phone.as_ref());
+    let server = Arc::new(Server::new(app, version, phone));
     server.app.warm_up();
     {
         // What a killed run left half-written, as the desktop app does.

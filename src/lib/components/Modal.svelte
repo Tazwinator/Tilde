@@ -64,7 +64,7 @@
       aria-label="Cerrar"
       onclick={onclose}
     ></button>
-    <div class="card anim-pop modal-panel relative w-[min(92vw,26rem)] p-6" bind:this={panel}>
+    <div class="card anim-pop modal-panel relative max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto p-6" bind:this={panel}>
       <h2 class="mb-4 text-2xl font-extrabold" class:text-coral-500={danger}>{title}</h2>
       {@render children()}
     </div>
