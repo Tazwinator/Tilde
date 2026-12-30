@@ -536,7 +536,7 @@
       <!-- a tense that is open needs no other check, nor a lesson that went
         well another round: on to playing with it -->
       <button
-        class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
+        class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 px-3 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
         onclick={() => {
           sfx.click();
           if (taught?.readAgain) void goto(`/grammar/lesson?id=${encodeURIComponent(taken ?? "")}`);
@@ -547,7 +547,7 @@
         {taught?.readAgain ? "📖 Leer otra vez" : taught || check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
       </button>
       <button
-        class="pressable flex-1 rounded-3xl bg-white/10 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
+        class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
         onclick={() => {
           sfx.click();
           goto(home.href);

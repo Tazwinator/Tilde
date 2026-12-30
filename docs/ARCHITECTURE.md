@@ -408,6 +408,8 @@ to both.
 - **A noun's article is asked for once its meaning is known**: after two
   right answers about the word (`session/articles.rs`). It has review dates
   of its own, so *el mano* says nothing against knowing what *mano* means.
+  "Reiniciar" in Explorar starts over with both (`word_reset`), and the
+  article isn't asked for again before the word has come back.
   `Hint` says what the noun's ending tells: *la casa* is `Usual`, *la noche*
   `Silent`, *la mano* `Misleading`, and *el agua*, a feminine noun, counts
   with the last. Something new to ask is drawn by those weights, and *el* and
@@ -783,6 +785,7 @@ Shared pieces in `src/lib/`:
 | `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
 | `screen.ts` | Whether this is a phone, for scripts |
+| `newest.ts` | Loads the page again when the server has a newer Tilde than the page. The layout asks on every change of page, and `/play` before another session |
 | `motion.ts` | Transition durations that respect reduced motion |
 | `wordCard.ts` | Which word's card Explore shows when answers come back out of order |
 | `deal.ts` | How a match round's columns are dealt: never both in the same order |
@@ -996,6 +999,7 @@ every couple of weeks.
 | A write fails (full disk, busy file, damage) | Nothing of the command is saved, the player is told why in plain words, and the round or action can be tried again. `session_finish` is the exception: its summary always comes |
 | An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
 | A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
+| The server was updated while a page was open | The page loads itself again as soon as the player goes to another one or starts a session: an old page doesn't know the rounds a newer server sends |
 | ntfy doesn't answer | The log says so, and nothing waits for it |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |

@@ -113,10 +113,11 @@ fn meaning_known(user: &Connection) -> Vec<i64> {
 }
 
 /// The nouns to ask about, the one to ask first first: those that are due,
-/// then new ones, and if `ahead`, the ones that will be due soonest.
+/// then new ones, and if `ahead`, the ones that will be due soonest. All of
+/// them words that the player has met, and hasn't started over with since.
 pub(super) fn to_ask(ctx: &GenCtx, n: usize, ahead: bool) -> Vec<WordCard> {
     let cards = deck::items(ctx.user, KIND);
-    let noun = |id: &i64| ctx.content.word(*id).filter(is_asked);
+    let noun = |id: &i64| ctx.content.word(*id).filter(|word| is_asked(word) && ctx.reader.has_met(*id));
     let mut asked: Vec<(i64, f64)> = cards.iter().filter_map(|(key, card)| Some((key.parse().ok()?, card.due_ts))).collect();
     asked.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
     let (due, later): (Vec<_>, Vec<_>) = asked.iter().partition(|(_, due)| *due <= deck::now());
@@ -184,14 +185,16 @@ pub fn right_answer(exception: bool, ending: Option<&str>, article: &str, gender
     }
 }
 
-pub(super) fn subject(word_id: i64) -> Subject {
+pub fn subject(word_id: i64) -> Subject {
     Subject::Item { kind: KIND, key: word_id.to_string() }
 }
 
 /// How many genders are due again.
 pub(super) fn due(user: &Connection, content: &ContentDb) -> usize {
-    let cards = deck::items(user, KIND).into_iter().filter(|(_, card)| card.is_due());
-    cards.filter(|(key, _)| key.parse().is_ok_and(|id| content.word(id).as_ref().is_some_and(is_asked))).count()
+    let met = deck::card_ids(user);
+    let due = deck::items(user, KIND).into_iter().filter(|(_, card)| card.is_due());
+    let words = due.filter_map(|(key, _)| key.parse().ok()).filter(|id| met.contains(id));
+    words.filter_map(|id| content.word(id)).filter(is_asked).count()
 }
 
 #[cfg(test)]

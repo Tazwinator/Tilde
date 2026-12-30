@@ -92,6 +92,9 @@ are as they are.
   joven*). The lesson says "qué es" and "cómo está" instead.
 - **An article never counts against its word**, nor a set phrase against
   the words in it. Each has review dates of its own.
+- **"Reiniciar" is for the word and its article, not for its phrases.** A
+  phrase such as *otra vez* was learned on its own and keeps its dates when
+  the player starts over with *vez*. The answers so far stay in the history.
 - **El or la leans on the nouns that need it.** Three in four nouns take
   the article their ending says, and are asked about now and then so that
   the exceptions stay exceptions. *La mano* and *el problema* come up twelve

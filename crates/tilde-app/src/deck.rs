@@ -234,8 +234,10 @@ pub fn mark_known(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::R
     save(conn, &subject, &known)
 }
 
-pub fn reset(conn: &Connection, word_id: i64) -> rusqlite::Result<()> {
-    remove(conn, &Subject::Word(word_id))
+/// The player starts over with a word, or whatever it is. What was answered so
+/// far stays in the history.
+pub fn reset(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::Result<()> {
+    remove(conn, &subject.into())
 }
 
 /// Gives a word, or whatever it is, a card that is due now. One that has a

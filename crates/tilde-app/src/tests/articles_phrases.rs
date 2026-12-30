@@ -111,3 +111,32 @@ fn a_new_phrase_is_kept_once_its_card_was_seen() {
         assert_eq!(summary.new_words, [learned]);
     });
 }
+
+#[test]
+fn starting_over_with_a_word_starts_over_with_its_article() {
+    with_app(|app| {
+        let first = start(app);
+        for i in 0..first.rounds.len() {
+            answer(app, &first, i, true);
+        }
+        user(app, |conn| conn.execute("UPDATE items SET due_ts = 0", [])).unwrap();
+        let gender = |round: &Round| if let Round::Article { word_id, .. } = round { Some(*word_id) } else { None };
+        let asked: Vec<i64> = first.rounds.iter().filter_map(gender).collect();
+        let due = profile_get(app.state()).articles_phrases_due;
+
+        let (noun, left_over) = (asked[0], asked[1]);
+        word_reset(app.state(), noun).unwrap();
+        assert!(item(app, session::articles::subject(noun)).is_none());
+        // as an earlier Tilde left it: the word gone, and its gender still due
+        user(app, |conn| deck::reset(conn, left_over)).unwrap();
+        assert!(item(app, session::articles::subject(left_over)).is_some());
+
+        assert_eq!(profile_get(app.state()).articles_phrases_due, due - 2);
+        for kind in [SessionKind::ArticlesPhrases, SessionKind::Deep] {
+            let again = session_start(app.state(), kind);
+            assert!(!again.rounds.iter().filter_map(gender).any(|id| id == noun || id == left_over), "{kind:?}");
+        }
+        // the other words' articles are as they were
+        assert!(asked[2..].iter().all(|id| item(app, session::articles::subject(*id)).is_some()));
+    });
+}
