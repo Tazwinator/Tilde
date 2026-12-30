@@ -3,12 +3,16 @@
 //!
 //! What a sentence asks of its reader doesn't depend on the player, so it is
 //! worked out once for all of them (`ReadingIndex`, on first use) and then
-//! held against what this one knows (`Reader`, one for each session).
+//! held against what this one knows (`Reader`, one for each session). So it is
+//! with the set phrases ("echar de menos") and the sentences that use them.
 
+use crate::phrases::{self, Finder, Shape};
 use crate::tenses::TenseSet;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use tilde_core::srt::strip_accents;
+use tilde_core::types::Phrase;
 
 /// (byte offset, word) for each run of letters in `s`.
 pub(crate) fn words_in(s: &str) -> Vec<(usize, &str)> {
@@ -96,9 +100,35 @@ pub struct Candidate {
     pub chars: usize,
 }
 
+/// A set phrase, and where it is used.
+pub struct SetPhrase {
+    pub phrase: Phrase,
+    /// The words it is about, commonest first.
+    pub words: Vec<i64>,
+    pub shape: Shape,
+    /// "echar", for "echar de menos": it starts with this verb, in any form.
+    pub verb: Option<String>,
+    /// Its own text, as a sentence: a player who can read that has met it.
+    text: u32,
+    /// The sentences that have it: its own example, then the dictionary's,
+    /// easiest first.
+    uses: Vec<Use>,
+}
+
+/// A sentence that has a set phrase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Use {
+    row: u32,
+    /// Where in it the phrase is, in bytes. Not known of an example that has
+    /// it in another order, or with something in between.
+    at: Option<Range<usize>>,
+}
+
 /// What every example sentence asks of its reader.
 pub struct ReadingIndex {
-    /// The sentences, easiest first, as the dictionary numbers them.
+    /// The sentences, easiest first, as the dictionary numbers them. After
+    /// them, with numbers below zero, what the set phrases bring: their own
+    /// texts, and the examples that are in no other list.
     sentences: Vec<Candidate>,
     /// What each is made of, by number in `kinds`: a token that can be
     /// understood in the same ways as another is the same kind. Each kind
@@ -113,6 +143,11 @@ pub struct ReadingIndex {
     /// whose English shows the word's meaning apart from the others. A
     /// sentence of one word only is no example.
     examples_of: HashMap<i64, [Vec<u32>; 2]>,
+    /// The set phrases that are asked about, commonest first.
+    phrases: Vec<SetPhrase>,
+    /// What the rows after the dictionary's sentences say, in Spanish and in
+    /// English.
+    brought: Vec<(String, String)>,
 }
 
 /// What `forms` says of one written form of a word.
@@ -230,15 +265,29 @@ struct Link {
 }
 
 impl ReadingIndex {
+    /// Every set phrase that is asked about, commonest first.
+    pub fn phrases(&self) -> &[SetPhrase] {
+        &self.phrases
+    }
+
+    /// What a sentence says that is in no list of the dictionary's: an
+    /// example that came with a set phrase.
+    pub fn brought(&self, sentence_id: i64) -> Option<&(String, String)> {
+        let of_words = self.sentences.len() - self.brought.len();
+        self.brought.get(usize::try_from(-sentence_id).ok()?.checked_sub(of_words)?)
+    }
+
     /// Reads every sentence of the dictionary, with every form in it.
     pub fn build(conn: &Connection) -> rusqlite::Result<ReadingIndex> {
         let words = Words::read(conn)?;
 
         // The lengths an example may have are those of `sentences_for_word`.
-        let texts: Vec<(i64, String, String)> = conn
+        let mut texts: Vec<(i64, String, String)> = conn
             .prepare("SELECT id, es, COALESCE(en, '') FROM sentences WHERE LENGTH(es) BETWEEN 15 AND 140 ORDER BY id")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
+        let of_words = texts.len();
+        let mut phrases = read_phrases(conn, &mut texts)?;
         let mut vocabulary = Vocabulary::default();
         let tokens: Vec<Vec<Token>> = texts
             .iter()
@@ -268,6 +317,14 @@ impl ReadingIndex {
                 links.push(Link { sentence: r.get(0)?, word: r.get(1)?, form, quality: r.get(3)? });
             }
         }
+        // the words of a phrase, in its text and in the example it brings
+        for phrase in &phrases {
+            let brought = phrase.uses.iter().map(|u| u.row).filter(|row| *row as usize >= of_words);
+            for row in brought.chain([phrase.text]) {
+                let link = |word: &i64| Link { sentence: texts[row as usize].0, word: *word, form: None, quality: 0 };
+                links.extend(phrase.words.iter().map(link));
+            }
+        }
         links.sort_unstable_by_key(|link| (link.sentence, link.word));
 
         let mut index = ReadingIndex {
@@ -277,14 +334,14 @@ impl ReadingIndex {
             kinds: Vec::new(),
             kinds_of: HashMap::new(),
             examples_of: HashMap::new(),
+            phrases: Vec::new(),
+            brought: texts[of_words..].iter().map(|(_, es, en)| (es.clone(), en.clone())).collect(),
         };
         let mut numbered: HashMap<Vec<Reading>, u32> = HashMap::new();
         let forms = Forms { words: &words, vocabulary: &vocabulary, commands: &commands, haber: words.by_lemma.get("haber").copied() };
-        let mut rest = links.as_slice();
         for ((id, es, en), tokens) in texts.iter().zip(&tokens) {
-            rest = &rest[rest.partition_point(|link| link.sentence < *id)..];
-            let (linked, later) = rest.split_at(rest.iter().take_while(|link| link.sentence == *id).count());
-            rest = later;
+            let linked = &links[links.partition_point(|link| link.sentence < *id)..];
+            let linked = &linked[..linked.partition_point(|link| link.sentence == *id)];
             let at = index.sentences.len() as u32;
             let mut kinds: Vec<u32> = Vec::new();
             for (i, _) in tokens.iter().enumerate().filter(|(_, token)| !is_name[token.form as usize]) {
@@ -298,7 +355,7 @@ impl ReadingIndex {
                 }
             }
             // "Vaya, vaya, vaya." shows nothing of how a word is used
-            if kinds.len() > 1 {
+            if kinds.len() > 1 && *id >= 0 {
                 for link in linked {
                     index.examples_of.entry(link.word).or_default()[usize::from(link.quality != 0)].push(at);
                 }
@@ -306,6 +363,8 @@ impl ReadingIndex {
             index.sentences.push(Candidate { sentence_id: *id, words: tokens.len(), chars: es.chars().count() });
             index.made_of.push(kinds);
         }
+        find_uses(&mut phrases, &texts, &tokens, &words, &vocabulary);
+        index.phrases = phrases;
         index.found_in = index.made_of.turned(index.kinds.len());
         for (kind, readings) in index.kinds.iter().enumerate() {
             for word in readings.iter().flat_map(|r| &r.words) {
@@ -316,6 +375,89 @@ impl ReadingIndex {
             }
         }
         Ok(index)
+    }
+}
+
+/// The set phrases to ask about, each with the example it came with. Their
+/// texts are added to `texts`, and so are the examples that aren't there yet.
+fn read_phrases(conn: &Connection, texts: &mut Vec<(i64, String, String)>) -> rusqlite::Result<Vec<SetPhrase>> {
+    let mut words_of: HashMap<i64, Vec<(String, i64, Option<String>)>> = HashMap::new();
+    let mut stmt = conn.prepare("SELECT p.phrase_id, w.lemma, w.id, w.pos FROM phrase_words p JOIN words w ON w.id = p.word_id ORDER BY w.rank")?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        words_of.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?, r.get(3)?));
+    }
+    let mut stmt = conn.prepare("SELECT id, es, gloss_en, example_es, example_en FROM phrases ORDER BY id")?;
+    let all = stmt.query_map([], |r| {
+        Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)? })
+    })?;
+    let mut sentences: HashMap<String, u32> = texts.iter().zip(0..).map(|((_, es, _), at)| (es.clone(), at)).collect();
+    let mut found = Vec::new();
+    for phrase in all {
+        let phrase = phrase?;
+        if !phrases::is_asked(&phrase.es) {
+            continue;
+        }
+        let mut add = |es: &str, en: &str| {
+            texts.push((-(texts.len() as i64), es.to_string(), en.to_string()));
+            texts.len() as u32 - 1
+        };
+        let text = add(&phrase.es, &phrase.gloss_en);
+        let example = phrase.example_es.as_ref().map(|es| {
+            let english = phrase.example_en.as_deref().unwrap_or_default();
+            *sentences.entry(es.clone()).or_insert_with(|| add(es, english))
+        });
+        let words = words_of.remove(&phrase.id).unwrap_or_default();
+        let is = |pos: &'static str| {
+            let words = &words;
+            move |text: &str| words.iter().any(|(lemma, _, p)| p.as_deref() == Some(pos) && lemma.strip_suffix("se").unwrap_or(lemma) == text)
+        };
+        let verb = phrases::verb_of(&phrase.es, is("verb"));
+        let shape = phrases::shape_of(&phrase.es, verb, is("noun"));
+        found.push(SetPhrase {
+            verb: verb.map(String::from),
+            shape,
+            words: words.iter().map(|(_, id, _)| *id).collect(),
+            text,
+            uses: example.map(|row| Use { row, at: None }).into_iter().collect(),
+            phrase,
+        });
+    }
+    Ok(found)
+}
+
+/// Looks through the sentences for the ones that have a set phrase, and whose
+/// English says so.
+fn find_uses(phrases: &mut [SetPhrase], texts: &[(i64, String, String)], tokens: &[Vec<Token>], words: &Words, vocabulary: &Vocabulary) {
+    let mut finder = Finder::default();
+    let mut forms_of: HashMap<i64, Vec<u32>> = HashMap::new();
+    for (form, found) in vocabulary.found.iter().enumerate() {
+        for analysis in found.iter().filter(|a| words.verbs.contains(&a.word)) {
+            forms_of.entry(analysis.word).or_default().push(form as u32);
+        }
+    }
+    for (i, phrase) in phrases.iter().enumerate() {
+        let its: Vec<u32> = tokens[phrase.text as usize].iter().map(|token| token.form).collect();
+        let [first, rest @ ..] = its.as_slice() else { continue };
+        let verb = phrase.verb.as_ref().and_then(|verb| words.by_lemma.get(verb));
+        let forms = verb.and_then(|verb| forms_of.get(verb)).into_iter().flatten().copied();
+        finder.add(i, forms.filter(|form| form != first).chain([*first]), rest);
+    }
+    for (row, ((_, es, en), tokens)) in texts.iter().zip(tokens).enumerate() {
+        let forms: Vec<u32> = tokens.iter().map(|token| token.form).collect();
+        for (i, from, to) in finder.find(&forms) {
+            let SetPhrase { phrase, verb, text, uses, .. } = &mut phrases[i];
+            let last = tokens[to - 1].offset;
+            let at = tokens[from].offset..last + words_in(&es[last..]).first().map_or(0, |(_, word)| word.len());
+            if row as u32 == *text || es[at.clone()].contains(|c: char| !c.is_alphabetic() && c != ' ') {
+                continue;
+            }
+            if let Some(example) = uses.iter_mut().find(|u| u.row == row as u32) {
+                example.at.get_or_insert(at);
+            } else if phrases::shows(&phrase.gloss_en, verb.is_some(), en) {
+                uses.push(Use { row: row as u32, at: Some(at) });
+            }
+        }
     }
 }
 
@@ -579,6 +721,27 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The set phrases that the player can read, and at least one sentence
+    /// that has them, commonest first.
+    pub fn phrases(&self) -> impl Iterator<Item = &'a SetPhrase> + '_ {
+        self.index.phrases.iter().filter(|p| self.reads_phrase(p) && p.uses.iter().any(|u| self.reads(u.row)))
+    }
+
+    /// The sentences with a set phrase that the player can read, and where in
+    /// each it is.
+    pub fn uses<'p>(&'p self, phrase: &'p SetPhrase) -> impl Iterator<Item = (Candidate, Option<Range<usize>>)> + 'p {
+        phrase.uses.iter().filter(|u| self.reads(u.row)).map(|u| (self.index.sentences[u.row as usize], u.at.clone()))
+    }
+
+    /// Whether the player has met every word of a phrase.
+    pub fn reads_phrase(&self, phrase: &SetPhrase) -> bool {
+        self.reads(phrase.text)
+    }
+
+    fn reads(&self, row: u32) -> bool {
+        self.in_the_way[row as usize] == 0
+    }
+
     /// Whether a word that is new to the player could be introduced now: it
     /// has an example whose English shows its meaning, and that they would
     /// understand but for the word itself.
@@ -635,6 +798,47 @@ mod tests {
         let content = content();
         let index = content.reading();
         Bench { content, index }
+    }
+
+    #[test]
+    fn a_phrase_opens_with_its_words_and_a_sentence() {
+        let bench = bench();
+        let presente = TenseSet::of("presente");
+        let open = |words: &[&str], tenses: TenseSet| -> Vec<String> {
+            let met = words.iter().flat_map(|w| bench.content.word_ids_by_lemma(w)).collect();
+            Reader::new(&bench.index, met, tenses).phrases().map(|p| p.phrase.es.clone()).collect()
+        };
+        // "Tú tienes razón." and "Tienes razón.", which is too short
+        assert_eq!(open(&["tener", "razón", "tú"], presente), ["tener razón"]);
+        assert!(open(&["tener", "tú"], presente).is_empty());
+        // every sentence with it has a form of "tener"
+        assert!(open(&["tener", "razón", "tú"], TenseSet::NONE).is_empty());
+    }
+
+    #[test]
+    fn a_phrase_is_found_in_the_sentences_that_mean_it() {
+        let bench = bench();
+        let uses = |es: &str| -> Vec<(String, Option<String>)> {
+            let phrase = bench.index.phrases().iter().find(|p| p.phrase.es == es).unwrap();
+            let text = |u: &Use| {
+                let id = bench.index.sentences[u.row as usize].sentence_id;
+                bench.index.brought(id).map(|(es, _)| es.clone()).unwrap_or_else(|| bench.content.sentence(id).unwrap().0)
+            };
+            phrase.uses.iter().map(|u| (text(u), u.at.clone().map(|at| text(u)[at].to_string()))).collect()
+        };
+        let has = |es: &str, sentence: &str, as_: &str| {
+            let uses = uses(es);
+            assert!(uses.contains(&(sentence.to_string(), Some(as_.to_string()))), "{es}: {uses:?}");
+        };
+        has("tener sueño", "¿Todavía tienes sueño?", "tienes sueño");
+        has("hacer daño", "¿Alguien se hizo daño?", "hizo daño");
+        has("por favor", "Ayúdame, por favor.", "por favor");
+        // nearly every phrase can be taken out of a sentence
+        let phrases = bench.index.phrases();
+        let with = phrases.iter().filter(|p| p.uses.iter().any(|u| u.at.is_some())).count();
+        assert!(phrases.len() > 1000 && with * 100 >= phrases.len() * 98, "{with} of {}", phrases.len());
+        // and none that is left out is here
+        assert!(phrases.iter().all(|p| phrases::is_asked(&p.phrase.es)));
     }
 
     /// (a sentence, the words it takes, the tenses it takes)

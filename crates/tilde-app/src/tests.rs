@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod articles_phrases;
 mod progression;
 mod tenses;
 mod undo;
@@ -145,6 +146,25 @@ fn round_wire_format_matches_contract_ts() {
             options: vec![],
             answer_index: 0,
             audio_base64: None,
+            phrase: None,
+        },
+        Round::NewPhrase {
+            id: 0,
+            phrase: tilde_core::types::PhraseCard { es: String::new(), en: String::new() },
+            example_es: None,
+            example_en: None,
+            audio_base64: None,
+        },
+        Round::Article {
+            id: 0,
+            word_id: 1,
+            noun: String::new(),
+            gloss: String::new(),
+            article: "la".into(),
+            gender: "f".into(),
+            ending: None,
+            exception: false,
+            audio_base64: None,
         },
         Round::Match { id: 0, pairs: vec![] },
         Round::Listen { id: 0, word_id: 1, es: String::new(), audio_base64: None, options: vec![], answer_index: 0 },
@@ -171,6 +191,7 @@ fn round_wire_format_matches_contract_ts() {
             sentence_en: String::new(),
             options: vec![],
             answer_index: 0,
+            phrase: None,
         },
         Round::Conjugation {
             id: 0,
@@ -405,19 +426,20 @@ fn submit(
 
 /// The first round that asks something (not an intro card).
 fn first_quiz(start: &SessionStart) -> usize {
-    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. })).expect("a round that isn't an intro")
+    start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. })).expect("a round that isn't an intro")
 }
 
 /// The words a round asks about; none for an intro card, which only shows one.
 fn quizzed(round: &Round) -> Vec<i64> {
     match round {
-        Round::NewWord { .. } => vec![],
+        Round::NewWord { .. } | Round::NewPhrase { .. } => vec![],
         Round::Match { pairs, .. } => pairs.iter().map(|p| p.word_id).collect(),
         Round::Choice { word_id, .. }
         | Round::Listen { word_id, .. }
         | Round::ListenType { word_id, .. }
         | Round::Build { word_id, .. }
         | Round::Cloze { word_id, .. }
+        | Round::Article { word_id, .. }
         | Round::Conjugation { word_id, .. }
         | Round::ReviewCard { word_id, .. } => vec![*word_id],
     }
@@ -627,7 +649,7 @@ fn a_stale_session_or_a_repeat_submit_grades_nothing() {
         let feedback = answer(app, &ghost, 0, true);
         assert_eq!(feedback.xp_gained, 0);
 
-        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. })).unwrap();
+        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. })).unwrap();
         assert!(answer(app, &start, i, true).xp_gained > 0);
         assert_eq!(answer(app, &start, i, true).xp_gained, 0, "second submit was graded");
         assert_eq!(count(app, "round_log"), 1);
@@ -766,7 +788,9 @@ fn every_logged_round_type_has_a_label() {
         .filter_map(|l| l.trim().split_once(':'))
         .map(|(k, _)| k.trim().to_string())
         .collect();
-    for tag in ts_round_keys().into_keys().filter(|t| t != "new_word") {
+    // a question on a set phrase goes by "phrase", whatever its kind
+    let logged = ts_round_keys().into_keys().chain(["phrase".into()]);
+    for tag in logged.filter(|t| session::is_answered(t)) {
         assert!(labelled.contains(&tag), "no label for round type {tag}");
     }
 }

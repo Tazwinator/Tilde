@@ -24,7 +24,7 @@
   const promptText = $derived(
     round.promptLang === "es"
       ? `¿Qué significa «${round.prompt}»?`
-      : definitionLang === "es"
+      : definitionLang === "es" && !round.phrase // a phrase's meaning is always in English
         ? `¿Qué palabra significa «${round.prompt}»?` // the prompt is a Spanish definition
         : `¿Cómo se dice «${round.prompt}»?`,
   );

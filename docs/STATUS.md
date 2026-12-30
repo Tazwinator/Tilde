@@ -9,8 +9,9 @@ this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
-sentences and verb tenses now come when the player is ready for them. The
-sections below say what changed.
+sentences and verb tenses now come when the player is ready for them.
+Articles and set phrases have rounds of their own. The sections below say
+what changed.
 
 ## What the round of fixes covered
 
@@ -76,6 +77,19 @@ are as they are.
 - **A verb form says nothing about the verb.** Conjugation rounds used to
   move the verb's own card. Now each tense has review dates, and the verb is
   practised like any other word.
+- **An article never counts against its word**, nor a set phrase against
+  the words in it. Each has review dates of its own.
+- **El or la leans on the nouns that need it.** Three in four nouns take
+  the article their ending says, and are asked about now and then so that
+  the exceptions stay exceptions. *La mano* and *el problema* come up twelve
+  times as readily, *la noche* six.
+- **A set phrase waits for a sentence, not only for its words.** Of 1,134
+  phrases, 1,092 are asked about. A simulated player who opens the tenses as
+  advised has 17 of them open at 100 words, 109 at 300, 229 at 500 and 667 at
+  2,000. With every tense open it is 32 at 100 and 140 at 300.
+- **A few in every session, never many:** one question in a quick session,
+  two in a normal one, four in a deep one, in place of games. Whoever wants
+  more has a session of their own for it.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.
@@ -201,6 +215,12 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   hand. Expect a few that miss the everyday word.
 - Synonyms and phrases are Wiktionary's. They were read through, and the
   misleading ones listed; a rebuild from newer data can bring new ones.
+- Some nouns have the wrong article in the word database (*disco*), and some
+  phrases a gloss that says too little (*al lado*, "beside" only with *de*).
+  The app leaves them out by name (`NOT_ASKED` in `session/articles.rs` and
+  in `phrases.rs`), but Explorar shows them. The next rebuild should mend
+  them in `curation/genders.tsv` and `curation/bad_phrases.txt`; those two
+  lists say which.
 - "Preguntas dudosas" stays on the player's machine: nobody hears of a
   question until it is copied from there.
 - `round_log.session_id` restarts with the app, so it does not identify a

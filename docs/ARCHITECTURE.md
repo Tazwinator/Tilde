@@ -233,7 +233,7 @@ progress is in this one file, which is why backups are simple.
 | Table | Holds |
 | --- | --- |
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
-| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. Today that is the verb tenses (`tense`, by the key in `tenses.rs`); it is there for a noun's gender and set phrases too. A key is a text or a word's id, never `phrases.id`, which every rebuild of the word database hands out anew |
+| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id) and set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) |
 | `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
 | `events` | One row per session: XP, seconds played, kind. Total XP is `SUM(xp)` |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
@@ -273,11 +273,14 @@ when the next session ends.
      an intro card followed by a first quiz), games, conjugation drills and
      match rounds. The intro blocks come first; the rest is shuffled. Each
      word gets a game that it is ready for (`ladder.rs`), of the kind that
-     has come up least so far (`Mix`).
+     has come up least so far (`Mix`). One game in four is about an article
+     or a set phrase instead, once there are any to ask about.
    - `gen_reviews` (Solo repaso) serves only due cards, as review cards.
    - `gen_sidecar` serves keyboard-only choice, listening and dictation
      rounds on words that have a card. With no cards it has no rounds, and
      the page says to play a session first.
+   - `gen_articles_phrases` ("El, la y frases") asks twelve questions about
+     articles and set phrases, up to three phrases in it new.
 
    It also drops the sessions nobody has answered for six hours
    (`session::STALE_S`): ones whose page went away without finishing them.
@@ -384,6 +387,19 @@ to both.
   tense, not the verb. One that is due, or was never asked, comes first; it
   is asked for *yo*, *tú* and *él* until it has stuck for four days, and
   then for every person. The verbs are common ones on the top rung.
+- **A noun's article is asked for once its meaning is known**: after two
+  right answers about the word (`session/articles.rs`). It has review dates
+  of its own, so *el mano* says nothing against knowing what *mano* means.
+  `Hint` says what the noun's ending tells: *la casa* is `Usual`, *la noche*
+  `Silent`, *la mano* `Misleading`, and *el agua*, a feminine noun, counts
+  with the last. Something new to ask is drawn by those weights, and *el* and
+  *la* are about as common, or saying *el* each time would do well. Where the
+  ending gives it away, a right answer is graded as easy.
+- **A set phrase opens once the player has met every word in it**, and those
+  of at least one sentence that has it (`Reader::phrases`), commonest first.
+  It arrives on a card, like a word (`session/phrases.rs`), then asks for its
+  meaning, and from a later day on for the phrase itself in the gap of a
+  sentence. It has review dates of its own too.
 - **"Known"** has one definition, `deck::KNOWN`: the card is in review and
   FSRS expects the word to be remembered three weeks from now. Home, the
   level estimate, Explore and the stats all use it. `deck::mark_known`
@@ -413,6 +429,14 @@ player is ready for (`longest_sentence`: 5 words at 100 met, 8 at 500, 11 at
 2,000), picks one of them at random, and doesn't use one twice in a session
 while there is another. A word with no sentence the player can read shows its
 card without one, and is asked in rounds that need none.
+
+The same goes for the sentences with a set phrase. `ReadingIndex` finds them
+when it is built: every sentence that has the phrase's words in a row, its
+verb in any form and with the pronoun that goes with it (*me doy cuenta*),
+and whose English says what the phrase means (`phrases::shows`). So *a la
+vez* is not found where it is "to the time". `phrases.rs` also lists the
+phrases that are not asked about at all, and those that mean nearly the same,
+of which one is never a wrong answer to another.
 
 `tests/progression.rs` plays a month with three players, from nothing, from
 300 words and from 2,000, and checks all of this against the `forms` table
@@ -445,6 +469,14 @@ alone.
 - **Build** tiles are never dealt in an order that is already graded as
   right (`build_tiles`). Other orders can be good Spanish too, so a miss
   says what Tilde expected and isn't held against the word.
+- **A set phrase's gap** takes out the part that tells: the whole of *por
+  favor*, but only *cuenta* of *darse cuenta*, whose verb stays in the form
+  the sentence has it in. The wrong answers are parts of other phrases of the
+  same shape. The phrase and its meaning are shown after a miss.
+- **"¿El o la?"** says why after a miss (`src/lib/articles.ts`): the ending's
+  rule, that this noun breaks it, or that there is none. Nouns that go by
+  the person (*el/la cliente*), that people disagree on (*azúcar*) or that
+  change their meaning with it (*la orden*) are not asked about.
 - **Dictation** (hear a sentence, write it) takes a sentence of at most 40
   characters that the session has not used yet. It is for words on the top
   rung only, once or twice in a normal session; in the sidecar every third
@@ -857,6 +889,8 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`) and a sentence in `disputed.ts` |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
+| A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |
+| A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |

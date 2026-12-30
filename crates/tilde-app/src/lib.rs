@@ -6,6 +6,7 @@ pub mod backup;
 pub mod content;
 pub mod db;
 pub mod deck;
+pub mod phrases;
 pub mod reading;
 pub mod session;
 pub mod tenses;
@@ -185,6 +186,7 @@ pub fn profile_get(state: &AppState) -> Profile {
         cefr_estimate: session::cefr_estimate(known).to_string(),
         reviews_due,
         new_words_by_kind: new_words,
+        articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
         days_since_last_session: if sessions_total == 0 { -1 } else { days_since },
         sessions_total,
         badges_count,
@@ -371,14 +373,19 @@ fn grade_round(
         }
     }
 
-    // a new word joins the deck once its intro has actually been seen
-    if let Round::NewWord { word, .. } = &round {
+    // a new word or phrase joins the deck once its intro has actually been seen
+    let shown = match &round {
+        Round::NewWord { word, .. } => Some((deck::Subject::Word(word.word_id), &word.lemma)),
+        Round::NewPhrase { phrase, .. } => Some((session::phrases::subject(&phrase.es), &phrase.es)),
+        _ => None,
+    };
+    if let Some((subject, name)) = shown {
         if quality == Some(4) {
             // "Ya me la sé": known, and not one of the session's new words
-            deck::mark_known(tx, word.word_id)?;
+            deck::mark_known(tx, subject)?;
         } else {
-            deck::introduce(tx, word.word_id)?;
-            session.new_words.push(word.lemma.clone());
+            deck::introduce(tx, subject)?;
+            session.new_words.push(name.clone());
         }
     }
 
@@ -418,6 +425,9 @@ fn grade_of(round: &Round, result: &RoundResult) -> Option<i32> {
         Round::Build { .. } if !result.correct => return None,
         // A sentence by ear is many words, and only one is being practised.
         Round::ListenType { .. } => result.word_correct.unwrap_or(result.correct),
+        Round::Article { exception, ending, article, gender, .. } if result.correct => {
+            return Some(session::articles::right_answer(*exception, ending.as_deref(), article, gender));
+        }
         _ => result.correct,
     };
     Some(if right { 3 } else { 1 })
@@ -581,6 +591,8 @@ fn save_session_event(conn: &Connection, live: &HashSet<i64>, session: &mut Sess
 fn match_round_id(r: &Round) -> i64 {
     match r {
         Round::NewWord { id, .. }
+        | Round::NewPhrase { id, .. }
+        | Round::Article { id, .. }
         | Round::Choice { id, .. }
         | Round::Match { id, .. }
         | Round::Listen { id, .. }

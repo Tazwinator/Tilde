@@ -857,13 +857,15 @@ fn generated_sessions_keep_what_each_round_promises() {
     for w in content.new_candidates(60, &deck::card_ids(&user)) {
         give_card(&user, w.word_id, 5.0);
     }
+    // twice right, which is what a question on the gender takes
+    user.execute("INSERT INTO reviews(word_id, ts, grade) SELECT word_id, ts, grade FROM reviews", []).unwrap();
     let parts = |word_id: i64, lang: &str| {
         let w = content.word(word_id).unwrap();
         gloss_parts(if lang == "es" { w.gloss_es.as_deref() } else { w.gloss_en.as_deref() })
     };
     let mut seen: HashMap<&str, usize> = HashMap::new();
     for lang in ["en", "es"] {
-        for kind in [SessionKind::Standard, SessionKind::Deep, SessionKind::Deep, SessionKind::Sidecar] {
+        for kind in [SessionKind::Standard, SessionKind::Deep, SessionKind::Deep, SessionKind::Sidecar, SessionKind::ArticlesPhrases] {
             let g = generate(kind, &content, &user, &tts, lang);
             for (round, ty) in g.rounds.iter().zip(&g.round_types) {
                 *seen.entry(ty).or_default() += 1;
@@ -873,6 +875,12 @@ fn generated_sessions_keep_what_each_round_promises() {
                     }
                     Round::Cloze { options, sentence_en, .. } => {
                         assert!(options.len() >= 3 && !sentence_en.trim().is_empty());
+                    }
+                    Round::Article { article, gender, gloss, .. } => {
+                        assert!(["el", "la"].contains(&article.as_str()) && ["m", "f"].contains(&gender.as_str()) && !gloss.is_empty());
+                    }
+                    Round::NewPhrase { phrase, example_es, .. } => {
+                        assert!(crate::phrases::is_asked(&phrase.es) && example_es.is_some(), "{}", phrase.es);
                     }
                     Round::Build { tiles, answer, .. } => {
                         assert_ne!(graded_as(&tiles.join(" ")), graded_as(answer), "dealt solved: {tiles:?}");
@@ -893,14 +901,15 @@ fn generated_sessions_keep_what_each_round_promises() {
             }
         }
     }
-    for ty in ["new_word", "choice", "listen", "listen_type", "cloze", "build", "conjugation", "match", "review_card"] {
-        assert!(seen.get(ty).copied().unwrap_or(0) > 0, "no {ty} round in eight sessions: {seen:?}");
+    for ty in ["new_word", "choice", "listen", "listen_type", "cloze", "build", "conjugation", "match", "review_card", "article", "new_phrase", "phrase"] {
+        assert!(seen.get(ty).copied().unwrap_or(0) > 0, "no {ty} round in ten sessions: {seen:?}");
     }
 }
 
 #[test]
 fn a_session_tops_up_its_new_words_while_the_deck_cannot_fill_its_games() {
     let planned = |learning| {
+        assert_eq!(planned_new_words(SessionKind::ArticlesPhrases, learning), 0);
         [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly, SessionKind::Sidecar]
             .map(|kind| planned_new_words(kind, learning))
     };
@@ -1025,7 +1034,9 @@ fn a_word_is_heard_once_recognised_and_written_once_it_has_stuck() {
     for kind in kinds {
         let voiced = session(kind);
         let g = generate(kind, &content, &user, &silent, "en");
-        assert_eq!(g.rounds.len(), voiced.rounds.len(), "{kind:?}: rounds were dropped, not swapped");
+        // a question on a new phrase brings a card with it, one on a noun doesn't
+        let questions = |g: &Generated| g.round_types.iter().filter(|ty| is_answered(ty)).count();
+        assert_eq!(questions(&g), questions(&voiced), "{kind:?}: rounds were dropped, not swapped");
         assert_eq!((count(&g, "listen"), count(&g, "listen_type")), (0, 0), "{kind:?} without a speech engine");
         assert!(!g.rounds.iter().any(|r| matches!(r, Round::Listen { .. } | Round::ListenType { .. })));
         assert!(g.to_speak.is_empty());
@@ -1156,4 +1167,182 @@ fn new_words_come_with_a_sentence_and_with_things_to_talk_about() {
     let mut left = left.to_vec();
     left.sort();
     assert_eq!(last, left);
+}
+
+/// A player who has known the `n` commonest words for a month, with the
+/// tenses open that go with that.
+fn player_who_knows(content: &ContentDb, n: usize) -> (Scratch, Connection) {
+    let (dir, user) = fresh_user();
+    for id in content.teachable_below(i64::MAX).into_iter().take(n) {
+        give_card(&user, id, 30.0);
+    }
+    for tense in TENSES.iter().filter(|t| t.words <= n as i64) {
+        tenses::set_open(&user, tense, None).unwrap();
+    }
+    (dir, user)
+}
+
+/// The subjects a session's rounds grade, by the kind of item they are.
+fn items_asked(session: &Generated, kind: &str) -> Vec<String> {
+    let key = |grades: &Grades| match grades {
+        Grades::One(deck::Subject::Item { kind: of, key }) if *of == kind => Some(key.clone()),
+        _ => None,
+    };
+    session.grades.iter().filter_map(key).collect()
+}
+
+#[test]
+fn normal_sessions_have_a_few_questions_on_genders_and_phrases() {
+    let content = content();
+    let (dir, user) = player_who_knows(&content, 300);
+    let tts = Tts::off(&dir.0);
+    let rounds = |session: &Generated| {
+        let cards = session.rounds.iter().filter(|r| matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. })).count();
+        session.rounds.len() - cards
+    };
+    for (kind, few) in [(SessionKind::Quick, 1), (SessionKind::Standard, 2), (SessionKind::Deep, 4)] {
+        let session = generate(kind, &content, &user, &tts, "en");
+        let (genders, phrases) = (items_asked(&session, articles::KIND), items_asked(&session, phrases::KIND));
+        assert_eq!(genders.len() + phrases.len(), few, "{kind:?}: {genders:?} {phrases:?}");
+        assert!(few == 1 || genders.len() == phrases.len(), "{kind:?}: {genders:?} {phrases:?}");
+        // they take the place of games, and don't make it longer
+        assert!(rounds(&session) <= round_count(kind) + 2, "{kind:?}: {}", rounds(&session));
+        let ids: HashSet<i64> = session.rounds.iter().map(|r| serde_json::to_value(r).unwrap()["id"].as_i64().unwrap()).collect();
+        assert_eq!(ids.len(), session.rounds.len(), "two rounds with one number");
+    }
+    // and none for a player who has only started
+    let (dir, user) = fresh_user();
+    let first = generate(SessionKind::Standard, &content, &user, &Tts::off(&dir.0), "en");
+    assert!(items_asked(&first, articles::KIND).is_empty() && items_asked(&first, phrases::KIND).is_empty());
+}
+
+#[test]
+fn their_own_session_fills_up_and_starts_with_what_is_new() {
+    let content = content();
+    let (dir, user) = player_who_knows(&content, 300);
+    let tts = Tts::off(&dir.0);
+    let session = |user: &Connection| generate(SessionKind::ArticlesPhrases, &content, user, &tts, "en");
+    let first = session(&user);
+    let (genders, phrases) = (items_asked(&first, articles::KIND), items_asked(&first, phrases::KIND));
+    // three new phrases at most: the rest is genders
+    assert_eq!((genders.len(), phrases.len()), (9, 3));
+    // a new phrase is shown, and then asked about
+    for pair in first.rounds[..6].chunks(2) {
+        let [Round::NewPhrase { phrase, .. }, Round::Choice { phrase: Some(asked), prompt, prompt_lang, .. }] = pair else {
+            panic!("{pair:?}")
+        };
+        assert_eq!((phrase, prompt.as_str(), prompt_lang.as_str()), (asked, phrase.es.as_str(), "es"));
+    }
+    // once there are phrases to go over, it is half and half, due or not
+    let known: Vec<String> = content.reading().phrases().iter().take(40).map(|p| p.phrase.es.clone()).collect();
+    for es in &known {
+        deck::grade(&user, phrases::subject(es), 3, None).unwrap();
+    }
+    assert_eq!(articles_phrases_due(&user, &content), 0);
+    let second = session(&user);
+    let (genders, phrases) = (items_asked(&second, articles::KIND), items_asked(&second, phrases::KIND));
+    assert_eq!((genders.len(), phrases.len()), (6, 6));
+    // what is due comes first, and Home says how much of it there is
+    let overdue = "UPDATE items SET due_ts = 0 WHERE key IN (SELECT key FROM items ORDER BY key LIMIT 7)";
+    user.execute(overdue, []).unwrap();
+    user.execute("INSERT INTO items(kind, key, state) VALUES ('phrase', 'no longer a phrase', 2), ('gender', '-1', 2)", []).unwrap();
+    assert_eq!(articles_phrases_due(&user, &content), 7);
+    let due: HashSet<String> = deck::items(&user, phrases::KIND).into_iter().filter(|(_, card)| card.is_due()).map(|(es, _)| es).collect();
+    assert!(items_asked(&session(&user), phrases::KIND).iter().all(|es| due.contains(es)));
+    // with nothing met there is nothing to ask
+    assert!(session(&fresh_user().1).rounds.is_empty());
+}
+
+#[test]
+fn a_gender_is_asked_once_the_meaning_was_right_twice() {
+    let content = content();
+    let (dir, user) = fresh_user();
+    let tts = Tts::off(&dir.0);
+    let mano = word(&content, "mano");
+    let asks = || {
+        let session = generate(SessionKind::ArticlesPhrases, &content, &user, &tts, "en");
+        items_asked(&session, articles::KIND)
+    };
+    deck::introduce(&user, mano.word_id).unwrap();
+    deck::grade(&user, deck::Subject::Word(mano.word_id), 3, None).unwrap();
+    deck::grade(&user, deck::Subject::Word(mano.word_id), 1, None).unwrap();
+    assert!(asks().is_empty());
+    deck::grade(&user, deck::Subject::Word(mano.word_id), 3, None).unwrap();
+    assert_eq!(asks(), [mano.word_id.to_string()]);
+    // or as soon as the player says that they know the word
+    let problema = word(&content, "problema");
+    deck::mark_known(&user, problema.word_id).unwrap();
+    assert_eq!(asks().len(), 2);
+}
+
+#[test]
+fn a_phrase_climbs_from_its_meaning_to_a_gap() {
+    let content = content();
+    let (dir, user) = player_who_knows(&content, 800);
+    let tts = Tts::off(&dir.0);
+    let index = content.reading();
+    let of = |es: &str| index.phrases().iter().find(|p| p.phrase.es == es).unwrap();
+    let ask = |es: &str| {
+        let mut ctx = GenCtx::new(&content, &index, &user, &tts, "en");
+        phrases::ask(&mut ctx, 0, of(es)).0
+    };
+    let later = || user.execute("UPDATE items SET last_review_ts = last_review_ts - 86400", []).unwrap();
+    let meaning = |round: &Round| matches!(round, Round::Choice { prompt_lang, .. } if prompt_lang == "es");
+
+    deck::introduce(&user, phrases::subject("tener razón")).unwrap();
+    assert!(meaning(&ask("tener razón")));
+    deck::grade(&user, phrases::subject("tener razón"), 3, None).unwrap();
+    assert!(meaning(&ask("tener razón")), "a gap on the day it was met");
+    later();
+    let Round::Cloze { sentence_es, options, answer_index, phrase, .. } = ask("tener razón") else { panic!("no gap") };
+    // the verb stays, whatever its form, and what goes with it is asked for
+    assert_eq!(options[answer_index as usize], "razón");
+    assert!(sentence_es.contains("___") && !sentence_es.contains("razón") && sentence_es.to_lowercase().contains("t"), "{sentence_es}");
+    assert_eq!(phrase.unwrap().es, "tener razón");
+    // missed, it is asked for its meaning again
+    deck::grade(&user, phrases::subject("tener razón"), 1, None).unwrap();
+    later();
+    assert!(meaning(&ask("tener razón")));
+    // one that has no verb is taken out whole
+    deck::mark_known(&user, phrases::subject("por favor")).unwrap();
+    let Round::Cloze { options, answer_index, .. } = ask("por favor") else { panic!("no gap") };
+    assert_eq!(options[answer_index as usize], "por favor");
+}
+
+#[test]
+fn a_question_on_a_phrase_has_one_right_answer() {
+    let content = content();
+    let (dir, user) = player_who_knows(&content, 2000);
+    let tts = Tts::off(&dir.0);
+    let index = content.reading();
+    let gloss: HashMap<&str, HashSet<String>> =
+        index.phrases().iter().map(|p| (p.phrase.es.as_str(), gloss_parts(Some(&p.phrase.gloss_en)))).collect();
+    let mut ctx = GenCtx::new(&content, &index, &user, &tts, "en");
+    let open: Vec<_> = ctx.reader.phrases().collect();
+    assert!(open.len() > 500, "{} phrases", open.len());
+    let mut gaps = 0;
+    for (i, phrase) in open.iter().enumerate().filter(|(i, _)| i % 4 == 0) {
+        let es = phrase.phrase.es.as_str();
+        if i % 8 == 0 {
+            deck::mark_known(&user, phrases::subject(es)).unwrap();
+        }
+        let (options, answer, meanings) = match phrases::ask(&mut ctx, 0, phrase).0 {
+            Round::Choice { options, answer_index, prompt_lang, .. } => (options, answer_index, prompt_lang == "es"),
+            Round::Cloze { sentence_es, options, answer_index, .. } => {
+                gaps += 1;
+                assert_eq!(sentence_es.matches("___").count(), 1, "{sentence_es}");
+                (options, answer_index, false)
+            }
+            round => panic!("{round:?}"),
+        };
+        assert_four_that_read_differently(&options, es);
+        for (at, option) in options.iter().enumerate().filter(|(at, _)| *at as i32 != answer) {
+            if meanings {
+                assert!(gloss_parts(Some(option)).is_disjoint(&gloss[es]), "{es}: {options:?}, {at}");
+            } else if phrase.verb.is_none() {
+                assert!(!crate::phrases::alike(option, es) && gloss[option.as_str()].is_disjoint(&gloss[es]), "{es}: {options:?}");
+            }
+        }
+    }
+    assert!(gaps > 60, "{gaps} gaps");
 }
