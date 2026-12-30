@@ -2,6 +2,7 @@ import { invoke as tauriInvoke, isTauri, type InvokeArgs } from "@tauri-apps/api
 import type {
   BackupFolder,
   Badge,
+  Disputed,
   ImportReport,
   Phrase,
   PlacementAnswer,
@@ -18,6 +19,7 @@ import type {
   Settings,
   StatsData,
   TtsInfo,
+  UndoReason,
   WordDetail,
   WordHit,
 } from "./contract";
@@ -81,8 +83,22 @@ export const api = {
     return invoke<RoundFeedback>("round_submit", { sessionId, roundId, result });
   },
 
+  /** Takes back the miss just shown; the reason can follow in a second call. */
+  async undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback> {
+    return invoke<RoundFeedback>("round_undo", { sessionId, roundId, reason });
+  },
+
   async finishSession(sessionId: number): Promise<SessionSummary> {
     return invoke<SessionSummary>("session_finish", { sessionId });
+  },
+
+  /** The questions the player found unfair, newest first. */
+  async disputedList(): Promise<Disputed[]> {
+    return invoke<Disputed[]>("disputed_list");
+  },
+
+  async removeDisputed(id: number): Promise<void> {
+    return invoke<void>("disputed_remove", { id });
   },
 
   async placementStatus(): Promise<PlacementResult | null> {

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { grade } from "$lib/grading";
+  import { grade, gradeForm } from "$lib/grading";
   import { typingInto } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "conjugation" }>;
@@ -12,12 +13,14 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let typed = $state("");
   let checked = $state<null | boolean>(null);
   let accentSlip = $state(false);
+  // right but for an accent, and that makes it another form of the verb
+  const otherForm = $derived(checked === false && grade(typed, round.answer) === "accents");
   let input = $state<HTMLInputElement>();
 
   // a typing round is ready to be typed into
@@ -26,14 +29,14 @@
   function submit(e: Event) {
     e.preventDefault();
     if (checked !== null || typed.trim() === "") return;
-    // the accent is part of the form here: "hablo" (I speak) is not "habló" (he spoke)
-    const verdict = grade(typed, round.answer);
-    const ok = verdict === "right";
+    // an accent that makes it another form is a miss; any other is only shown
+    const verdict = gradeForm(typed, round.answer, round.twins);
+    const ok = verdict !== "wrong";
     accentSlip = verdict === "accents";
     checked = ok;
     if (ok) sfx.correct(0);
     else sfx.wrong();
-    onAnswered(ok, round.answer);
+    onAnswered(ok, { given: typed.trim(), hold: accentSlip });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -70,6 +73,7 @@
       disabled={checked !== null}
       autocomplete="off"
       autocapitalize="off"
+      autocorrect="off"
       spellcheck="false"
       class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors
         {checked === null
@@ -80,10 +84,15 @@
       placeholder="Escribe la forma…"
       aria-label="Forma del verbo"
     />
-    {#if checked === false && accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">¡Casi! Solo falta la tilde: <strong class="text-lime-500">{round.answer}</strong></p>
+    {#if accentSlip}
+      <p class="mt-3 text-center text-lg text-white/70">¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong></p>
     {:else if checked === false}
-      <p class="mt-3 text-center text-lg text-white/70">Casi — era: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">
+        Casi — era: <strong class="text-lime-500">{round.answer}</strong>
+        {#if otherForm}
+          <span class="mt-1 block text-base text-white/50">La tilde cambia la forma: «{typed.trim()}» también existe, y es otra.</span>
+        {/if}
+      </p>
     {/if}
     {#if checked === null}
       <button

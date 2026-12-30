@@ -5,12 +5,13 @@
   import { playRoundAudio, stopAudio } from "$lib/audio";
   import { badgeSound, celebrate } from "$lib/celebrate.svelte";
   import { sfx } from "$lib/sfx";
-  import { grade, type Verdict } from "$lib/grading";
+  import { grade, wroteWord, type Verdict } from "$lib/grading";
   import { textSize } from "$lib/defs";
   import { optionFromKey, typingInto } from "$lib/keys";
   import { reportError } from "$lib/errors.svelte";
   import { createFlow, initialView, mergeBadges, SIDECAR_REVEAL_MS, type FlowView } from "$lib/sessionFlow";
   import type { Round } from "$lib/contract";
+  import Held from "$lib/components/Held.svelte";
 
   // The same session flow as the play page (sessionFlow.ts), with a screen
   // made for the corner of the eye. `view` is written by the flow: always
@@ -23,6 +24,7 @@
       api: {
         startSession: (kind) => api.startSession(kind),
         submitRound: (sessionId, roundId, result) => api.submitRound(sessionId, roundId, result),
+        undoRound: (sessionId, roundId, reason) => api.undoRound(sessionId, roundId, reason),
         finishSession: (sessionId) => api.finishSession(sessionId),
       },
       clock: {
@@ -61,7 +63,8 @@
   const prompt = $derived.by(() => {
     if (!round) return "";
     if (round.type === "choice") return round.prompt;
-    if (round.type === "listen") return "🎧 escucha";
+    // written out once it is answered: only then is a miss any use
+    if (round.type === "listen") return chosen === null ? "🎧 escucha" : round.es;
     if (round.type === "listen_type") return "🎧 escucha y escribe";
     return "";
   });
@@ -70,6 +73,8 @@
     if (round.type === "choice" || round.type === "listen") return round.options;
     return [];
   });
+  // a miss that was taken back is neither
+  const DOT = { right: "bg-lime-500/60", miss: "bg-coral-500/60", undone: "bg-white/35" };
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
   function playCurrent(r: Round | null = round) {
@@ -102,7 +107,7 @@
     const correct = i === round.answerIndex;
     if (correct) sfx.correct(0);
     else sfx.wrong();
-    void flow.answer(correct, round.options[round.answerIndex]);
+    void flow.answer(correct, { given: round.options[i] });
   }
 
   function answerTyped() {
@@ -112,10 +117,13 @@
     const ok = verdict !== "wrong";
     if (ok) sfx.correct(0);
     else sfx.wrong();
-    // Only an exact answer moves on by itself. A miss or a missing accent
-    // shows the sentence, and that takes longer to read than the reveal
-    // lasts: the round stays until Enter.
-    void flow.answer(ok, round.answer, undefined, undefined, verdict !== "right");
+    // Only an exact answer moves on by itself: a missing accent shows the
+    // sentence, and that takes longer to read than the reveal lasts.
+    void flow.answer(ok, {
+      given: typed.trim(),
+      wordCorrect: ok || wroteWord(typed, round.form, round.answer),
+      hold: verdict === "accents",
+    });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -126,6 +134,9 @@
       return;
     }
     if (!round) return;
+    // the buttons that a miss brings click themselves
+    const onHeld = e.target instanceof Element && e.target.closest("[data-held] button") !== null;
+    if (onHeld && (e.key === "Enter" || (e.code === "Space" && !e.ctrlKey))) return;
     // nothing is being typed into a box that has been answered
     const typing = typingInto(e) && verdict === null;
     // Ctrl+Space replays from anywhere; plain Space does too, unless it's
@@ -135,8 +146,7 @@
       playCurrent();
       return;
     }
-    if (round.type === "listen_type") {
-      if (e.key !== "Enter" || e.isComposing) return;
+    if (e.key === "Enter" && !e.isComposing && (view.held || round.type === "listen_type")) {
       e.preventDefault();
       // an Enter held down must not answer the round and then wave the
       // answer through unread
@@ -145,6 +155,7 @@
       else answerTyped();
       return;
     }
+    if (round.type === "listen_type") return;
     const option = optionFromKey(e.key, options.length);
     if (option !== null) answer(option);
   }
@@ -178,7 +189,7 @@
   {:else if view.phase === "playing" && round}
     <div class="flex items-center gap-2">
       {#each view.session?.rounds ?? [] as _, i (i)}
-        <span class="h-1.5 rounded-full {i < view.idx ? `w-1.5 ${view.results[i] === false ? 'bg-coral-500/60' : 'bg-lime-500/60'}` : i === view.idx ? 'w-5 bg-grape-400' : 'w-1.5 bg-white/15'}"></span>
+        <span class="h-1.5 rounded-full {i < view.idx ? `w-1.5 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-5 bg-grape-400' : 'w-1.5 bg-white/15'}"></span>
       {/each}
       <span class="ml-auto text-sm text-white/30">modo secundario · Esc para salir</span>
     </div>
@@ -192,6 +203,10 @@
             type="text"
             bind:value={typed}
             readonly={verdict !== null}
+            autocomplete="off"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
             class="w-full rounded-2xl border bg-white/5 px-5 py-4 text-center text-2xl outline-none
               {verdict === null ? 'border-white/15 focus:border-grape-400' : verdict === 'wrong' ? 'border-coral-500' : 'border-lime-500'}"
             placeholder="escribe lo que oyes…"
@@ -201,9 +216,6 @@
             <p class="mt-3 text-xl text-white/70">era: <strong class="text-lime-500">{round.answer}</strong></p>
           {:else if verdict === "accents"}
             <p class="mt-3 text-xl text-white/70">con sus tildes: <strong class="text-lime-500">{round.answer}</strong></p>
-          {/if}
-          {#if view.held}
-            <p class="mt-2 text-sm text-white/40">Enter para seguir</p>
           {/if}
         </div>
       {:else}
@@ -220,6 +232,9 @@
       >
         🔊 otra vez <span class="text-white/40">({round.type === "listen_type" ? "Ctrl+Espacio" : "Espacio"})</span>
       </button>
+      {#if view.held}
+        {#key view.idx}<Held {view} {flow} {round} quiet />{/key}
+      {/if}
     </div>
 
     {#if options.length > 0}

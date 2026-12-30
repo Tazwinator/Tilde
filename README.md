@@ -45,10 +45,13 @@ on two evidence-based ideas:
 - **Offline text-to-speech** — a real Castilian neural voice (Piper), with
   every word and sentence speakable. Without Piper, or if it stops working,
   Tilde uses `espeak-ng` when it's installed.
+- **Kind about mistakes** — a miss waits until you have read the answer, and
+  "No ha sido culpa mía" takes it back when it wasn't your fault.
 - **Stats without shame** — weekly minutes, XP, vocabulary growth curves.
 - **Backup / restore** — one zip file, fully under your control. Tilde also
-  writes one after every session, and if the progress file is ever damaged
-  it sets it aside and recovers the newest backup by itself.
+  writes one after every session, and before a new version changes the
+  progress file. If that file is ever damaged, Tilde sets it aside and
+  recovers the newest backup by itself.
 
 Everything is **offline**: the dictionary, sentence corpus and TTS engine
 are all local. Your progress lives in a local SQLite database.

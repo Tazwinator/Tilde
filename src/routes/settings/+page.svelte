@@ -2,15 +2,19 @@
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { api, inBrowser } from "$lib/api";
+  import { copyText } from "$lib/clipboard";
+  import { GAME_LABELS } from "$lib/defs";
+  import { describeDisputed, disputedAsText } from "$lib/disputed";
   import { setSfxEnabled } from "$lib/sfx";
   import Modal from "$lib/components/Modal.svelte";
-  import type { BackupFolder, BackupInfo, BackupKind, Settings, TtsInfo } from "$lib/contract";
+  import type { BackupFolder, BackupInfo, BackupKind, Disputed, Settings, TtsInfo } from "$lib/contract";
 
   const KIND_LABEL: Record<BackupKind, string> = {
     manual: "Exportada",
     auto: "Automática",
     "before-reset": "Antes de reiniciar",
     "before-restore": "Antes de restaurar",
+    "before-update": "Antes de actualizar",
   };
 
   let settings = $state<Settings | null>(null);
@@ -18,6 +22,8 @@
   let credits = $state("");
   let folder = $state<BackupFolder | null>(null);
   let showAllBackups = $state(false);
+  let disputed = $state<Disputed[]>([]);
+  let copiedFlash = $state(false);
   let backupPath = $state<string | null>(null);
   let savedFlash = $state(false);
   let errorMsg = $state<string | null>(null);
@@ -35,6 +41,7 @@
       tts = await api.ttsInfo();
       credits = await api.contentCredits();
       folder = await api.backupFolder();
+      disputed = await api.disputedList();
     })();
   });
 
@@ -63,6 +70,28 @@
       showError(e);
       // never show a value that isn't saved
       settings = await api.getSettings();
+    }
+  }
+
+  function asText(d: Disputed): string {
+    return disputedAsText(d, GAME_LABELS[d.roundType] ?? d.roundType, whenAt(d.at));
+  }
+
+  async function copyDisputed(which: Disputed[]) {
+    if (!(await copyText(which.map(asText).join("\n\n")))) {
+      showError("No se ha podido copiar.");
+      return;
+    }
+    copiedFlash = true;
+    setTimeout(() => (copiedFlash = false), 1500);
+  }
+
+  async function removeDisputed(d: Disputed) {
+    try {
+      await api.removeDisputed(d.id);
+      disputed = disputed.filter((other) => other.id !== d.id);
+    } catch (e) {
+      showError(e);
     }
   }
 
@@ -236,7 +265,8 @@
     <section class="card p-6">
       <h2 class="text-2xl font-extrabold">💾 Copias de seguridad</h2>
       <p class="mt-1 text-base text-white/60">
-        Tilde guarda una copia sola al terminar cada sesión (se quedan las 10 últimas) y otra antes de restaurar o reiniciar.
+        Tilde guarda una copia sola al terminar cada sesión (se quedan las 10 últimas) y otra antes de restaurar, de
+        reiniciar o de que una versión nueva cambie tu progreso.
       </p>
 
       {#if folder}
@@ -324,6 +354,51 @@
       {/if}
     </section>
 
+    {#if disputed.length > 0}
+      <!-- Questions the player found unfair -->
+      <section class="card p-6">
+        <h2 class="text-2xl font-extrabold">🙋 Preguntas dudosas</h2>
+        <p class="mt-1 text-base text-white/60">
+          Las que marcaste con «No ha sido culpa mía». No cuentan como fallos. Cópialas para avisar del error, o quítalas.
+        </p>
+        {#if disputed.length > 1}
+          <button
+            class="pressable mt-4 rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20"
+            onclick={() => void copyDisputed(disputed)}
+          >
+            📋 Copiar todas ({disputed.length})
+          </button>
+        {/if}
+        <ul class="mt-4 flex flex-col gap-2">
+          {#each disputed as d (d.id)}
+            {@const t = describeDisputed(d)}
+            <li class="rounded-2xl bg-white/5 px-4 py-3">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="font-bold">{GAME_LABELS[d.roundType] ?? d.roundType}</span>
+                <span class="text-sm text-white/50">{whenAt(d.at)}</span>
+                <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{t.reason}</span>
+                <span class="ml-auto flex gap-1">
+                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10" onclick={() => void copyDisputed([d])}>
+                    Copiar
+                  </button>
+                  <button class="pressable rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10" onclick={() => void removeDisputed(d)}>
+                    Quitar
+                  </button>
+                </span>
+              </div>
+              {#if t.asked}<p class="mt-1 break-words text-lg">{t.asked}</p>{/if}
+              {#if t.expected}
+                <p class="break-words text-base text-white/60">Tilde esperaba: <strong class="text-lime-500">{t.expected}</strong></p>
+              {/if}
+              {#if t.given}
+                <p class="break-words text-base text-white/60">Tu respuesta: <strong class="text-white/90">{t.given}</strong></p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
     {#if credits}
       <section class="card p-6">
         <h2 class="text-2xl font-extrabold">📚 Créditos de los datos</h2>
@@ -352,9 +427,9 @@
     </div>
   {/if}
 
-  {#if savedFlash}
+  {#if savedFlash || copiedFlash}
     <div class="anim-pop fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-full bg-lime-500 px-8 py-3 text-xl font-black text-night-900 shadow-2xl" role="status">
-      ¡Guardado! ✓
+      {copiedFlash ? "¡Copiado! ✓" : "¡Guardado! ✓"}
     </div>
   {/if}
 </div>

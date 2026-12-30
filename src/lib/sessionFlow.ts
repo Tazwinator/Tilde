@@ -7,7 +7,7 @@
  * It must stay loadable by `node --test` as it is: no runtime imports, and
  * only TypeScript that can be stripped (no enums, no parameter properties).
  */
-import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary } from "./contract";
+import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
 export type PlayKind = "quick" | "standard" | "deep" | "review_only";
@@ -44,8 +44,9 @@ export function mergeBadges(...lists: Badge[][]): Badge[] {
 }
 
 /**
- * How long an answered round stays up before the next one appears. An intro
- * card and a self-graded card have nothing to reveal.
+ * How long a round answered right stays up before the next one appears (a
+ * miss stays until the player goes on). An intro card and a self-graded card
+ * have nothing to reveal.
  */
 export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   new_word: 0,
@@ -80,8 +81,8 @@ export const SIDECAR_REVEAL_MS = 650;
  */
 export const KNOWN_ALREADY = 4;
 
-// a miss stays longer: its pill carries the right answer
-const FLASH_MS = { correct: 900, miss: 1400 };
+/** How long a pill stays up. */
+const FLASH_MS = 900;
 
 /**
  * True when an answer has just taken the combo to a multiple of five, which
@@ -93,8 +94,24 @@ export function comboMilestone(before: number, after: number): boolean {
   return after > before && after % 5 === 0;
 }
 
+/** What a round says about an answer besides right or wrong. */
+export interface AnswerDetails {
+  /** a review card's grade; on an intro card, KNOWN_ALREADY for "Ya me la sé" */
+  quality?: number;
+  /** match rounds: the words that were paired wrong */
+  missedWordIds?: number[];
+  /** what was answered, as text */
+  given?: string;
+  /** dictation: whether the word being practised was written (null: can't tell) */
+  wordCorrect?: boolean | null;
+  /** it was right, but there is something to read: stay up until continue() */
+  hold?: boolean;
+}
+
+export type OnAnswered = (correct: boolean, details?: AnswerDetails) => void;
+
+/** Praise for a right answer. A miss has none: its round stays up instead. */
 export interface Flash {
-  correct: boolean;
   text: string;
   /** goes up with every pill, so the page can replay its animation */
   seq: number;
@@ -112,12 +129,18 @@ export interface FlowView {
   summary: SessionSummary | null;
   /** badges earned by an answer, kept for the summary (see mergeBadges) */
   roundBadges: Badge[];
-  /** whether each answered round was right, by its index: the progress dots */
-  results: boolean[];
+  /** how each answered round went, by its index: the progress dots */
+  results: ("right" | "miss" | "undone")[];
   /** an answer is in and the next round isn't on screen yet */
   answering: boolean;
   /** the answered round stays up until continue() */
   held: boolean;
+  /** whether the miss on screen can be taken back, or has been */
+  undo: "none" | "offered" | "done";
+  /** an undo, or the reason for one, is on its way: nothing else goes until it is there */
+  undoing: boolean;
+  /** what the player said had happened, once it is saved */
+  reason: UndoReason | null;
 }
 
 export function initialView(): FlowView {
@@ -135,6 +158,9 @@ export function initialView(): FlowView {
     results: [],
     answering: false,
     held: false,
+    undo: "none",
+    undoing: false,
+    reason: null,
   };
 }
 
@@ -144,6 +170,7 @@ export interface FlowDeps {
     getSettings?(): Promise<{ definitionLang: string; sessionLength: string }>;
     startSession(kind: SessionKind): Promise<SessionStart>;
     submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback>;
+    undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback>;
     finishSession(sessionId: number): Promise<SessionSummary>;
   };
   clock: {
@@ -154,8 +181,8 @@ export interface FlowDeps {
   /** Announces badges on whatever screen is showing; the one call that still happens after leaving. */
   celebrate(badges: Badge[]): void;
   reportError(e: unknown): void;
-  /** The pill's text. Left out by a page that shows no pill. */
-  flashText?(fb: RoundFeedback, correct: boolean, correctText: string | null): string;
+  /** The pill's text for a right answer. Left out by a page that shows no pill. */
+  flashText?(fb: RoundFeedback): string;
   /** `comboBefore` is the combo as it stood before this answer (see comboMilestone). */
   onFeedback?(fb: RoundFeedback, comboBefore: number): void;
   onDone?(summary: SessionSummary): void;
@@ -172,12 +199,17 @@ export interface FlowOptions {
 export interface Flow {
   start(): Promise<void>;
   /**
-   * A round reports its answer the moment it is given. `quality` is a review
-   * card's grade, and on an intro card KNOWN_ALREADY for "Ya me la sé";
-   * `hold` keeps the round up until continue().
+   * A round reports its answer the moment it is given. A miss keeps the round
+   * up until continue(), however small: one pair of a match round is enough.
    */
-  answer(correct: boolean, correctText?: string | null, quality?: number, missedWordIds?: number[], hold?: boolean): Promise<void>;
+  answer(correct: boolean, details?: AnswerDetails): Promise<void>;
   continue(): void;
+  /**
+   * "No ha sido culpa mía": the miss on screen no longer counts. The round
+   * still stays up until continue(). Called again with a reason, it saves
+   * what the player says happened.
+   */
+  undo(reason?: UndoReason): Promise<void>;
   /** While paused (the exit dialog is open) neither the next round nor the summary appears. */
   setPaused(paused: boolean): void;
   /** Finishes the session and announces its badges; the caller then navigates away. */
@@ -214,10 +246,10 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
   let flashTimer: unknown = null;
   let flashSeq = 0;
   let roundStart = 0;
-  // the submit in flight; it never rejects, so a finish can be chained after it
+  // the submit or undo in flight; it never rejects, so a finish can be chained after it
   let pending: Promise<void> = Promise.resolve();
-  // what the pill will say once the answered round makes way for the next
-  let answered: { fb: RoundFeedback | null; correct: boolean; correctText: string | null } | null = null;
+  // a right answer, for the pill once its round makes way for the next
+  let praised: RoundFeedback | null = null;
 
   // sounds and confetti are extras: one that throws must not strand the session
   function extra(fn: () => void): void {
@@ -294,18 +326,14 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     view.phase = "playing";
   }
 
-  async function answer(
-    correct: boolean,
-    correctText: string | null = null,
-    quality?: number,
-    missedWordIds?: number[],
-    hold = false,
-  ): Promise<void> {
+  async function answer(correct: boolean, details: AnswerDetails = {}): Promise<void> {
     if (left || finished || !session || view.phase !== "playing" || view.answering || view.held) return;
     const round = session.rounds[view.idx];
     if (!round) return;
     view.answering = true;
-    view.results[view.idx] = correct;
+    view.results[view.idx] = correct ? "right" : "miss";
+    const missedWordIds = details.missedWordIds ?? [];
+    const missed = !correct || missedWordIds.length > 0;
     const t0 = clock.now();
     const sessionId = session.sessionId;
     const result: RoundResult = {
@@ -313,8 +341,10 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       correct,
       // the time to answer, without the reveal that follows
       durationMs: Math.max(0, Math.round(t0 - roundStart)),
-      quality: quality ?? null,
-      missedWordIds: missedWordIds ?? [],
+      quality: details.quality ?? null,
+      missedWordIds,
+      given: details.given ?? null,
+      wordCorrect: details.wordCorrect ?? null,
     };
 
     let fb: RoundFeedback | null = null;
@@ -341,9 +371,13 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       const onFeedback = deps.onFeedback;
       if (onFeedback) extra(() => onFeedback(feedback, comboBefore));
     }
-    answered = { fb: feedback, correct, correctText };
+    // no feedback means the submit failed: the error toast says so, and
+    // there is no praise and nothing to take back
+    praised = correct ? feedback : null;
 
-    if (hold) {
+    // The right answer takes a while to read, and to see what went wrong.
+    if (missed || details.hold) {
+      view.undo = missed && feedback ? "offered" : "none";
       view.held = true;
       return;
     }
@@ -372,37 +406,60 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
   }
 
   function showFlash(): void {
-    const last = answered;
-    answered = null;
+    const fb = praised;
+    praised = null;
     const flashText = deps.flashText;
-    // no feedback means the submit failed; the error toast says so instead
-    if (!last || !last.fb || !flashText) return;
-    const fb = last.fb;
+    if (!fb || !flashText) return;
     let text = "";
     extra(() => {
-      text = flashText(fb, last.correct, last.correctText);
+      text = flashText(fb);
     });
     if (text === "") return;
     // each pill gets its own full time: the one before must not take it down early
     if (flashTimer !== null) clock.clearTimeout(flashTimer);
     const seq = ++flashSeq;
-    view.flash = { correct: last.correct, text, seq };
-    flashTimer = clock.setTimeout(
-      () => {
-        flashTimer = null;
-        if (view.flash && view.flash.seq === seq) view.flash = null;
-      },
-      last.correct ? FLASH_MS.correct : FLASH_MS.miss,
-    );
+    view.flash = { text, seq };
+    flashTimer = clock.setTimeout(() => {
+      flashTimer = null;
+      if (view.flash && view.flash.seq === seq) view.flash = null;
+    }, FLASH_MS);
   }
 
   function resume(): void {
-    if (left || !view.held) return;
+    // an undo on its way must get there before the next answer does
+    if (left || !view.held || view.undoing) return;
     view.held = false;
-    // the right answer has been up for as long as the player wanted: the
-    // pill would only say it again, over the next round
-    if (answered && !answered.correct) answered = null;
+    view.undo = "none";
+    view.reason = null;
     advance();
+  }
+
+  async function undo(reason?: UndoReason): Promise<void> {
+    if (left || finished || !session || !view.held || view.undoing) return;
+    // first the undo, then one reason for it
+    if (view.undo === "none" || (view.undo === "done" && (!reason || view.reason))) return;
+    const round = session.rounds[view.idx];
+    if (!round) return;
+    const sessionId = session.sessionId;
+    view.undoing = true;
+    let fb: RoundFeedback | null = null;
+    pending = attempt(() => api.undoRound(sessionId, round.id, reason ?? null)).then(
+      (feedback) => {
+        fb = feedback;
+      },
+      (e) => deps.reportError(e),
+    );
+    await pending;
+    const feedback = fb as RoundFeedback | null;
+    if (left) return;
+    view.undoing = false;
+    // it failed: the buttons are still there to try again, and so is the way on
+    if (!feedback) return;
+    view.undo = "done";
+    view.reason = reason ?? null;
+    view.combo = feedback.combo;
+    // a match round with one slip was right, and is right still
+    if (view.results[view.idx] === "miss") view.results[view.idx] = "undone";
   }
 
   function setPaused(value: boolean): void {
@@ -489,5 +546,5 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       .catch(() => {});
   }
 
-  return { start, answer, continue: resume, setPaused, exit, leave };
+  return { start, answer, continue: resume, undo, setPaused, exit, leave };
 }

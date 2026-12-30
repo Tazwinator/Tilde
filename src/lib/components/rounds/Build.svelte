@@ -2,6 +2,7 @@
   import type { Round } from "$lib/contract";
   import { norm } from "$lib/grading";
   import { tileFromKey, tileKey } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "build" }>;
@@ -11,7 +12,7 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   interface Tile {
@@ -50,7 +51,7 @@
     checked = ok;
     if (ok) sfx.correct(0);
     else sfx.wrong();
-    onAnswered(ok, round.answer);
+    onAnswered(ok, { given: attempt });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -125,6 +126,8 @@
     </button>
     <p class="mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra</p>
   {:else if !checked}
-    <p class="mt-4 text-center text-lg text-white/70">Casi — era: <strong class="text-lime-500">{round.answer}</strong></p>
+    <!-- "esperaba", not "era": the order of a Spanish sentence is often free,
+      and the player's may be as good. It isn't held against the word. -->
+    <p class="mt-4 text-center text-lg text-white/70">Tilde esperaba: <strong class="text-lime-500">{round.answer}</strong></p>
   {/if}
 </div>

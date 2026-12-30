@@ -14,7 +14,7 @@ mod tests;
 
 use content::ContentDb;
 use rusqlite::Connection;
-use session::{Session};
+use session::{Grades, Miss, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
-    PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint,
+    PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -214,6 +214,7 @@ pub fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
         kind,
         rounds: generated.rounds.clone(),
         round_types: generated.round_types,
+        grades: generated.grades,
         combo: 0,
         best_combo: 0,
         xp: 0,
@@ -224,6 +225,7 @@ pub fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
         total_graded: 0,
         event_id: None,
         answered: HashSet::new(),
+        last_miss: None,
     };
     let mut sessions = state.sessions.locked();
     // A session whose window was closed on it is never finished, and would
@@ -245,17 +247,10 @@ pub fn round_submit(
     round_id: i64,
     result: RoundResult,
 ) -> Result<RoundFeedback, String> {
-    let neutral = |combo| RoundFeedback {
-        correct_answer: None,
-        xp_gained: 0,
-        combo,
-        level_up: None,
-        new_badges: Vec::new(),
-    };
     let mut sessions = state.sessions.locked();
     // Gone after a restore or reset, or already finished: nothing to grade.
     let Some(session) = sessions.get_mut(&session_id) else {
-        return Ok(neutral(0));
+        return Ok(no_feedback(0));
     };
     let index = match session.rounds.get(result.round_index) {
         Some(r) if match_round_id(r) == round_id => Some(result.round_index),
@@ -263,7 +258,7 @@ pub fn round_submit(
     };
     // A double Enter or a late click must not grade the same round twice.
     let Some(index) = index.filter(|i| !session.answered.contains(i)) else {
-        return Ok(neutral(session.combo));
+        return Ok(no_feedback(session.combo));
     };
     // whether or not the answer can be saved, the player is here
     session.last_active = deck::now();
@@ -275,8 +270,18 @@ pub fn round_submit(
     });
     match graded {
         // Answered only now that it is saved...
-        Ok(feedback) => {
+        Ok(RoundGraded { feedback, graded, log_id, missed }) => {
             session.answered.insert(index);
+            session.last_miss = missed.then_some(Miss {
+                index,
+                before,
+                graded,
+                log_id,
+                round_correct: result.correct,
+                given: result.given,
+                undone: false,
+                disputed: false,
+            });
             Ok(feedback)
         }
         // ...and if it wasn't, nothing of it stays in memory either, so the
@@ -286,6 +291,26 @@ pub fn round_submit(
             Err(db::user_error(&e))
         }
     }
+}
+
+/// What to answer when there was nothing to grade.
+fn no_feedback(combo: i32) -> RoundFeedback {
+    RoundFeedback {
+        correct_answer: None,
+        xp_gained: 0,
+        combo,
+        level_up: None,
+        new_badges: Vec::new(),
+    }
+}
+
+struct RoundGraded {
+    feedback: RoundFeedback,
+    graded: Vec<deck::Graded>,
+    /// Its row in `round_log`.
+    log_id: i64,
+    /// Something in it was answered wrong, though the round may count as right.
+    missed: bool,
 }
 
 /// Grades one round: schedules its cards, scores it and logs it. Every write
@@ -299,39 +324,41 @@ fn grade_round(
     session_id: i64,
     index: usize,
     result: &RoundResult,
-) -> rusqlite::Result<RoundFeedback> {
+) -> rusqlite::Result<RoundGraded> {
     let round = session.rounds[index].clone();
     let round_type = session.round_types.get(index).copied().unwrap_or("choice");
     let correct = result.correct;
     let quality = result.quality;
 
     session.active_ms += result.duration_ms.clamp(0, session::ROUND_MS_CAP);
-    if round_type != "new_word" {
+    let answered = session::is_answered(round_type);
+    let mut missed = answered && !correct;
+    if answered {
         session.total_graded += 1;
         if correct {
             session.correct += 1;
         }
     }
 
-    // schedule the card
-    if let Some(wid) = match &round {
-        Round::Choice { word_id, .. }
-        | Round::Listen { word_id, .. }
-        | Round::ListenType { word_id, .. }
-        | Round::Build { word_id, .. }
-        | Round::Cloze { word_id, .. }
-        | Round::Conjugation { word_id, .. }
-        | Round::ReviewCard { word_id, .. } => Some(*word_id),
-        _ => None,
-    } {
-        let grade = if round_type == "review_card" {
-            quality.unwrap_or(3)
-        } else if correct {
-            3
-        } else {
-            1
-        };
-        deck::grade(tx, wid, grade)?;
+    let mut graded = Vec::new();
+    match session.grades.get(index).cloned().unwrap_or(Grades::Nothing) {
+        Grades::Nothing => {}
+        Grades::One(subject) => {
+            if let Some(grade) = grade_of(&round, result) {
+                graded.push(deck::grade(tx, subject, grade, result.given.as_deref())?);
+            }
+        }
+        // each pair on its own, so one slip doesn't fail all four
+        Grades::Pairs => {
+            if let Round::Match { pairs, .. } = &round {
+                for p in pairs {
+                    let slipped = result.missed_word_ids.contains(&p.word_id);
+                    missed |= slipped;
+                    let grade = if slipped { 1 } else { 3 };
+                    graded.push(deck::grade(tx, deck::Subject::Word(p.word_id), grade, None)?);
+                }
+            }
+        }
     }
 
     // a new word joins the deck once its intro has actually been seen
@@ -342,14 +369,6 @@ fn grade_round(
         } else {
             deck::introduce(tx, word.word_id)?;
             session.new_words.push(word.lemma.clone());
-        }
-    }
-
-    // match rounds: each pair on its own, so one slip doesn't fail all four
-    if let Round::Match { pairs, .. } = &round {
-        for p in pairs {
-            let missed = result.missed_word_ids.contains(&p.word_id);
-            deck::grade(tx, p.word_id, if missed { 1 } else { 3 })?;
         }
     }
 
@@ -368,13 +387,152 @@ fn grade_round(
         "INSERT INTO round_log(ts, session_id, round_type, correct) VALUES (?1, ?2, ?3, ?4)",
         rusqlite::params![deck::now() as i64, session_id, round_type, i64::from(correct)],
     )?;
-    Ok(RoundFeedback {
+    let log_id = tx.last_insert_rowid();
+    let feedback = RoundFeedback {
         correct_answer: session::correct_answer_of(&round),
         xp_gained: outcome.xp_gained,
         combo: outcome.combo,
         level_up: session::level_up(xp_before, total_xp(tx)),
         new_badges: outcome.new_badges,
+    };
+    Ok(RoundGraded { feedback, graded, log_id, missed })
+}
+
+/// The grade an answer is worth to the word it was about, from 1 (forgotten)
+/// to 4. `None` leaves the word as it was: the answer says nothing about it.
+fn grade_of(round: &Round, result: &RoundResult) -> Option<i32> {
+    let right = match round {
+        Round::ReviewCard { .. } => return Some(result.quality.unwrap_or(3)),
+        // All its words were on the screen. What was wrong is their order,
+        // and in Spanish there is often more than one that is right.
+        Round::Build { .. } if !result.correct => return None,
+        // A sentence by ear is many words, and only one is being practised.
+        Round::ListenType { .. } => result.word_correct.unwrap_or(result.correct),
+        _ => result.correct,
+    };
+    Some(if right { 3 } else { 1 })
+}
+
+/// Takes back the miss the player has just been shown: "No ha sido culpa
+/// mía". The words it was held against are as they were before it, and it
+/// counts in neither the accuracy nor the run of right answers. A match round
+/// is forgiven the pairs that were missed; the others were answered.
+///
+/// Only the last round answered can be taken back, and only until the next
+/// one is or the session ends. Asked again, it changes nothing more, so the
+/// undo can be sent first and the `reason`, if the player gives one, after
+/// it. A reason that says the question was unfair puts it in the list in
+/// Ajustes.
+pub fn round_undo(
+    state: &AppState,
+    session_id: i64,
+    round_id: i64,
+    reason: Option<UndoReason>,
+) -> Result<RoundFeedback, String> {
+    let mut sessions = state.sessions.locked();
+    let session = sessions.get_mut(&session_id);
+    let Some((session, mut miss)) = session.and_then(|s| {
+        let miss = s.last_miss.take_if(|m| match_round_id(&s.rounds[m.index]) == round_id)?;
+        Some((s, miss))
+    }) else {
+        return Err("Esta respuesta ya no se puede deshacer.".into());
+    };
+    session.last_active = deck::now();
+    let now = session.mark();
+    let mut user = state.user.locked();
+    let content = state.content.locked();
+    let undone = db::in_transaction(&mut user, |tx| {
+        if !miss.undone {
+            undo_miss(tx, content.word_ids(), session, &miss)?;
+        }
+        match reason {
+            Some(reason @ (UndoReason::AlsoRight | UndoReason::NotHeard)) if !miss.disputed => {
+                let round_type = session.round_types.get(miss.index).copied().unwrap_or("choice");
+                dispute(tx, reason, &session.rounds[miss.index], round_type, miss.given.as_deref())
+            }
+            _ => Ok(false),
+        }
+    });
+    let result = match undone {
+        Ok(disputed) => {
+            miss.undone = true;
+            miss.disputed |= disputed;
+            Ok(no_feedback(session.combo))
+        }
+        Err(e) => {
+            session.rewind(now);
+            Err(db::user_error(&e))
+        }
+    };
+    session.last_miss = Some(miss);
+    result
+}
+
+/// The writes of `round_undo`, for use in its transaction.
+fn undo_miss(tx: &Connection, live: &HashSet<i64>, session: &mut Session, miss: &Miss) -> rusqlite::Result<()> {
+    let pairs = session.grades.get(miss.index) == Some(&Grades::Pairs);
+    // the latest first, so that a card graded twice ends up as it began
+    for graded in miss.graded.iter().rev() {
+        if !pairs || graded.quality == 1 {
+            deck::ungrade(tx, graded)?;
+        }
+    }
+    // a match round with one slip counted as right, and still does
+    if !miss.round_correct {
+        tx.execute("DELETE FROM round_log WHERE id = ?1", [miss.log_id])?;
+        session.forget_answer(&miss.before);
+    }
+    save_session_event(tx, live, session)
+}
+
+/// Keeps a question the player found unfair, without the audio: that is
+/// large, and can be made again. True, because it is in the list now.
+fn dispute(
+    tx: &Connection,
+    reason: UndoReason,
+    round: &Round,
+    round_type: &str,
+    given: Option<&str>,
+) -> rusqlite::Result<bool> {
+    let failed = |e| rusqlite::Error::ToSqlConversionFailure(Box::new(e));
+    let mut question = serde_json::to_value(round).map_err(failed)?;
+    if let Some(fields) = question.as_object_mut() {
+        fields.remove("audioBase64");
+    }
+    let reason = serde_json::to_value(reason).map_err(failed)?;
+    tx.execute(
+        "INSERT INTO disputed(ts, reason, round_type, question, given) VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![deck::now() as i64, reason.as_str(), round_type, question.to_string(), given],
+    )?;
+    Ok(true)
+}
+
+/// The questions the player found unfair, newest first.
+pub fn disputed_list(state: &AppState) -> Vec<Disputed> {
+    let conn = state.user.locked();
+    let mut stmt = conn
+        .prepare("SELECT id, ts, reason, round_type, question, given FROM disputed ORDER BY id DESC")
+        .unwrap();
+    stmt.query_map([], |r| {
+        Ok(Disputed {
+            id: r.get(0)?,
+            at: r.get(1)?,
+            reason: r.get(2)?,
+            round_type: r.get(3)?,
+            question: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(),
+            given: r.get(5)?,
+        })
     })
+    .map(|rows| rows.filter_map(|r| r.ok()).collect())
+    .unwrap_or_default()
+}
+
+/// Takes a question off the list, once it has been dealt with.
+pub fn disputed_remove(state: &AppState, id: i64) -> Result<(), String> {
+    let conn = state.user.locked();
+    conn.execute("DELETE FROM disputed WHERE id = ?1", [id])
+        .map(|_| ())
+        .map_err(|e| db::user_error(&e))
 }
 
 /// Writes the session's running totals to its `events` row, creating the row
@@ -955,17 +1113,18 @@ pub fn stats_get(state: &AppState) -> StatsData {
     // NULL with no graded round yet: that is "nothing to say", not 0%
     let accuracy_all_time: Option<f32> = conn
         .query_row(
-            "SELECT AVG(correct) FROM round_log WHERE round_type != 'new_word'",
+            &format!("SELECT AVG(correct) FROM round_log WHERE {}", session::answered_sql()),
             [],
             |r| r.get(0),
         )
         .unwrap_or(None);
     let mut game_mix: Vec<(String, i64)> = {
         let mut stmt = conn
-            .prepare(
-                "SELECT round_type, COUNT(*) FROM round_log WHERE round_type != 'new_word'
+            .prepare(&format!(
+                "SELECT round_type, COUNT(*) FROM round_log WHERE {}
                  GROUP BY round_type ORDER BY COUNT(*) DESC",
-            )
+                session::answered_sql()
+            ))
             .unwrap();
         stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
             .map(|rows| rows.filter_map(|r| r.ok()).collect())
@@ -1091,10 +1250,10 @@ pub fn progress_reset(state: &AppState) -> Result<(), String> {
     backup::write(&conn, &backup::folder(&state.app_dir), backup::Kind::BeforeReset)
         .map_err(|e| format!("No se pudo guardar una copia antes de reiniciar: {e}"))?;
     state.backup_worked();
-    // One transaction, children before parents (mined_words references mined),
-    // so a failure leaves everything as it was rather than half-deleted.
+    // One transaction, so a failure leaves everything as it was rather than
+    // half-deleted. Backwards: a table that refers to another comes after it.
     db::in_transaction(&mut conn, |tx| {
-        for table in ["mined_words", "mined", "cards", "reviews", "round_log", "events", "badges", "settings"] {
+        for (table, _) in db::TABLES.iter().rev() {
             tx.execute(&format!("DELETE FROM {table}"), [])?;
         }
         Ok(())
@@ -1119,9 +1278,10 @@ pub struct Opened {
 /// newest backup recovered in its place straight away, not left for the
 /// player to restore later: every session played on the empty database in
 /// between would push an automatic backup of real progress out of the
-/// newest `KEEP_AUTO`.
+/// newest `KEEP_AUTO`. Before a new Tilde changes the schema, a copy of the
+/// progress as it was goes to the backups, for good.
 pub fn open_progress(app_dir: &Path) -> Result<Opened, String> {
-    let (mut conn, set_aside) = db::open_or_set_aside(&user_db_path(app_dir))?;
+    let (mut conn, set_aside) = db::open_or_set_aside(&user_db_path(app_dir), &|conn| backup::before_update(conn, app_dir))?;
     let recovered = match set_aside {
         Some(_) => backup::recover_newest(&mut conn, &backup::folder(app_dir)),
         None => None,

@@ -4,6 +4,7 @@
   import { dealUnaligned, shuffle } from "$lib/deal";
   import { textSize } from "$lib/defs";
   import { tileFromKey, tileKey } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "match" }>;
@@ -13,7 +14,7 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null, quality?: number, missedWordIds?: number[]) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   interface Tile {
@@ -31,6 +32,8 @@
   let wrongAttempts = $state(0);
   // Spanish words the player tried to pair wrongly; only these are graded as missed.
   let missed = new Set<number>();
+  // what they were paired with, "ahí = here"
+  let slips: string[] = [];
   let done = $state(false);
   let shakeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,11 +53,12 @@
       sfx.correct(matched.length);
       if (matched.length === round.pairs.length) {
         done = true;
-        onAnswered(wrongAttempts <= 1, null, undefined, [...missed]);
+        onAnswered(wrongAttempts <= 1, { missedWordIds: [...missed], given: slips.join("; ") || undefined });
       }
     } else {
       wrongAttempts += 1;
       missed.add(selectedEs);
+      slips.push(`${left.find((l) => l.wordId === selectedEs)?.text} = ${t.text}`);
       wrongShake = t.wordId;
       sfx.wrong();
       // a second slip within the shake must not be cut short by the first one's timer
@@ -117,5 +121,13 @@
     <!-- "significado", not "traducción": in "Español primero" the right
       column holds Spanish definitions -->
     <p class="mt-4 text-center text-lg text-white/60">Ahora toca su significado →</p>
+  {:else if done && missed.size > 0}
+    <!-- every pair is green by now: this is what to look at again -->
+    <p class="mt-4 text-center text-lg text-white/70">
+      Ojo con:
+      {#each round.pairs.filter((p) => missed.has(p.wordId)) as p (p.wordId)}
+        <span class="mx-1.5 inline-block"><strong class="text-lime-500">{p.es}</strong> = {p.en}</span>
+      {/each}
+    </p>
   {/if}
 </div>

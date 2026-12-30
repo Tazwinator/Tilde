@@ -6,6 +6,9 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod undo;
+mod update;
+
 /// What the tests drive: the same `AppState` a shell would hold, with the
 /// commands called on it directly.
 struct TestApp(AppState);
@@ -147,6 +150,7 @@ fn round_wire_format_matches_contract_ts() {
             id: 0,
             word_id: 1,
             sentence_es: String::new(),
+            form: String::new(),
             audio_base64: None,
             answer: String::new(),
         },
@@ -174,6 +178,7 @@ fn round_wire_format_matches_contract_ts() {
             person: String::new(),
             answer: String::new(),
             hint: String::new(),
+            twins: vec![],
         },
         Round::ReviewCard {
             id: 0,
@@ -384,7 +389,15 @@ fn submit(
     duration_ms: i64,
     quality: Option<i32>,
 ) -> Result<RoundFeedback, String> {
-    let result = RoundResult { round_index: index, correct, duration_ms, quality, missed_word_ids: vec![] };
+    let result = RoundResult {
+        round_index: index,
+        correct,
+        duration_ms,
+        quality,
+        missed_word_ids: vec![],
+        given: None,
+        word_correct: None,
+    };
     round_submit(app.state(), start.session_id, match_round_id(&start.rounds[index]), result)
 }
 
@@ -576,7 +589,7 @@ fn reset_clears_everything_at_once_including_mined_sentences() {
         assert!(count(app, "mined_words") > 0);
 
         progress_reset(app.state()).unwrap();
-        for table in db::TABLES {
+        for (table, _) in db::TABLES {
             assert_eq!(count(app, table), 0, "{table} not cleared");
         }
     });
@@ -642,6 +655,8 @@ fn a_match_round_grades_each_pair_on_its_own() {
             duration_ms: 5000,
             quality: None,
             missed_word_ids: vec![missed],
+            given: None,
+            word_correct: None,
         };
         round_submit(app.state(), start.session_id, match_round_id(&start.rounds[index]), result).unwrap();
 
@@ -740,17 +755,17 @@ fn stats_use_real_durations_and_run_oldest_to_newest() {
 }
 
 #[test]
-fn every_logged_round_type_has_a_stats_label() {
-    let page = include_str!("../../../src/routes/stats/+page.svelte");
-    let start = page.find("const GAME_LABELS").expect("GAME_LABELS in stats page");
-    let body = &page[start..start + page[start..].find("};").unwrap()];
+fn every_logged_round_type_has_a_label() {
+    let defs = include_str!("../../../src/lib/defs.ts");
+    let start = defs.find("const GAME_LABELS").expect("GAME_LABELS in defs.ts");
+    let body = &defs[start..start + defs[start..].find("};").unwrap()];
     let labelled: HashSet<String> = body
         .lines()
         .filter_map(|l| l.trim().split_once(':'))
         .map(|(k, _)| k.trim().to_string())
         .collect();
     for tag in ts_round_keys().into_keys().filter(|t| t != "new_word") {
-        assert!(labelled.contains(&tag), "no stats label for round type {tag}");
+        assert!(labelled.contains(&tag), "no label for round type {tag}");
     }
 }
 
@@ -933,6 +948,16 @@ fn progress_with_cards(app_dir: &Path, cards: i64) -> Connection {
     conn
 }
 
+/// Progress with `cards` cards, as an earlier Tilde left it.
+fn progress_of_version(app_dir: &Path, version: i64, cards: i64) -> Connection {
+    let conn = db::at_version(&user_db_path(app_dir), version);
+    for word_id in 1..=cards {
+        conn.execute("INSERT INTO cards(word_id, stability, state) VALUES (?1, 12.5, 2)", [word_id]).unwrap();
+        conn.execute("INSERT INTO reviews(word_id, ts, grade) VALUES (?1, 1767000000, 3)", [word_id]).unwrap();
+    }
+    conn
+}
+
 /// A backup zip of some other progress with `cards` cards in it.
 fn backup_with_cards(cards: i64) -> Vec<u8> {
     let dir = fresh_app_dir();
@@ -1103,7 +1128,7 @@ fn a_backup_with_another_page_size_restores() {
 fn a_backup_from_before_versioning_restores_at_the_current_version() {
     let legacy = {
         let dir = fresh_app_dir();
-        let conn = progress_with_cards(&dir, 6);
+        let conn = progress_of_version(&dir, 1, 6);
         conn.pragma_update(None, "user_version", 0).unwrap();
         conn.pragma_update(None, "journal_mode", "DELETE").unwrap();
         drop(conn);
@@ -1588,7 +1613,7 @@ fn marking_an_introduced_word_known_survives_a_correct_answer() {
         word_mark_known(app.state(), word).unwrap();
         assert_eq!(profile_get(app.state()).words_known, 1);
 
-        user(app, |conn| deck::grade(conn, word, 3)).unwrap();
+        user(app, |conn| deck::grade(conn, deck::Subject::Word(word), 3, None)).unwrap();
         let (stability, state) = card(app, word).unwrap();
         assert!(stability >= 120.0 && state == 2, "one right answer took a known word back to stability {stability}, state {state}");
         assert_eq!(profile_get(app.state()).words_known, 1);
@@ -1608,7 +1633,7 @@ fn cards_broken_by_the_old_mark_known_are_respected() {
             )
         })
         .unwrap();
-        user(app, |conn| deck::grade(conn, word, 3)).unwrap();
+        user(app, |conn| deck::grade(conn, deck::Subject::Word(word), 3, None)).unwrap();
         let (stability, _) = card(app, word).unwrap();
         assert!(stability >= 120.0, "graded as if never seen: stability {stability}");
         assert_eq!(profile_get(app.state()).words_known, 1);
@@ -1663,7 +1688,7 @@ fn explore_and_home_agree_on_known() {
             hit.known
         };
         // met, and answered right once: learning it, not known yet
-        user(app, |conn| deck::introduce(conn, casa).and_then(|()| deck::grade(conn, casa, 3))).unwrap();
+        user(app, |conn| deck::introduce(conn, casa).and_then(|()| deck::grade(conn, deck::Subject::Word(casa), 3, None))).unwrap();
         assert_eq!(card(app, casa).map(|(_, state)| state), Some(2));
         assert_eq!((in_explore(app), profile_get(app.state()).words_known), (false, 0));
 
@@ -2635,6 +2660,11 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         // a word with synonyms and set phrases
         let pasar = word_search(app.state(), "pasar".into(), 1).remove(0).word_id;
         let detail = serde_json::to_value(word_detail(app.state(), pasar).unwrap()).unwrap();
+        let start = session_start(app.state(), SessionKind::Quick);
+        let i = first_quiz(&start);
+        answer(app, &start, i, false);
+        round_undo(app.state(), start.session_id, match_round_id(&start.rounds[i]), Some(UndoReason::AlsoRight)).unwrap();
+        let disputed = serde_json::to_value(&disputed_list(app.state())[0]).unwrap();
         let samples = [
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
             ("WordDetail", detail.clone()),
@@ -2644,6 +2674,7 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
             ("ExSentence", detail["sentences"][0].clone()),
             ("SentencePage", serde_json::to_value(sentences_list(app.state(), None, None)).unwrap()),
             ("StatsData", serde_json::to_value(stats_get(app.state())).unwrap()),
+            ("Disputed", disputed),
             ("BackupProblem", folder["lastError"].clone()),
             ("BackupFolder", folder),
         ];

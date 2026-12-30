@@ -13,6 +13,7 @@
   import { comboMilestone, createFlow, initialView, mergeBadges, playRevealMs, type FlowView } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
   import type { RoundFeedback, SessionSummary } from "$lib/contract";
+  import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import NewWord from "$lib/components/rounds/NewWord.svelte";
   import Choice from "$lib/components/rounds/Choice.svelte";
@@ -65,8 +66,7 @@
     { requested },
   );
 
-  function flashText(fb: RoundFeedback, correct: boolean, correctText: string | null): string {
-    if (!correct) return correctText ? `Casi — era «${correctText}»` : "Casi — ¡sigue así!";
+  function flashText(fb: RoundFeedback): string {
     if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
     return PRAISE[(Math.random() * PRAISE.length) | 0];
   }
@@ -104,6 +104,9 @@
     flow.leave();
     stopAudio();
   });
+
+  // a miss that was taken back is neither
+  const DOT = { right: "bg-lime-500/70", miss: "bg-coral-500/70", undone: "bg-white/40" };
 
   const round = $derived(view.session?.rounds[view.idx] ?? null);
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
@@ -236,7 +239,7 @@
         {#each view.session.rounds as _, i (i)}
           <span
             class="h-2 rounded-full transition-all duration-300
-              {i < view.idx ? `w-2 ${view.results[i] === false ? 'bg-coral-500/70' : 'bg-lime-500/70'}` : i === view.idx ? 'w-6 bg-grape-400' : 'w-2 bg-white/15'}"
+              {i < view.idx ? `w-2 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-6 bg-grape-400' : 'w-2 bg-white/15'}"
           ></span>
         {/each}
       </div>
@@ -267,7 +270,7 @@
             {:else if round.type === "listen"}
               <Listen round={round} onAnswered={flow.answer} />
             {:else if round.type === "listen_type"}
-              <ListenType round={round} held={view.held} onAnswered={flow.answer} onContinue={flow.continue} />
+              <ListenType round={round} onAnswered={flow.answer} />
             {:else if round.type === "build"}
               <Build round={round} onAnswered={flow.answer} />
             {:else if round.type === "cloze"}
@@ -276,6 +279,9 @@
               <Conjugation round={round} onAnswered={flow.answer} />
             {:else if round.type === "review_card"}
               <ReviewCard round={round} onAnswered={flow.answer} />
+            {/if}
+            {#if view.held}
+              <Held {view} {flow} {round} />
             {/if}
           {/if}
         </div>
@@ -442,7 +448,7 @@
     <div class="pointer-events-none fixed bottom-10 left-[var(--nav-w)] right-0 z-50 flex justify-center px-4">
       <div
         class="anim-pop max-w-xl text-balance break-words px-6 py-3 text-center font-black shadow-2xl
-          {pillShape(view.flash.text)} {view.flash.correct ? 'bg-lime-500 text-night-900' : 'bg-coral-500 text-white'}"
+          {pillShape(view.flash.text)} bg-lime-500 text-night-900"
         role="status"
       >
         {view.flash.text}

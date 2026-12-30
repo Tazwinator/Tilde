@@ -162,9 +162,11 @@ async fn a_session_cut_off_by_a_restart_says_so() {
     let id = start["sessionId"].as_i64().unwrap();
     assert_eq!(site.call("round_submit", submit(id)).await.status, StatusCode::OK);
     for args in [submit(id - 1), submit(1)] {
-        let old = site.call("round_submit", args).await;
-        assert_eq!(old.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(old.body.contains("se ha reiniciado"), "{}", old.body);
+        for cmd in ["round_submit", "round_undo"] {
+            let old = site.call(cmd, args.clone()).await;
+            assert_eq!(old.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert!(old.body.contains("se ha reiniciado"), "{}", old.body);
+        }
     }
     let finish = site.call("session_finish", serde_json::json!({ "sessionId": 1 })).await;
     assert_eq!(finish.status, StatusCode::UNPROCESSABLE_ENTITY);

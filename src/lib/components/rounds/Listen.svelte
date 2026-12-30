@@ -3,6 +3,7 @@
   import type { Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { optionFromKey } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "listen" }>;
@@ -12,11 +13,10 @@
     onAnswered,
   }: {
     round: RoundT;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let chosen = $state<number | null>(null);
-  const answerText = $derived(round.options[round.answerIndex]);
 
   function play() {
     playRoundAudio(round.audioBase64, round.es);
@@ -30,16 +30,17 @@
     const correct = i === round.answerIndex;
     if (correct) sfx.correct(0);
     else sfx.wrong();
-    onAnswered(correct, answerText);
+    onAnswered(correct, { given: round.options[i] });
   }
 
   function onKey(e: KeyboardEvent) {
+    // once it is answered, Space is the way on after a miss, as everywhere
+    if (chosen !== null) return;
     if (e.code === "Space") {
       e.preventDefault();
       play();
       return;
     }
-    if (chosen !== null) return;
     const option = optionFromKey(e.key, round.options.length);
     if (option !== null) pick(option);
   }
@@ -76,4 +77,7 @@
       </button>
     {/each}
   </div>
+  {#if chosen !== null && chosen !== round.answerIndex}
+    <p class="mt-4 text-center text-lg text-white/70">Has oído: <strong class="text-lime-500">{round.es}</strong></p>
+  {/if}
 </div>

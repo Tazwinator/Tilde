@@ -4,6 +4,7 @@
   import type { Round } from "$lib/contract";
   import { textSize } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
+  import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   type RoundT = Extract<Round, { type: "choice" }>;
@@ -15,7 +16,7 @@
   }: {
     round: RoundT;
     definitionLang?: string;
-    onAnswered: (correct: boolean, correctText?: string | null) => void;
+    onAnswered: OnAnswered;
   } = $props();
 
   let chosen = $state<number | null>(null);
@@ -43,7 +44,7 @@
     if (correct) sfx.correct(0);
     else sfx.wrong();
     if (!heardFirst) playRoundAudio(round.audioBase64, answerText);
-    onAnswered(correct, answerText);
+    onAnswered(correct, { given: round.options[i] });
   }
 
   function onKey(e: KeyboardEvent) {
