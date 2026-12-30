@@ -8,7 +8,7 @@ export type Verdict = "right" | "accents" | "wrong";
 
 /**
  * Lowercase, punctuation removed (¿ ¡ « » “ ” … too), spaces collapsed. Keeps accents.
- * `graded_as` in src-tauri/src/session.rs does the same in Rust, so that a
+ * `graded_as` in crates/tilde-app/src/session/rounds.rs does the same in Rust, so that a
  * sentence-building round is never dealt in an order this would call right:
  * change one, change the other.
  */

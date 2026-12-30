@@ -1,0 +1,905 @@
+use super::options::*;
+use super::placement::*;
+use super::rounds::*;
+use super::*;
+use crate::content::gloss_parts;
+use std::collections::HashMap;
+
+fn content() -> ContentDb {
+    ContentDb::open(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../src-tauri/resources/content.db"
+    )))
+    .unwrap()
+}
+
+/// A directory that is removed again when the test is done with it.
+struct Scratch(std::path::PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A new, empty progress database in a directory of its own. Bind the
+/// directory first, as returned, so that it outlives the connection.
+fn fresh_user() -> (Scratch, Connection) {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("tilde_session_test_{}_{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let user = crate::db::open(&dir.join("tilde_user.db")).unwrap();
+    (Scratch(dir), user)
+}
+
+fn with_ctx<T>(f: impl FnOnce(&mut GenCtx) -> T) -> T {
+    with_ctx_in("en", Tts::off, f)
+}
+
+/// A voice that is there but never asked to speak: generating rounds
+/// only looks in the audio cache.
+fn voice(dir: &std::path::Path) -> Tts {
+    Tts::with_espeak(dir, "/bin/true".into())
+}
+
+fn with_ctx_speaking<T>(tts: impl FnOnce(&std::path::Path) -> Tts, f: impl FnOnce(&mut GenCtx) -> T) -> T {
+    with_ctx_in("en", tts, f)
+}
+
+/// A context with definitions in `lang` ("en", or "es" for Español primero).
+fn with_ctx_in<T>(lang: &str, tts: impl FnOnce(&std::path::Path) -> Tts, f: impl FnOnce(&mut GenCtx) -> T) -> T {
+    with_ctx_over(&content(), lang, tts, f)
+}
+
+/// The same over a dictionary the test chose: the bundled one, or one it made.
+fn with_ctx_over<T>(content: &ContentDb, lang: &str, tts: impl FnOnce(&std::path::Path) -> Tts, f: impl FnOnce(&mut GenCtx) -> T) -> T {
+    let (dir, user) = fresh_user();
+    let tts = tts(&dir.0);
+    let (mut used, mut introduced) = (HashSet::new(), HashSet::new());
+    let mut ctx = GenCtx {
+        content,
+        user: &user,
+        tts: &tts,
+        definition_lang: lang.into(),
+        used_sentences: &mut used,
+        introduced: &mut introduced,
+        to_speak: Default::default(),
+    };
+    f(&mut ctx)
+}
+
+fn word(content: &ContentDb, lemma: &str) -> WordCard {
+    let id = content.word_ids_by_lemma(lemma)[0];
+    content.word(id).unwrap()
+}
+
+/// An example sentence as the dictionary hands it over: `form` is the
+/// token it is linked to its word by.
+fn example(es: &str, en: Option<&str>, form: &str) -> Example {
+    Example { id: 0, es: es.into(), en: en.map(String::from), form: form.into(), author: None }
+}
+
+#[test]
+fn cloze_blanks_the_inflected_form_with_distractors_in_the_same_form() {
+    with_ctx(|ctx| {
+        let tener = word(ctx.content, "tener");
+        let dog = example("Yo tengo un perro muy grande.", Some("I have a very big dog."), "tengo");
+        let (round, _) = cloze_round(ctx, 0, &tener, &dog).unwrap();
+        let Round::Cloze { sentence_es, options, answer_index, .. } = round else {
+            panic!("not a cloze round")
+        };
+        assert_eq!(sentence_es, "Yo ___ un perro muy grande.");
+        assert_eq!(options[answer_index as usize], "tengo");
+        for o in &options {
+            let same_form: bool = ctx
+                .content
+                .conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM forms WHERE form = ?1 AND tag = 'presente|yo')",
+                    [o],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert!(same_form, "{o} is not a presente/yo form: {options:?}");
+        }
+        // no gap without the linked token in the sentence, or for a token
+        // that is no form of the word
+        let nothing = |form| example("No hay nada aquí.", Some("There is nothing here."), form);
+        assert!(cloze_round(ctx, 0, &tener, &nothing("tengo")).is_none());
+        assert!(cloze_round(ctx, 0, &tener, &nothing("hay")).is_none());
+        assert!(cloze_round(ctx, 0, &tener, &nothing("")).is_none());
+    });
+}
+
+#[test]
+fn cloze_blanks_the_linked_token() {
+    // As older dictionaries had it: a noun's masculine listed among its
+    // forms, so that "padre" is a form of "madre".
+    let family = [(1, "madre", "padre", "mother"), (2, "tía", "tío", "aunt"), (3, "hermana", "hermano", "sister"), (4, "abuela", "abuelo", "grandmother")];
+    let mut rows = String::new();
+    for (id, lemma, masculine, gloss) in family {
+        rows += &format!(
+            "INSERT INTO words(id, lemma, lemma_key, pos, rank, gloss_en) VALUES ({id}, '{lemma}', '{lemma}', 'noun', {id}, '{gloss}');
+             INSERT INTO forms(form, word_id, tag) VALUES ('{lemma}', {id}, ''), ('{lemma}s', {id}, 'plural'), ('{masculine}', {id}, 'masculine');"
+        );
+    }
+    rows += "INSERT INTO sentences(id, es, en, source, reference) VALUES
+               (1, 'Mi padre y mi madre.', 'My father and my mother.', 'tatoeba', '101'),
+               (2, 'Los padres y las madres.', 'The fathers and the mothers.', 'tatoeba', '102');
+             INSERT INTO sentence_links(sentence_id, word_id, form, quality) VALUES (1, 1, 'madre', 0), (2, 1, 'madres', 0);";
+    let content = ContentDb::scratch(&rows);
+    with_ctx_over(&content, "en", Tts::off, |ctx| {
+        let madre = word(ctx.content, "madre");
+        let gaps: Vec<(String, String)> = ctx
+            .content
+            .sentences_for_word(madre.word_id, 4)
+            .iter()
+            .map(|example| {
+                let (round, _) = cloze_round(ctx, 0, &madre, example).expect("a cloze for each example");
+                let Round::Cloze { sentence_es, options, answer_index, .. } = round else { panic!("not a cloze round") };
+                (sentence_es, options[answer_index as usize].clone())
+            })
+            .collect();
+        // the gap is the word on the card, not the first token listed with it
+        let these = |gaps: [(&str, &str); 2]| gaps.map(|(es, answer)| (es.to_string(), answer.to_string())).to_vec();
+        assert_eq!(gaps, these([("Mi padre y mi ___.", "madre"), ("Los padres y las ___.", "madres")]));
+    });
+}
+
+#[test]
+fn conjugation_rounds_come_from_the_wiktionary_table() {
+    with_ctx(|ctx| {
+        let decir = word(ctx.content, "decir");
+        let table = ctx.content.conjugations(decir.word_id);
+        for id in 0..20 {
+            let (round, _) = conjugation_round(ctx, id, &decir).unwrap();
+            let Round::Conjugation { tense, person, answer, .. } = round else { panic!() };
+            assert!(table.iter().any(|r| r.tense == tense && r.person == person && r.form == answer));
+        }
+        let row = |t: &str, p: &str| table.iter().find(|r| r.tense == t && r.person == p).map(|r| r.form.clone());
+        assert_eq!(row("subjuntivo presente", "nosotros").as_deref(), Some("digamos"));
+    });
+}
+
+#[test]
+fn only_real_verbs_are_drilled_and_flagged_words_are_not_introduced() {
+    let content = content();
+    assert!(content.is_verb(word(&content, "tener").word_id));
+    for noun in ["mujer", "lugar", "ayer"] {
+        assert!(!content.is_verb(word(&content, noun).word_id), "{noun}");
+    }
+    let flagged: i64 = content
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM words WHERE register IS NOT NULL OR region IS NOT NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(flagged > 0);
+    let taught = content.new_candidates(12_000, &HashSet::new());
+    // vulgar words, and one that Spain has another word for
+    for lemma in ["mierda", "joder", "computadora", "puto", "coño", "follar", "carajo"] {
+        // (by rank: a failing test is no place to print these)
+        let rank = word(&content, lemma).rank;
+        assert!(!taught.iter().chain(&content.verbs(2_000)).any(|w| w.lemma == lemma), "the flagged word of rank {rank} is taught");
+    }
+    // and two that were once taken for Latin American, and are said in Spain
+    for lemma in ["herir", "arrojar"] {
+        assert!(taught.iter().any(|w| w.lemma == lemma), "{lemma} is never taught");
+    }
+}
+
+#[test]
+fn distractors_never_mean_the_same_thing() {
+    let content = content();
+    let lemmas = |w: &str| -> Vec<String> {
+        content.similar_words(&word(&content, w), 12).into_iter().map(|d| d.lemma).collect()
+    };
+    assert!(!lemmas("ser").iter().any(|l| l == "estar" || l == "haber"), "{:?}", lemmas("ser"));
+    assert!(!lemmas("tu").iter().any(|l| l == "su"), "{:?}", lemmas("tu"));
+    // "they, them" and "to them, for them": the "to" doesn't make it another meaning
+    assert!(!lemmas("ellos").iter().any(|l| l == "les"), "{:?}", lemmas("ellos"));
+
+    let parts = |g: &Option<String>| -> HashSet<String> {
+        g.as_deref()
+            .unwrap_or("")
+            .split([';', ','])
+            .map(|p| p.trim().to_lowercase())
+            .map(|p| p.strip_prefix("to ").unwrap_or(&p).to_string())
+            .filter(|p| !p.is_empty())
+            .collect()
+    };
+    for w in content.words_by_rank(1, 300) {
+        for d in content.similar_words(&w, 8).iter().chain(&content.distractor_candidates(&w, 40)) {
+            assert!(parts(&w.gloss_en).is_disjoint(&parts(&d.gloss_en)), "{} / {}: {:?} vs {:?}", w.lemma, d.lemma, w.gloss_en, d.gloss_en);
+        }
+    }
+}
+
+#[test]
+fn wrong_answers_are_words_that_could_be_taught() {
+    let content = content();
+    let teachable: HashSet<i64> = content.new_candidates(usize::MAX, &HashSet::new()).iter().map(|w| w.word_id).collect();
+    // Words that are never taught (used only outside Spain, or vulgar),
+    // each next to its nearest neighbour of the same class: where it
+    // would be offered first, if it were offered at all.
+    let mut left_out: Vec<WordCard> = content
+        .word_ids()
+        .iter()
+        .filter(|id| !teachable.contains(id))
+        .filter_map(|id| content.word(*id))
+        .filter(|w| w.rank <= 3000)
+        .collect();
+    left_out.sort_by_key(|w| w.rank);
+    assert!(!left_out.is_empty());
+    for outsider in &left_out {
+        let Some(neighbour) = content.similar_words(outsider, 1).pop() else { continue };
+        let same_class = content.similar_words(&neighbour, 12_000);
+        let any_class = content.distractor_candidates(&neighbour, 12_000);
+        assert!(same_class.len() > 3 && any_class.len() > same_class.len(), "{}", neighbour.lemma);
+        for d in same_class.iter().chain(&any_class) {
+            assert!(teachable.contains(&d.word_id), "rank {} is offered as a wrong answer for {}", d.rank, neighbour.lemma);
+        }
+        // own class first, then the rest; nearest in frequency first in each
+        let own: Vec<bool> = any_class.iter().map(|d| d.pos == neighbour.pos).collect();
+        assert!(own.windows(2).all(|p| p[0] || !p[1]), "{}: a word of another class before one of its own", neighbour.lemma);
+        let distance = |d: &WordCard| (d.rank - neighbour.rank).abs();
+        assert!(any_class.windows(2).all(|p| (p[0].pos == neighbour.pos) != (p[1].pos == neighbour.pos) || distance(&p[0]) <= distance(&p[1])));
+    }
+}
+
+fn options_of(round: &Round) -> (&[String], usize) {
+    match round {
+        Round::Choice { options, answer_index, .. }
+        | Round::Listen { options, answer_index, .. }
+        | Round::Cloze { options, answer_index, .. } => (options, *answer_index as usize),
+        _ => panic!("a round without options"),
+    }
+}
+
+fn assert_four_that_read_differently(options: &[String], what: &str) {
+    assert_eq!(options.len(), 4, "{what}: {options:?}");
+    let read: HashSet<String> = options.iter().map(|o| o.trim().to_lowercase()).collect();
+    assert_eq!(read.len(), 4, "{what}: two options read the same: {options:?}");
+}
+
+/// Every teachable word, by lemma.
+fn dictionary(content: &ContentDb) -> HashMap<String, WordCard> {
+    content.new_candidates(usize::MAX, &HashSet::new()).into_iter().map(|w| (w.lemma.clone(), w)).collect()
+}
+
+#[test]
+fn every_multiple_choice_round_has_four_distinct_options() {
+    for lang in ["en", "es"] {
+        with_ctx_in(lang, voice, |ctx| {
+            let words = dictionary(ctx.content);
+            // the commonest words: the articles, "sí", "del" and "al" are
+            // among them, which have few or no words of their own class
+            for w in ctx.content.words_by_rank(1, 600) {
+                let what = format!("{} ({lang})", w.lemma);
+                let meanings = gloss_parts(w.gloss_en.as_deref());
+
+                let (round, _) = choice_round(ctx, 0, &w);
+                let (options, answer) = options_of(&round);
+                assert_four_that_read_differently(options, &what);
+                assert_eq!(options[answer], gloss_of(&w, lang), "{what}");
+
+                let (round, _) = choice_round(ctx, 1, &w);
+                let (options, answer) = options_of(&round);
+                assert_four_that_read_differently(options, &what);
+                assert_eq!(options[answer], w.lemma, "{what}");
+                // real words that mean something else, not padding
+                for other in options.iter().filter(|o| **o != w.lemma) {
+                    let d = words.get(other).unwrap_or_else(|| panic!("{what}: {other} is no word that is taught"));
+                    assert!(gloss_parts(d.gloss_en.as_deref()).is_disjoint(&meanings), "{what}: {other} means the same");
+                }
+
+                let (round, ty) = listen_round(ctx, 2, &w);
+                assert_eq!(ty, "listen");
+                let (options, answer) = options_of(&round);
+                assert_four_that_read_differently(options, &what);
+                assert_eq!(options[answer], w.lemma, "{what}");
+            }
+        });
+    }
+}
+
+#[test]
+fn listening_options_never_sound_alike() {
+    for (a, b) in [("el", "él"), ("si", "sí"), ("vaca", "baca"), ("hola", "ola"), ("valla", "vaya"), ("hecho", "echo"), ("Tuvo", "tubo")] {
+        assert_eq!(sound_key(a), sound_key(b), "{a} / {b}");
+    }
+    for (a, b) in [("una", "uña"), ("coche", "coce"), ("pero", "perro"), ("casa", "caza")] {
+        assert_ne!(sound_key(a), sound_key(b), "{a} / {b}");
+    }
+
+    with_ctx_speaking(voice, |ctx| {
+        // words that sound like another word, as the ear has it
+        let mut alike: HashMap<String, Vec<WordCard>> = HashMap::new();
+        for w in dictionary(ctx.content).into_values() {
+            alike.entry(sound_key(&w.lemma)).or_default().push(w);
+        }
+        let mut with_a_twin = 0;
+        for w in ctx.content.words_by_rank(1, 600) {
+            let (round, _) = listen_round(ctx, 0, &w);
+            let (options, answer) = options_of(&round);
+            assert_four_that_read_differently(options, &w.lemma);
+            assert_eq!(options[answer], w.lemma);
+            let sounds: HashSet<String> = options.iter().map(|o| sound_key(o)).collect();
+            assert_eq!(sounds.len(), 4, "{}: two options sound the same: {options:?}", w.lemma);
+
+            // sidecar says the word and shows meanings: the meaning of a
+            // word that sounds the same is as right as the answer
+            let (meanings, _) = options_for(ctx.content, &w, Shown::HeardMeaning, "en");
+            assert_four_that_read_differently(&meanings, &w.lemma);
+            for twin in alike[&sound_key(&w.lemma)].iter().filter(|t| t.gloss_en != w.gloss_en) {
+                with_a_twin += 1;
+                assert!(!meanings.contains(&gloss_in(twin, "en")), "{}: offers the meaning of {}", w.lemma, twin.lemma);
+            }
+        }
+        assert!(with_a_twin > 0, "no common word sounds like another: nothing was tested");
+
+        // even a twin that is the first word to come to mind
+        for (heard, twin) in [("sí", "si"), ("el", "él"), ("quien", "quién")] {
+            let w = word(ctx.content, heard);
+            let mut candidates = vec![word(ctx.content, twin)];
+            candidates.extend(ctx.content.distractor_candidates(&w, 40));
+            let (options, answer) = options_from(&w, candidates, Shown::Heard, "en");
+            assert_eq!((options.len(), options[answer as usize].as_str()), (4, heard));
+            assert!(!options.iter().any(|o| o == twin), "{heard}: {options:?}");
+        }
+    });
+}
+
+#[test]
+fn spanish_first_meaning_rounds_use_one_language() {
+    let content = content();
+    let glosses = |column: &str| -> HashSet<String> {
+        let mut stmt = content.conn.prepare(&format!("SELECT {column} FROM words WHERE {column} IS NOT NULL")).unwrap();
+        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    let (spanish, english) = (glosses("gloss_es"), glosses("gloss_en"));
+    let mut common = content.words_by_rank(1, 600);
+    // Nearly all of those have a Spanish definition; the commonest words
+    // that have none are further down, so both kinds are looked at.
+    let seen: HashSet<i64> = common.iter().map(|w| w.word_id).collect();
+    let undefined = content.new_candidates(usize::MAX, &seen).into_iter().filter(|w| w.gloss_es.is_none());
+    common.extend(undefined.take(40));
+    let defined = common.iter().filter(|w| w.gloss_es.is_some()).count();
+    assert!(defined >= 300, "only {defined} of the words looked at have a Spanish definition");
+    assert!(common.len() - defined >= 40, "only {} of the words looked at have no Spanish definition", common.len() - defined);
+
+    with_ctx_in("es", voice, |ctx| {
+        let words = dictionary(ctx.content);
+        for w in &common {
+            let definition = gloss_parts(w.gloss_es.as_deref());
+            let (round, _) = choice_round(ctx, 0, w);
+            let shown = [
+                options_of(&round).0.to_vec(),
+                // as sidecar builds them
+                options_for(ctx.content, w, Shown::Meaning, "es").0,
+                options_for(ctx.content, w, Shown::HeardMeaning, "es").0,
+            ];
+            for options in &shown {
+                assert_eq!(options.len(), 4, "{}", w.lemma);
+                for o in options {
+                    if let Some(own) = &w.gloss_es {
+                        assert!(spanish.contains(o), "{}: \"{o}\" among Spanish definitions", w.lemma);
+                        assert!(o == own || gloss_parts(Some(o)).is_disjoint(&definition), "{}: \"{o}\" defines it too", w.lemma);
+                    } else {
+                        assert!(english.contains(o), "{}: \"{o}\" among English meanings", w.lemma);
+                    }
+                }
+            }
+
+            // from a Spanish definition to the word: only one word it defines
+            let (round, _) = choice_round(ctx, 1, w);
+            let Round::Choice { prompt, options, .. } = &round else { panic!() };
+            assert_eq!(*prompt, gloss_of(w, "es"));
+            if w.gloss_es.is_some() {
+                for other in options.iter().filter(|o| **o != w.lemma) {
+                    assert!(gloss_parts(words[other].gloss_es.as_deref()).is_disjoint(&definition), "{}: \"{prompt}\" defines {other} too", w.lemma);
+                }
+            }
+        }
+
+    });
+}
+
+/// A word nobody has to look up in the dictionary to test a rule with.
+fn made_up(id: i64, lemma: &str, gloss_en: &str, gloss_es: Option<&str>) -> WordCard {
+    WordCard {
+        word_id: id,
+        lemma: lemma.into(),
+        pos: Some("noun".into()),
+        rank: id,
+        gloss_en: Some(gloss_en.into()),
+        gloss_es: gloss_es.map(String::from),
+        level: "A1".into(),
+        article: None,
+        gender: None,
+        ipa: None,
+    }
+}
+
+#[test]
+fn an_option_that_would_be_right_too_is_left_out() {
+    let vaca = made_up(1, "vaca", "cow", Some("Hembra del toro"));
+    let candidates = vec![
+        // sounds like the word asked about
+        made_up(2, "baca", "roof rack", Some("Soporte que se coloca en el techo")),
+        // is defined partly as it is
+        made_up(3, "res", "head of cattle", Some("Animal vacuno, hembra del toro")),
+        // reads like it, and its meaning like the one before last
+        made_up(4, "Vaca", " Roof rack ", None),
+        made_up(5, "toro", "bull", Some("Macho de la vaca")),
+        made_up(6, "valla", "fence", Some("Cerca")),
+        // sounds like the one before
+        made_up(7, "vaya", "wow", None),
+        made_up(8, "cerdo", "pig", Some("Mamífero doméstico")),
+        made_up(9, "pato", "duck", Some("Ave acuática")),
+    ];
+    // (the right option, the wrong ones in alphabetical order)
+    let offered = |w: &WordCard, from: &[WordCard], shown: Shown, lang: &str| {
+        let (options, answer) = options_from(w, from.to_vec(), shown, lang);
+        let right = options[answer as usize].clone();
+        let mut wrong: Vec<String> = options.into_iter().filter(|o| *o != right).collect();
+        wrong.sort();
+        (right, wrong)
+    };
+    let all = |shown: Shown, lang: &str| offered(&vaca, &candidates, shown, lang);
+    let these = |right: &str, wrong: [&str; 3]| (right.to_string(), wrong.map(String::from).to_vec());
+
+    // the first three, but no two that read the same on the buttons
+    assert_eq!(all(Shown::Meaning, "en"), these("cow", ["bull", "head of cattle", "roof rack"]));
+    assert_eq!(all(Shown::Word, "en"), these("vaca", ["baca", "res", "toro"]));
+    // only heard: nothing that sounds like the word, whatever is shown...
+    assert_eq!(all(Shown::Heard, "en"), these("vaca", ["res", "toro", "valla"]));
+    assert_eq!(all(Shown::Heard, "es"), these("vaca", ["res", "toro", "valla"]));
+    assert_eq!(all(Shown::HeardMeaning, "en"), these("cow", ["bull", "fence", "head of cattle"]));
+    // ...and no two words that sound like each other
+    assert_eq!(offered(&vaca, &candidates[4..], Shown::Heard, "en"), these("vaca", ["cerdo", "pato", "valla"]));
+    // Spanish definitions: only from words that have one, and none that
+    // also defines the word asked about
+    assert_eq!(
+        all(Shown::Meaning, "es"),
+        these("Hembra del toro", ["Cerca", "Macho de la vaca", "Soporte que se coloca en el techo"])
+    );
+    assert_eq!(all(Shown::HeardMeaning, "es"), these("Hembra del toro", ["Cerca", "Macho de la vaca", "Mamífero doméstico"]));
+    // words to pick for a Spanish definition: any that it doesn't define
+    assert_eq!(all(Shown::Word, "es"), these("vaca", ["baca", "toro", "valla"]));
+
+    // a word with no Spanish definition is asked about in English throughout
+    let vaya = &candidates[5];
+    assert_eq!(offered(vaya, &candidates[..5], Shown::Meaning, "es"), these("wow", ["bull", "head of cattle", "roof rack"]));
+
+    // with too few words to offer, the round has what there is
+    let (options, answer) = options_from(&vaca, candidates[..2].to_vec(), Shown::Meaning, "en");
+    assert_eq!((options.len(), options[answer as usize].as_str()), (3, "cow"));
+    assert_eq!(options_from(&vaca, vec![], Shown::Heard, "en"), (vec!["vaca".to_string()], 0));
+}
+
+#[test]
+fn no_two_wrong_answers_say_the_same() {
+    let la = made_up(1, "la", "the; her, it", None);
+    let candidates = vec![
+        made_up(2, "una", "a, an; one", None),
+        // each says what an option before it says: "a", "one", "her"
+        made_up(3, "un", "a, an", None),
+        made_up(4, "uno", "one", None),
+        made_up(5, "le", "to him, to her", None),
+        made_up(6, "unos", "some; a few", None),
+        made_up(7, "mi", "my", None),
+    ];
+    let offered = |shown: Shown| {
+        let (options, answer) = options_from(&la, candidates.clone(), shown, "en");
+        let right = options[answer as usize].clone();
+        let mut wrong: Vec<String> = options.into_iter().filter(|o| *o != right).collect();
+        wrong.sort();
+        (right, wrong)
+    };
+    let these = |right: &str, wrong: [&str; 3]| (right.to_string(), wrong.map(String::from).to_vec());
+    assert_eq!(offered(Shown::Meaning), these("the; her, it", ["a, an; one", "my", "some; a few"]));
+    // words on the buttons are different words, whatever they mean
+    assert_eq!(offered(Shown::Word), these("la", ["un", "una", "uno"]));
+}
+
+/// Two common words whose English glosses have nothing in common, but
+/// whose Spanish definitions share a part.
+fn defined_alike(content: &ContentDb) -> (WordCard, WordCard) {
+    let common = content.words_by_rank(1, 1500);
+    let en = |w: &WordCard| gloss_parts(w.gloss_en.as_deref());
+    let es = |w: &WordCard| gloss_parts(w.gloss_es.as_deref());
+    for (i, b) in common.iter().enumerate() {
+        if let Some(a) = common[..i].iter().find(|a| en(a).is_disjoint(&en(b)) && !es(a).is_disjoint(&es(b))) {
+            return (a.clone(), b.clone());
+        }
+    }
+    panic!("no two common words share a Spanish definition only");
+}
+
+#[test]
+fn match_chunks_never_hold_two_words_that_mean_the_same() {
+    let content = content();
+    let mut pool: Vec<WordCard> =
+        ["ahí", "allí", "aquí", "acá", "eso", "ese", "esto", "este", "casa", "perro", "comer", "grande", "ayer", "libro"]
+            .iter()
+            .map(|lemma| word(&content, lemma))
+            .collect();
+    let (one, other) = defined_alike(&content);
+    pool.extend([one, other]);
+    // the commonest word that has no Spanish definition
+    pool.extend(content.new_candidates(usize::MAX, &HashSet::new()).into_iter().find(|w| w.gloss_es.is_none()));
+    let en = |w: &WordCard| gloss_parts(w.gloss_en.as_deref());
+    let es = |w: &WordCard| gloss_parts(w.gloss_es.as_deref());
+    // What the pool is made of: words that share an English meaning, two
+    // that share only their Spanish definition, and one that has none.
+    let pairs = || pool.iter().enumerate().flat_map(|(i, a)| pool[i + 1..].iter().map(move |b| (a, b)));
+    assert!(pairs().filter(|(a, b)| !en(a).is_disjoint(&en(b))).count() >= 4, "the pool's words no longer mean the same");
+    assert!(pool.iter().any(|w| w.gloss_es.is_none()), "every word of the pool has a Spanish definition now");
+
+    for lang in ["en", "es"] {
+        for _ in 0..200 {
+            let chunks = match_chunks(&pool, lang, 2);
+            assert!(!chunks.is_empty() && chunks.len() <= 2, "{lang}: {} chunks", chunks.len());
+            let mut dealt = HashSet::new();
+            for chunk in &chunks {
+                assert_eq!(chunk.len(), 4);
+                for (i, a) in chunk.iter().enumerate() {
+                    assert!(dealt.insert(a.word_id), "{} is in two rounds", a.lemma);
+                    assert!(lang == "en" || a.gloss_es.is_some(), "{} has no Spanish definition to show", a.lemma);
+                    for b in &chunk[i + 1..] {
+                        assert_ne!(a.lemma, b.lemma);
+                        assert!(en(a).is_disjoint(&en(b)), "{lang}: {} and {} mean the same", a.lemma, b.lemma);
+                        assert!(lang == "en" || es(a).is_disjoint(&es(b)), "{} and {} are defined the same", a.lemma, b.lemma);
+                    }
+                }
+            }
+        }
+    }
+
+    // too few words that can share a round make none, not a bad one
+    let alike: Vec<WordCard> = pool[..6].to_vec();
+    assert!(match_chunks(&alike, "en", 2).is_empty());
+    assert!(match_chunks(&pool, "en", 0).is_empty());
+    assert!(match_chunks(&[], "en", 2).is_empty());
+    // and a word given twice is still one word
+    let twice: Vec<WordCard> = pool[8..12].iter().chain(&pool[8..12]).cloned().collect();
+    assert_eq!(match_chunks(&twice, "en", 2).len(), 1);
+}
+
+#[test]
+fn build_tiles_are_never_dealt_solved() {
+    // as `norm` in grading.ts: what the round is graded on
+    assert_eq!(graded_as("  ¡Hola — ¿Qué   tal, tío?"), "hola qué tal tío");
+
+    // duplicate words and a tile that is only punctuation: orders other
+    // than the original that are graded as right
+    for sentence in ["Tengo un perro.", "Hola — ¿qué tal?", "No, no lo sé.", "Te quiero.", "Sí, claro, sí."] {
+        let mut words: Vec<&str> = sentence.split_whitespace().collect();
+        words.sort();
+        for _ in 0..300 {
+            let tiles = build_tiles(sentence).unwrap();
+            assert_ne!(graded_as(&tiles.join(" ")), graded_as(sentence), "{sentence}: dealt as {tiles:?}");
+            let mut dealt: Vec<&str> = tiles.iter().map(String::as_str).collect();
+            dealt.sort();
+            assert_eq!(dealt, words);
+        }
+    }
+    // no order of these is wrong
+    for sentence in ["Sí, sí.", "¡Hola!", "No... no, ¡no!", ""] {
+        assert!(build_tiles(sentence).is_none(), "{sentence}");
+    }
+}
+
+/// The options of a cloze round for `w` in a sentence that has it as
+/// `form`, and the right one.
+fn cloze_options(ctx: &mut GenCtx, w: &WordCard, es: &str, en: &str, form: &str) -> Option<(Vec<String>, String)> {
+    cloze_round(ctx, 0, w, &example(es, Some(en), form)).map(|(round, _)| {
+        let (options, answer) = options_of(&round);
+        (options.to_vec(), options[answer].clone())
+    })
+}
+
+#[test]
+fn cloze_needs_a_translation_and_skips_distractors_it_names() {
+    with_ctx(|ctx| {
+        let tener = word(ctx.content, "tener");
+        let es = "Yo tengo un perro muy grande.";
+        assert!(cloze_round(ctx, 0, &tener, &example(es, None, "tengo")).is_none());
+        assert!(cloze_round(ctx, 0, &tener, &example(es, Some("  "), "tengo")).is_none());
+        let Some((Round::Cloze { sentence_en, .. }, _)) = cloze_round(ctx, 0, &tener, &example(es, Some("I have a very big dog."), "tengo")) else {
+            panic!("no cloze with a translation")
+        };
+        assert_eq!(sentence_en, "I have a very big dog.");
+
+        // "inmediatamente" would fit as well, and the translation says so
+        let rapidamente = word(ctx.content, "rápidamente");
+        let es = "Vino rápidamente a casa.";
+        let (unnamed, answer) = cloze_options(ctx, &rapidamente, es, "He came home at speed.", "rápidamente").unwrap();
+        assert_eq!(answer, "rápidamente");
+        assert!(unnamed.iter().any(|o| o == "inmediatamente"), "inmediatamente is no distractor of rápidamente any more: pick another pair");
+        let named = cloze_options(ctx, &rapidamente, es, "He came home immediately.", "rápidamente");
+        assert!(!named.unwrap().0.iter().any(|o| o == "inmediatamente"));
+
+        // the same for whichever words are offered: name one, and it goes
+        for lemma in ["totalmente", "casa", "grande", "comer"] {
+            let w = word(ctx.content, lemma);
+            let es = format!("Dicen que {lemma} es la palabra.");
+            let (options, _) = cloze_options(ctx, &w, &es, "Zzz.", lemma).unwrap();
+            for d in options.iter().filter(|o| **o != lemma) {
+                let meaning = gloss_parts(word(ctx.content, d).gloss_en.as_deref())
+                    .into_iter()
+                    .next()
+                    .unwrap();
+                // as a whole word or phrase, whatever is around it...
+                let en = format!("They say \"{}\"; is that the word?", meaning.to_uppercase());
+                let left = cloze_options(ctx, &w, &es, &en, lemma).map(|(options, _)| options).unwrap_or_default();
+                assert!(!left.contains(d), "{lemma}: {d} is offered though the translation says \"{meaning}\"");
+                // ...but not as a piece of another word
+                let en = format!("They say x{meaning}x.");
+                assert!(cloze_options(ctx, &w, &es, &en, lemma).unwrap().0.contains(d), "{lemma}: {d}");
+            }
+        }
+
+        // a translation that settles it already costs no options
+        let me = word(ctx.content, "me");
+        let (options, answer) = cloze_options(ctx, &me, "No me sorprende.", "It doesn't surprise me.", "me").unwrap();
+        assert_eq!(answer, "me");
+        assert!(options.len() >= 3);
+    });
+}
+
+#[test]
+fn cloze_never_blanks_an_untagged_inflected_form() {
+    with_ctx(|ctx| {
+        let dar = word(ctx.content, "dar");
+        assert!(cloze_options(ctx, &dar, "Dame tu dinero.", "Give me your money.", "dame").is_none());
+        // the word itself is still a gap, with other words as they are
+        let (options, answer) = cloze_options(ctx, &dar, "Te quiero dar un regalo.", "I want to give you a present.", "dar").unwrap();
+        assert_eq!(answer, "dar");
+        for o in &options {
+            assert!(!ctx.content.word_ids_by_lemma(o).is_empty(), "{o} is not a dictionary form: {options:?}");
+        }
+
+        // any spelling listed with a common word without saying which of
+        // its forms it is
+        let listed: Vec<(String, String)> = {
+            let mut stmt = ctx
+                .content
+                .conn
+                .prepare(
+                    "SELECT f.form, w.lemma FROM forms f JOIN words w ON w.id = f.word_id
+                     WHERE f.form != w.lemma AND w.rank <= 300 AND w.register IS NULL
+                     GROUP BY f.form, f.word_id HAVING MAX(f.tag != '') = 0
+                     ORDER BY w.rank, f.form",
+                )
+                .unwrap();
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+            rows.map(|r| r.unwrap()).collect()
+        };
+        assert!(listed.len() > 100, "{} such forms", listed.len());
+        for (form, lemma) in &listed {
+            let w = word(ctx.content, lemma);
+            let es = format!("{form} zzz zzz zzz.");
+            assert!(cloze_options(ctx, &w, &es, "Zzz zzz zzz.", form).is_none(), "\"{form}\" was blanked for {lemma}");
+        }
+    });
+}
+
+#[test]
+fn placement_items_all_have_four_options() {
+    let content = content();
+    for _ in 0..5 {
+        let items = placement_items(&content);
+        assert_eq!(items.len(), 10);
+        for item in &items {
+            assert_four_that_read_differently(&item.options, &item.lemma);
+            let w = content.word(item.word_id).unwrap();
+            assert_eq!(item.options.get(item.answer_index as usize), w.gloss_en.as_ref(), "{}", item.lemma);
+        }
+    }
+}
+
+#[test]
+fn generated_sessions_keep_what_each_round_promises() {
+    let content = content();
+    let (dir, user) = fresh_user();
+    let tts = voice(&dir.0);
+    // a deck with words that are easily taken for one another
+    for lemma in ["ahí", "allí", "aquí", "acá", "eso", "ese", "esto", "este", "empezar", "comenzar", "sí", "si", "el", "él", "la", "los", "del", "al"] {
+        deck::introduce(&user, word(&content, lemma).word_id).unwrap();
+    }
+    let parts = |word_id: i64, lang: &str| {
+        let w = content.word(word_id).unwrap();
+        gloss_parts(if lang == "es" { w.gloss_es.as_deref() } else { w.gloss_en.as_deref() })
+    };
+    let mut seen: HashMap<&str, usize> = HashMap::new();
+    for lang in ["en", "es"] {
+        for kind in [SessionKind::Standard, SessionKind::Deep, SessionKind::Deep, SessionKind::Sidecar] {
+            let g = generate(kind, &content, &user, &tts, lang);
+            for (round, ty) in g.rounds.iter().zip(&g.round_types) {
+                *seen.entry(ty).or_default() += 1;
+                match round {
+                    Round::Choice { options, .. } | Round::Listen { options, .. } => {
+                        assert_four_that_read_differently(options, ty);
+                    }
+                    Round::Cloze { options, sentence_en, .. } => {
+                        assert!(options.len() >= 3 && !sentence_en.trim().is_empty());
+                    }
+                    Round::Build { tiles, answer, .. } => {
+                        assert_ne!(graded_as(&tiles.join(" ")), graded_as(answer), "dealt solved: {tiles:?}");
+                    }
+                    Round::Match { pairs, .. } => {
+                        assert_eq!(pairs.len(), 4);
+                        for (i, a) in pairs.iter().enumerate() {
+                            let w = content.word(a.word_id).unwrap();
+                            assert_eq!(Some(&a.en), if lang == "es" { w.gloss_es.as_ref() } else { w.gloss_en.as_ref() }, "{}", a.es);
+                            for b in &pairs[i + 1..] {
+                                assert!(parts(a.word_id, "en").is_disjoint(&parts(b.word_id, "en")), "{lang}: {} / {}", a.es, b.es);
+                                assert!(lang == "en" || parts(a.word_id, "es").is_disjoint(&parts(b.word_id, "es")), "{} / {}", a.es, b.es);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    for ty in ["choice", "listen", "build", "match"] {
+        assert!(seen.get(ty).copied().unwrap_or(0) > 0, "no {ty} round in eight sessions: {seen:?}");
+    }
+}
+
+#[test]
+fn a_session_tops_up_its_new_words_while_the_deck_cannot_fill_its_games() {
+    let planned = |learning| {
+        [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly, SessionKind::Sidecar]
+            .map(|kind| planned_new_words(kind, learning))
+    };
+    // twice the usual number at most, however empty the deck
+    assert_eq!(planned(0), [4, 6, 12, 0, 0]);
+    // then one fewer for each word the deck can lend to the games
+    assert_eq!(planned(1), [4, 6, 12, 0, 0]);
+    assert_eq!(planned(2), [3, 6, 12, 0, 0]);
+    assert_eq!(planned(4), [2, 4, 11, 0, 0]);
+    assert_eq!(planned(9), [2, 3, 6, 0, 0]);
+    assert_eq!(planned(5_000), [2, 3, 6, 0, 0]);
+}
+
+#[test]
+fn placement_counts_right_answers_up_to_the_second_miss() {
+    let ranks = [40, 120, 350, 800, 1600, 2800, 4500, 6500, 9000, 11500];
+    let cut = |right: &[usize]| {
+        let answers: Vec<(i64, bool)> = ranks.iter().enumerate().map(|(i, rank)| (*rank, right.contains(&i))).collect();
+        placement_cut(&answers)
+    };
+    // no evidence: nothing, one right answer, or one right answer among guesses
+    assert_eq!(placement_cut(&[]), 1);
+    assert_eq!(cut(&[]), 1);
+    assert_eq!(cut(&[0]), 1);
+    assert_eq!(cut(&[5]), 1);
+    assert_eq!(cut(&[2, 9]), 1, "a right answer after two misses is not counted");
+    // the cut is just past the second-hardest answer kept: that word is
+    // known too
+    assert_eq!(cut(&[0, 1]), 41);
+    assert_eq!(cut(&[0, 1, 2]), 121);
+    assert_eq!(cut(&[0, 1, 2, 3, 4]), 801);
+    // one slip is forgiven, wherever it falls
+    assert_eq!(cut(&[1, 2, 3]), 351);
+    assert_eq!(cut(&[0, 1, 2, 4]), 351);
+    assert_eq!(cut(&[0, 1, 2, 4, 6, 7, 8, 9]), 351, "answers past the second miss changed the cut");
+    // and however well it goes, the hard questions vouch for no more than this
+    assert_eq!(cut(&[0, 1, 2, 3, 4, 5]), 1601);
+    assert_eq!(cut(&[0, 1, 2, 3, 4, 5, 6]), PLACEMENT_MAX_CUT);
+    assert_eq!(cut(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), PLACEMENT_MAX_CUT);
+}
+
+fn dictations(g: &Generated) -> Vec<(i64, &str)> {
+    g.rounds
+        .iter()
+        .filter_map(|r| match r {
+            Round::ListenType { word_id, sentence_es, answer, .. } => {
+                assert_eq!(sentence_es, answer);
+                Some((*word_id, sentence_es.as_str()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn dictation_only_with_speech_and_for_words_met_before() {
+    let content = content();
+    let (dir, user) = fresh_user();
+    let speaking = voice(&dir.0);
+    let silent = Tts::off(&dir.0);
+    let count = |g: &Generated, ty: &str| g.round_types.iter().filter(|t| **t == ty).count();
+
+    // A first session: every word in it was first shown minutes ago. Those
+    // are listened for one at a time, never as a sentence to write down.
+    let first = generate(SessionKind::Standard, &content, &user, &speaking, "en");
+    assert_eq!((count(&first, "listen_type"), dictations(&first).len()), (0, 0));
+    assert!(count(&first, "listen") > 0);
+
+    let deck: Vec<WordCard> = content.new_candidates(20, &HashSet::new());
+    for w in &deck {
+        deck::introduce(&user, w.word_id).unwrap();
+    }
+    // Generates a session and returns how many dictations it holds, having
+    // checked each.
+    let dictated = |kind: SessionKind| {
+        let g = generate(kind, &content, &user, &speaking, "en");
+        let found = dictations(&g);
+        for (word_id, sentence) in &found {
+            assert!(deck.iter().any(|w| w.word_id == *word_id), "{kind:?}: a dictation for a word first shown in this session");
+            assert!(sentence.chars().count() <= DICTATION_MAX_CHARS, "{kind:?}: {sentence}");
+        }
+        assert_eq!(found.len(), count(&g, "listen_type"));
+        // one or two in a mixed session, however long
+        if kind != SessionKind::Sidecar {
+            assert!(found.len() <= (shape(kind).3 / 6).max(1), "{kind:?}: {} dictations", found.len());
+        }
+        found.len()
+    };
+    // Which words get which game is drawn at random, so one session may
+    // have none, and it takes a few to see the most there can be.
+    for (kind, sessions) in [(SessionKind::Standard, 6), (SessionKind::Deep, 2), (SessionKind::Sidecar, 2)] {
+        let total: usize = (0..sessions).map(|_| dictated(kind)).sum();
+        assert!(total > 0, "{kind:?}: no dictation in {sessions} sessions");
+    }
+    assert_eq!(dictated(SessionKind::ReviewOnly), 0);
+
+    // with no voice there is nothing to listen to, in any kind of session
+    for kind in [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::Sidecar, SessionKind::ReviewOnly] {
+        let voiced = generate(kind, &content, &user, &speaking, "en");
+        let g = generate(kind, &content, &user, &silent, "en");
+        assert_eq!(g.rounds.len(), voiced.rounds.len(), "{kind:?}: rounds were dropped, not swapped");
+        assert_eq!((count(&g, "listen"), count(&g, "listen_type")), (0, 0), "{kind:?} without a speech engine");
+        assert!(!g.rounds.iter().any(|r| matches!(r, Round::Listen { .. } | Round::ListenType { .. })));
+        assert!(g.to_speak.is_empty());
+    }
+}
+
+#[test]
+fn a_dictation_is_a_sentence_short_enough_to_write_down() {
+    let too_long = |es: &str| es.chars().count() > DICTATION_MAX_CHARS;
+    // words whose first example is too long, with a shorter one further on
+    let content = content();
+    let awkward: Vec<WordCard> = content
+        .new_candidates(usize::MAX, &HashSet::new())
+        .into_iter()
+        .filter(|w| {
+            let examples = content.sentences_for_word(w.word_id, 4);
+            examples.first().is_some_and(|s| too_long(&s.es)) && examples.iter().any(|s| !too_long(&s.es))
+        })
+        .take(5)
+        .collect();
+    assert!(!awkward.is_empty(), "no word in the dictionary has a long first example and a short later one");
+
+    with_ctx_speaking(voice, |ctx| {
+        // one session: a sentence that is an example of two of the words
+        // is dictated for the first of them only
+        let mut dictated = HashSet::new();
+        for w in &awkward {
+            let examples = ctx.content.sentences_for_word(w.word_id, 4);
+            let short: Vec<&Example> = examples.iter().filter(|s| !too_long(&s.es) && !dictated.contains(&s.id)).collect();
+            // each short example once, in order, and then no more
+            for expected in &short {
+                let Some((Round::ListenType { word_id, sentence_es, answer, .. }, "listen_type")) = dictation_round(ctx, 0, w) else {
+                    panic!("no dictation for a word with a short example")
+                };
+                assert_eq!((word_id, &sentence_es, &answer), (w.word_id, &expected.es, &expected.es));
+                dictated.insert(expected.id);
+            }
+            assert!(dictation_round(ctx, 0, w).is_none(), "an example was dictated twice, or a long one was");
+        }
+        assert!(!dictated.is_empty());
+    });
+    // and never without a voice to say it
+    with_ctx(|ctx| assert!(dictation_round(ctx, 0, &awkward[0]).is_none()));
+}

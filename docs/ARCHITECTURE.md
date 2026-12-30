@@ -24,7 +24,7 @@ all on disk.
  ┌────────────────────────────▼──────────────────────────────┐
  │  Rust app (crates/tilde-app/src)                          │
  │  lib.rs      commands, AppState, startup helpers          │
- │  session.rs  round generation, scoring, badges            │
+ │  session/    round generation, scoring, badges            │
  │  deck.rs     FSRS scheduling      content.rs  word lookup │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
@@ -297,7 +297,7 @@ when the next session ends.
 
 **Answer checking** for typed answers is in the UI (`src/lib/grading.ts`).
 "ñ" is always its own letter, and each round decides whether an answer that
-only misses accent marks counts. `graded_as` in `session.rs` is the Rust
+only misses accent marks counts. `graded_as` in `session/rounds.rs` is the Rust
 twin of its `norm`, used to deal build tiles: a change to one is a change
 to both.
 
@@ -727,7 +727,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 
 | Change | Files |
 | --- | --- |
-| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session.rs` (its options from `options_for`), grade it in `grade_round`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`) |
+| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), grade it in `grade_round`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`) |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also `db::TABLES` and the list `progress_reset` empties |

@@ -34,7 +34,7 @@
     return { ...wordsChart(points), ys: scaleYs(points) };
   });
 
-  // keyed by the round types the backend logs (session.rs)
+  // keyed by the round types the backend logs (session/ in tilde-app)
   const GAME_LABELS: Record<string, string> = {
     choice: "Elección",
     listen: "Escucha",
