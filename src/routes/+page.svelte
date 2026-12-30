@@ -19,6 +19,7 @@
     { kind: "standard", emoji: "🎯", title: "Sesión normal", desc: "6 min · el dulce punto", mins: 6, accent: "from-grape-500 to-fuchsia-500" },
     { kind: "deep", emoji: "🌊", title: "Sesión profunda", desc: "12 min · sumérgete del todo", mins: 12, accent: "from-sky-500 to-indigo-500" },
     { kind: "review_only", emoji: "🔁", title: "Solo repaso", desc: "Repasa lo que ya casi sabes", mins: 4, accent: "from-emerald-400 to-teal-500" },
+    { kind: "articles_phrases", emoji: "🧲", title: "El, la y frases", desc: "4 min · «la mano», «a veces»…", mins: 4, accent: "from-rose-400 to-pink-600" },
   ] as const;
 
   $effect(() => {
@@ -101,6 +102,7 @@
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {#each CARDS as c (c.kind)}
           {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
+          {@const due = c.kind === "articles_phrases" ? profile.articlesPhrasesDue : profile.reviewsDue}
           <button
             class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
             onclick={() => play(c.kind)}
@@ -110,7 +112,7 @@
               <span class="block text-xl font-extrabold">{c.title}</span>
               <span class="block text-base text-white/60">{c.desc}</span>
               <span class="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
-                <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(profile.reviewsDue, "repaso", "repasos")}</span>
+                <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(due, "repaso", "repasos")}</span>
                 {#if fresh > 0}
                   <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-2.5 py-0.5 text-tubo-500">✨ {plural(fresh, "nueva", "nuevas")}</span>
                 {/if}
@@ -121,7 +123,7 @@
         {/each}
 
         <button
-          class="card card-hover pressable group flex items-center gap-4 p-5 text-left sm:col-span-2 phone:p-4"
+          class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
           onclick={() => {
             sfx.click();
             goto("/sidecar");

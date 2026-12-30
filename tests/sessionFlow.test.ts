@@ -152,6 +152,7 @@ test("a bare /play uses the saved session length", async () => {
   assert.equal(resolveKind("sidecar", "quick"), "quick");
   assert.equal(resolveKind("foo", undefined), "standard");
   assert.equal(resolveKind("review_only", "deep"), "review_only");
+  assert.equal(resolveKind("articles_phrases", "deep"), "articles_phrases");
   // review_only is something you ask for, not a session length
   assert.equal(resolveKind(null, "review_only"), "standard");
 
@@ -1188,9 +1189,11 @@ test("each answered round keeps whether it was right, for its progress dot", asy
 test("every round type has its reveal time", () => {
   assert.deepEqual(PLAY_REVEAL_MS, {
     new_word: 0,
+    new_phrase: 0,
     review_card: 0,
     choice: 700,
     cloze: 700,
+    article: 1200,
     listen: 700,
     match: 600,
     build: 900,

@@ -10,12 +10,12 @@
 import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
-export type PlayKind = "quick" | "standard" | "deep" | "review_only";
+export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases";
 
 const LENGTHS: readonly string[] = ["quick", "standard", "deep"];
 
 function isPlayKind(kind: string | null | undefined): kind is PlayKind {
-  return kind === "review_only" || (kind != null && LENGTHS.includes(kind));
+  return kind === "review_only" || kind === "articles_phrases" || (kind != null && LENGTHS.includes(kind));
 }
 
 /**
@@ -50,9 +50,11 @@ export function mergeBadges(...lists: Badge[][]): Badge[] {
  */
 export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   new_word: 0,
+  new_phrase: 0,
   review_card: 0,
   choice: 700,
   cloze: 700,
+  article: 1200, // "la mano" is said as the answer is given
   listen: 700,
   match: 600,
   build: 900,
@@ -60,7 +62,7 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   listen_type: 900,
 };
 
-/** Time to hear the word a choice round says once it is answered. */
+/** Time to hear the word or phrase a choice round says once it is answered. */
 export const SPOKEN_ANSWER_REVEAL_MS = 1200;
 
 /**
@@ -76,7 +78,7 @@ export const SIDECAR_REVEAL_MS = 650;
 
 /**
  * The `quality` an intro card sends for "Ya me la sé": round_submit then
- * saves the word as known instead of starting to teach it (see
+ * saves the word or phrase as known instead of starting to teach it (see
  * RoundResult.quality). "¡Lo tengo!" sends none.
  */
 export const KNOWN_ALREADY = 4;

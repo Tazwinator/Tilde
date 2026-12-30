@@ -11,11 +11,11 @@ const STUCK: f64 = 4.0;
 
 /// Below this a word was missed the last time and hasn't recovered: a first
 /// right answer gives it more than two days.
-const SLIPPED: f64 = 1.0;
+pub(super) const SLIPPED: f64 = 1.0;
 
 /// A word that has stuck this long is one the player knows, whether they
 /// learned it here or said that they already did.
-const KNOWN_ALREADY: f64 = 10.0;
+pub(super) const KNOWN_ALREADY: f64 = 10.0;
 
 /// The rungs, lowest first. Each word climbs by itself, and goes back down
 /// when it is missed.

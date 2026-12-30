@@ -62,6 +62,7 @@ pub(super) fn choice_round(ctx: &GenCtx, id: i64, w: &WordCard, shown: Shown) ->
             options,
             answer_index,
             audio_base64: ctx.audio(&w.lemma),
+            phrase: None,
         },
         "choice",
     )
@@ -172,6 +173,7 @@ pub(super) fn cloze_round(ctx: &GenCtx, id: i64, w: &WordCard, example: &Example
             sentence_en: en.to_string(),
             options: opts,
             answer_index,
+            phrase: None,
         },
         "cloze",
     ))

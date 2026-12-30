@@ -25,6 +25,11 @@ test("every kind of question reads as what was asked", () => {
   assert.equal(asked("listen_type", { answer: "Ella come." }), "Una frase, de oído");
   assert.equal(asked("build", { sentenceEn: "She eats.", answer: "Ella come." }), "She eats.");
   assert.equal(asked("cloze", { sentenceEs: "Ella ___.", sentenceEn: "She eats.", ...OPTIONS }), "Ella ___. · She eats.");
+  assert.equal(asked("article", { noun: "mano", gloss: "hand", article: "la" }), "¿«El» o «la»? ___ mano · hand");
+  // a question about a set phrase has the shape of one about a word
+  const phrase = { phrase: { es: "a veces", en: "sometimes" }, options: ["sometimes", "always"], answerIndex: 0 };
+  assert.equal(asked("phrase", { type: "choice", prompt: "a veces", promptLang: "es", ...phrase }), "¿Qué significa «a veces»?");
+  assert.equal(asked("phrase", { type: "cloze", sentenceEs: "___ canto.", sentenceEn: "Sometimes I sing.", ...phrase }), "___ canto. · Sometimes I sing.");
   assert.equal(asked("conjugation", { person: "yo", verb: "comer", tense: "presente", answer: "como" }), "yo ___ (comer · presente)");
   assert.equal(asked("match", { pairs: [{ es: "ahí", en: "there" }, { es: "aquí", en: "here" }] }), "ahí = there; aquí = here");
 });
@@ -33,6 +38,7 @@ test("the answer Tilde wanted comes from the options or from the text", () => {
   const expected = (type, q) => describeDisputed(disputed(type, q)).expected;
   assert.equal(expected("choice", OPTIONS), "house");
   assert.equal(expected("build", { answer: "Ella come." }), "Ella come.");
+  assert.equal(expected("article", { noun: "mano", article: "la" }), "la");
   assert.equal(expected("match", { pairs: [] }), null);
 });
 

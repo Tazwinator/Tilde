@@ -66,6 +66,7 @@ fn choice(id: i64, word_id: i64) -> (Round, &'static str) {
         options: vec!["house".into(), "dog".into()],
         answer_index: 0,
         audio_base64: Some("UklGRg==".into()),
+        phrase: None,
     };
     (round, "choice")
 }
@@ -147,7 +148,7 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
             for (i, round) in start.rounds.iter().enumerate() {
                 // every third one is right, so that the next starts with
                 // something to lose
-                if matches!(round, Round::NewWord { .. }) || i % 3 == 0 {
+                if matches!(round, Round::NewWord { .. } | Round::NewPhrase { .. }) || i % 3 == 0 {
                     answer(app, &start, i, true);
                     continue;
                 }
