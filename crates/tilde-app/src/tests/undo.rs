@@ -23,16 +23,25 @@ fn learned(app: &TestApp) -> Vec<String> {
     })
 }
 
-/// Gives the player a deck: `n` words met, of which some have been reviewed.
+/// Gives the player a deck: `n` words met, of which some were reviewed three
+/// days ago, and some of those have stuck: words for every kind of round.
 fn with_deck(app: &TestApp, n: usize) {
     let words = teachable(app);
     user(app, |conn| {
         for (i, w) in words.iter().take(n).enumerate() {
             deck::introduce(conn, w.word_id).unwrap();
-            if i % 2 == 0 {
+            if i % 4 != 0 {
                 deck::grade(conn, deck::Subject::Word(w.word_id), 3, None).unwrap();
             }
+            if i % 4 > 1 {
+                conn.execute("UPDATE cards SET stability = 6 WHERE word_id = ?1", [w.word_id]).unwrap();
+            }
         }
+        conn.execute_batch(
+            "UPDATE cards SET due_ts = due_ts - 3 * 86400, last_review_ts = last_review_ts - 3 * 86400;
+             UPDATE reviews SET ts = ts - 3 * 86400;",
+        )
+        .unwrap();
     });
 }
 
@@ -131,11 +140,14 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
     with_app(|app| {
         with_deck(app, 40);
         let mut kinds = HashSet::new();
-        // sidecar too, and enough sessions to see every kind there is without a voice
+        // sidecar too, and enough sessions to see nearly every kind there is
+        // without a voice
         for kind in [SessionKind::Deep, SessionKind::Deep, SessionKind::Deep, SessionKind::Sidecar, SessionKind::ReviewOnly] {
             let start = session_start(app.state(), kind);
             for (i, round) in start.rounds.iter().enumerate() {
-                if matches!(round, Round::NewWord { .. }) {
+                // every third one is right, so that the next starts with
+                // something to lose
+                if matches!(round, Round::NewWord { .. }) || i % 3 == 0 {
                     answer(app, &start, i, true);
                     continue;
                 }
@@ -152,10 +164,6 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
                 let (right, asked, combo, best, xp) = before.1;
                 assert_eq!(score(app, &start), (right, asked, combo, best, xp + i64::from(feedback.xp_gained)));
                 kinds.insert(app.state().sessions.lock().unwrap()[&start.session_id].round_types[i]);
-                // so that the next round starts with something to lose
-                if i % 3 == 0 {
-                    break;
-                }
             }
             session_finish(app.state(), start.session_id);
         }
@@ -171,7 +179,9 @@ fn a_miss_taken_back_leaves_everything_as_it_was_in_every_kind_of_round() {
                 kinds.insert(app.state().sessions.lock().unwrap()[&start.session_id].round_types[0]);
             }
         }
-        assert!(kinds.len() >= 5, "{kinds:?}");
+        for kind in ["choice", "match", "cloze", "build", "conjugation", "review_card", "listen_type"] {
+            assert!(kinds.contains(kind), "no {kind} round was missed: {kinds:?}");
+        }
     });
 }
 

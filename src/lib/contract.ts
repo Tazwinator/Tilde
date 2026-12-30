@@ -127,6 +127,28 @@ export interface SessionSummary {
   levelUp: LevelInfo | null;
   newBadges: Badge[];
   bestCombo: number;
+  /** how it went, if the session was the check of a tense */
+  tenseCheck: TenseCheck | null;
+}
+
+/** The verb tenses, in the order they open. */
+export interface TenseList {
+  /** how many words the player has met */
+  wordsMet: number;
+  tenses: TenseInfo[];
+}
+
+export interface TenseInfo {
+  /** see TENSE_TEXTS in tenses.ts */
+  key: string;
+  open: boolean;
+  /** about how many words to have met before opening it */
+  words: number;
+}
+
+export interface TenseCheck {
+  key: string;
+  passed: boolean;
 }
 
 export interface PlacementItem {

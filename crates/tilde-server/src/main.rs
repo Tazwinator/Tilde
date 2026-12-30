@@ -134,6 +134,9 @@ commands! {
     session_finish(session_id: i64) Plain,
     disputed_list() Plain,
     disputed_remove(id: i64) Fallible,
+    tenses_list() Plain,
+    tense_open(key: String, open: bool) Fallible,
+    tense_check_start(key: String) Fallible,
     placement_status() Plain,
     placement_start() Plain,
     placement_submit(answers: Vec<PlacementAnswer>) Fallible,
@@ -453,6 +456,7 @@ async fn main() {
 
     let app = open_state(&app_dir, &content_db, phone.as_ref());
     let server = Arc::new(Server::new(app, version, phone));
+    server.app.warm_up();
     {
         // What a killed run left half-written, as the desktop app does.
         let app_dir = app_dir.clone();

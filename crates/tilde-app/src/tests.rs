@@ -6,6 +6,8 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod progression;
+mod tenses;
 mod undo;
 mod update;
 
@@ -787,6 +789,8 @@ fn starting_a_session_does_not_wait_for_speech() {
     with(
         move || mock_app_speaking(slow_voice),
         |app| {
+            // done once for all of them, and by the shells as they start
+            app.state().content.lock().unwrap().reading();
             let started = std::time::Instant::now();
             let start = session_start(app.state(), SessionKind::Standard);
             let took = started.elapsed();
@@ -2665,7 +2669,15 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         answer(app, &start, i, false);
         round_undo(app.state(), start.session_id, match_round_id(&start.rounds[i]), Some(UndoReason::AlsoRight)).unwrap();
         let disputed = serde_json::to_value(&disputed_list(app.state())[0]).unwrap();
+        let tenses = serde_json::to_value(tenses_list(app.state())).unwrap();
+        let check = tense_check_start(app.state(), "futuro".into()).unwrap();
+        let summary = serde_json::to_value(session_finish(app.state(), check.session_id)).unwrap();
         let samples = [
+            ("SessionStart", serde_json::to_value(&start).unwrap()),
+            ("TenseCheck", summary["tenseCheck"].clone()),
+            ("SessionSummary", summary),
+            ("TenseInfo", tenses["tenses"][0].clone()),
+            ("TenseList", tenses),
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
             ("WordDetail", detail.clone()),
             ("SynonymGroup", detail["synonyms"][0].clone()),
