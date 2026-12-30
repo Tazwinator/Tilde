@@ -1,0 +1,18 @@
+# Set phrases of the dictionary that are not worth showing: their gloss is not
+# what the words mean together in most sentences. One phrase per line.
+me gusta
+de la casa
+lavarse las manos
+favor de
+buen día
+tratar con
+primera clase
+la mar
+de derecha
+de lado
+no binarie
+nueva canción
+sexo anal
+ser la leche
+arroz con leche
+al cien

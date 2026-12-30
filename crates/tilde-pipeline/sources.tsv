@@ -1,0 +1,10 @@
+# The snapshots of the source datasets that content.db is built from: file,
+# SHA-256, and the date of the upstream file it was made from. Written by
+# `tilde-pipeline --refresh`. The files are on the release page named here;
+# docs/WORD_DATABASE.md says how to look for newer ones and publish them.
+release	sources-2026-12-30
+enwiktionary-es.jsonl.gz	f05129c24c839736a333dd7eecb84f41e94a1dff76e54ed0a835aeeef52c0fb3	Fri, 30 Oct 2026 20:48:24 GMT
+eswiktionary-es.jsonl.gz	65aa48bfb0c77cbb2da67834592972a7976d8abe9f0578fc7bfa1c859fd6eaf2	Fri, 18 Dec 2026 19:40:04 GMT
+tatoeba-es-en.tsv.gz	7518ad9715e8d981a43a2f06428a941fc6f721b078001869fa08e831d78c731c	Sat, 26 Dec 2026 06:36:55 GMT
+frequencywords-es.tsv.gz	6f5f662c7656a5b5123a59b2340099e8c360fe28d5c549e467e83de7fd4446d4	2026-12-30
+tubelex-es.tsv.gz	e1fd3436985971775cd980599d88df10e14fc22795c03f6a0bfd115696b9521f	2026-12-30

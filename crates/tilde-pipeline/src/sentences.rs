@@ -1,44 +1,54 @@
-//! Example sentences: Tatoeba en–es pairs, linked to the words they contain.
+//! Example sentences: Spanish with its English, linked to the words they contain.
 
 use crate::lexicon::excluded;
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
-use std::path::Path;
+use std::io::BufRead;
 use tilde_core::srt::strip_accents;
 
-const MAX_SENTENCES: usize = 60_000;
 /// Stop picking sentences for a word once it has this many.
 const PER_WORD: u32 = 12;
 /// Share of a sentence's words that must be in the lexicon, so learners can read it.
 const MIN_COVERAGE: f32 = 0.8;
 
+/// The lengths, in characters, the app shows as an example (see
+/// `ContentDb::sentences_for_word`). Any other is no use to a word.
+pub const SHOWN: std::ops::RangeInclusive<usize> = 15..=140;
+
+/// Where a sentence is from, to credit whoever wrote it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Credit {
+    /// "tatoeba" or "wiktionary"
+    pub source: &'static str,
+    /// The sentence's number on Tatoeba, or the entry it illustrates.
+    pub reference: String,
+    pub author: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Pair {
     pub es: String,
     pub en: String,
+    pub credit: Credit,
 }
 
-pub fn load_tatoeba(zip_path: &Path) -> Vec<Pair> {
-    let file = std::fs::File::open(zip_path).expect("open tatoeba zip");
-    let mut zip = zip::ZipArchive::new(file).expect("read tatoeba zip");
-    let mut read = |name: &str| {
-        let mut s = String::new();
-        zip.by_name(name)
-            .unwrap_or_else(|e| panic!("{name} in tatoeba zip: {e}"))
-            .read_to_string(&mut s)
-            .expect("read tatoeba text");
-        s
-    };
-    let es = read("Tatoeba.en-es.es");
-    let en = read("Tatoeba.en-es.en");
-    let (es, en): (Vec<&str>, Vec<&str>) = (es.lines().collect(), en.lines().collect());
-    assert_eq!(es.len(), en.len(), "misaligned Tatoeba pair files");
-    es.into_iter()
-        .zip(en)
-        .map(|(es, en)| Pair {
-            es: es.trim().to_string(),
-            en: en.trim().to_string(),
+/// The snapshot `sources::tatoeba_pairs` makes: Spanish id, text and author,
+/// then the same of the English.
+pub fn load_tatoeba(text: impl BufRead) -> Vec<Pair> {
+    text.lines()
+        .map(|l| l.expect("read the Tatoeba snapshot"))
+        .filter_map(|line| match line.split('\t').collect::<Vec<_>>()[..] {
+            [id, es, author, _, en, _] if !es.is_empty() && !en.is_empty() => Some(Pair {
+                es: es.to_string(),
+                en: en.to_string(),
+                credit: Credit {
+                    source: "tatoeba",
+                    reference: id.to_string(),
+                    // "\N" is a sentence nobody has claimed
+                    author: author.trim_start_matches("\\N").to_string(),
+                },
+            }),
+            _ => None,
         })
-        .filter(|p| !p.es.is_empty() && !p.en.is_empty())
         .collect()
 }
 
@@ -308,6 +318,61 @@ fn inflects(g: &str, token: &str) -> bool {
     }
 }
 
+/// What only a noun or an adjective follows, never a verb with a person.
+const BEFORE_NOUNS: [&str; 30] = [
+    "el",
+    "del",
+    "un",
+    "una",
+    "unos",
+    "unas",
+    "mi",
+    "mis",
+    "tu",
+    "tus",
+    "su",
+    "sus",
+    "nuestro",
+    "nuestra",
+    "nuestros",
+    "nuestras",
+    "vuestro",
+    "vuestra",
+    "vuestros",
+    "vuestras",
+    "cada",
+    "algún",
+    "alguna",
+    "ningún",
+    "ninguna",
+    "otro",
+    "otra",
+    "otros",
+    "otras",
+    "cualquier",
+];
+/// What only a verb follows, or another of these. ("Lo" and "la" are
+/// articles as well.)
+const BEFORE_VERBS: [&str; 7] = ["me", "te", "se", "nos", "os", "le", "les"];
+/// Forms of haber, which a participle follows: "has estado" has no "state",
+/// and "le han roto el corazón" is no form of rotar. Without those that also
+/// say "there is" ("hay", "había").
+const BEFORE_PARTICIPLES: [&str; 13] = [
+    "he",
+    "has",
+    "ha",
+    "hemos",
+    "habéis",
+    "han",
+    "habías",
+    "habíamos",
+    "habían",
+    "habrías",
+    "hayas",
+    "hayan",
+    "hubieran",
+];
+
 /// A word as the linker needs it.
 pub struct LinkWord<'a> {
     pub id: i64,
@@ -316,6 +381,7 @@ pub struct LinkWord<'a> {
     pub forms: &'a [(String, String)],
     /// Those of `forms` that are only *vos* forms (see `Lemma::voseo`).
     pub voseo: &'a [String],
+    pub verb: bool,
     /// Never taught: flagged vulgar, or as used only outside Spain (see
     /// `Lemma::register` and `Lemma::region`).
     pub untaught: bool,
@@ -326,6 +392,17 @@ struct Known {
     headword: String,
     headword_loose: String,
     senses: Vec<Vec<String>>,
+    /// The function words that are a meaning by themselves: "a" and "an" for
+    /// "un", "I" for "yo". They tell no reading of a token from another, being everywhere,
+    /// but a first example of "el" should have a "the" in it.
+    function: Vec<String>,
+    verb: bool,
+    /// The forms that follow haber: "roto", but also "rota" and "rotos".
+    participles: Vec<String>,
+    /// Its English has a capital too: "God", "Christmas".
+    names_something: bool,
+    /// 1 for the commonest word.
+    rank: usize,
 }
 
 /// Looks words up by exact form first, falling back to accent-insensitive
@@ -344,6 +421,7 @@ pub struct Linker {
 }
 
 impl Linker {
+    /// `words` in the order they are taught, the commonest first.
     pub fn new<'a>(words: impl IntoIterator<Item = LinkWord<'a>>, english: English) -> Linker {
         let mut exact: HashMap<String, Vec<i64>> = HashMap::new();
         let mut loose: HashMap<String, Vec<i64>> = HashMap::new();
@@ -352,7 +430,7 @@ impl Linker {
         // keys with a vos reading, and keys with any other reading
         let mut vos: [HashSet<String>; 2] = Default::default();
         let mut plain: [HashSet<String>; 2] = Default::default();
-        for w in words {
+        for (i, w) in words.into_iter().enumerate() {
             if w.untaught {
                 untaught.insert(w.id);
             }
@@ -363,6 +441,22 @@ impl Linker {
                     headword_loose: strip_accents(&headword),
                     headword,
                     senses: gloss_senses(w.gloss),
+                    function: w
+                        .gloss
+                        .split([';', ','])
+                        .map(|part| part.trim().to_lowercase())
+                        .filter(|part| part == "i" || FUNCTION_WORDS.contains(&part.as_str()))
+                        .collect(),
+                    verb: w.verb,
+                    participles: w
+                        .forms
+                        .iter()
+                        // "participio|" in the table, "participio" the others
+                        .filter(|(_, tag)| tag.starts_with("participio"))
+                        .map(|(form, _)| form.to_lowercase())
+                        .collect(),
+                    names_something: w.gloss.starts_with(char::is_uppercase),
+                    rank: i + 1,
                 },
             );
             for (form, _) in w.forms {
@@ -447,12 +541,50 @@ impl Linker {
         })
     }
 
+    /// Does the English sentence show one of these senses (see `gloss_senses`)?
+    pub fn shows(&self, senses: &[Vec<String>], en: &[String]) -> bool {
+        self.english.supports(senses, en)
+    }
+
     /// Does the English sentence show this word's gloss: one sense of it, in
     /// full?
     pub fn supports(&self, word_id: i64, en: &[String]) -> bool {
         self.words
             .get(&word_id)
             .is_some_and(|w| self.english.supports(&w.senses, en))
+    }
+
+    /// `supports`, or the English has a function word that is all the gloss
+    /// says: "the" for "el".
+    fn shown(&self, word_id: i64, en: &[String]) -> bool {
+        self.supports(word_id, en)
+            || self
+                .words
+                .get(&word_id)
+                .is_some_and(|w| w.function.iter().any(|f| en.contains(f)))
+    }
+
+    /// The words the `i`th of `tokens` is an example of: see `link`. What
+    /// stands before it can rule readings out: "sus nombres" is no form of
+    /// nombrar, and "no te cortes" none of "corte".
+    pub fn link_in(&self, tokens: &[String], i: usize, en: &[String]) -> Vec<i64> {
+        let token = &tokens[i];
+        let (candidates, exact) = self.candidates(token);
+        let before = i.checked_sub(1).map_or("", |i| tokens[i].as_str());
+        let fits = |id: &&i64| {
+            self.words.get(id).is_none_or(|w| {
+                // "el poder" is the verb's infinitive as much as a noun
+                let finite = w.verb && w.headword != *token;
+                !(finite && BEFORE_NOUNS.contains(&before))
+                    && (w.verb || !BEFORE_VERBS.contains(&before))
+                    && (w.participles.contains(token) || !BEFORE_PARTICIPLES.contains(&before))
+            })
+        };
+        let fitting: Vec<i64> = candidates.iter().filter(fits).copied().collect();
+        match fitting.is_empty() {
+            true => self.choose(token, candidates, exact, en),
+            false => self.choose(token, &fitting, exact, en),
+        }
     }
 
     /// The words `token` is an example of in a sentence translated as `en`
@@ -464,6 +596,10 @@ impl Linker {
     /// shows none. "Shows" is `supports`: a whole sense of the gloss.
     pub fn link(&self, token: &str, en: &[String]) -> Vec<i64> {
         let (candidates, exact) = self.candidates(token);
+        self.choose(token, candidates, exact, en)
+    }
+
+    fn choose(&self, token: &str, candidates: &[i64], exact: bool, en: &[String]) -> Vec<i64> {
         if candidates.len() < 2 {
             return candidates.to_vec();
         }
@@ -505,7 +641,9 @@ pub struct Link {
     /// The token, lowercased, that is this word: the first one in the sentence.
     pub form: String,
     /// 0 when the English shows the word's gloss, 1 when it doesn't (so the
-    /// sentence may use the word in a sense the card doesn't teach).
+    /// sentence may use the word in a sense the card doesn't teach) or shows
+    /// that of another word spelled the same just as well, or the word is
+    /// part of a name.
     pub quality: u8,
 }
 
@@ -514,6 +652,7 @@ pub struct Picked {
     pub en: String,
     /// One per word, ordered by word id.
     pub links: Vec<Link>,
+    pub credit: Credit,
 }
 
 /// Reads `curation/bad_sentences.txt`: one Spanish sentence per line, `#`
@@ -542,94 +681,160 @@ pub fn not_found<'a>(blocked: &'a HashSet<String>, pairs: &[Pair]) -> Vec<&'a st
     missing
 }
 
+/// The words of `es` that are names: capitalised, and nothing the dictionary
+/// knows. "Tom es inspector" is as easy to read as "Él es inspector".
+fn unknown_names(es: &str, linker: &Linker) -> usize {
+    es.split(|c: char| !c.is_alphanumeric())
+        .filter(|t| t.starts_with(char::is_uppercase) && t.chars().all(char::is_alphabetic))
+        .filter(|t| linker.lookup(&t.to_lowercase()).is_empty())
+        .count()
+}
+
+/// The words of `es`, lowercased, that are capitalised in the middle of a
+/// sentence: in "A Ron le gusta el surf" nobody has any rum, and in "Es de
+/// Estados Unidos" there is no state to learn.
+fn proper(es: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let mut start = true;
+    for part in es.split_inclusive(|c: char| !c.is_alphanumeric()) {
+        let word = part.trim_end_matches(|c: char| !c.is_alphanumeric());
+        if word.starts_with(char::is_uppercase) && !start {
+            out.insert(word.to_lowercase());
+        }
+        start &= word.is_empty();
+        // a full stop, a quotation, a bracket: a sentence begins
+        start |= part.ends_with(|c: char| !c.is_alphanumeric() && !" ,'-".contains(c));
+    }
+    out
+}
+
+/// How far along a learner is who knows a word of this rank: 0 for the first
+/// hundred or so, and one more each time the words known double.
+fn level(rank: usize) -> u32 {
+    const FIRST: usize = 128;
+    (rank.max(1) - 1)
+        .div_euclid(FIRST)
+        .checked_ilog2()
+        .map_or(0, |n| n + 1)
+}
+
 /// Short, readable sentences, spread so each word gets a handful of examples.
+/// Those that show a word in the meaning its card teaches are picked first,
+/// and only a word still short of them gets others.
+///
+/// The easiest come first, by the rarest word in them: whoever meets "ser"
+/// knows hardly any other word yet, so "¿Qué es eso?" shows it better than
+/// "Nada es eterno". Next to a rare word all the common ones are as good, and
+/// the shortest sentence is the best.
+///
 /// Sentences in `blocked` (see `blocklist`) are never picked, nor are those
-/// written with *vos* forms. A sentence with a word that is never taught (a
-/// vulgar one, or one used only outside Spain) comes after all the others:
-/// it is picked only for words still short of examples, and the app, which
-/// shows a word's examples in this order, shows it last.
+/// written with *vos* forms, nor any the app would not show for its length. A
+/// sentence with a word that is never taught (a vulgar one, or one used only
+/// outside Spain) comes after all the others: it is picked only for words
+/// still short of examples, and the app, which shows a word's examples in
+/// this order, shows it last.
 pub fn pick(pairs: &[Pair], linker: &Linker, blocked: &HashSet<String>) -> Vec<Picked> {
     struct Candidate<'a> {
         pair: &'a Pair,
         links: Vec<Link>,
-        unsuitable: bool,
-        coverage: f32,
-        len: usize,
+        /// Smallest first: with an untaught word; one of Wiktionary's, which
+        /// are written to show a turn of phrase; words the dictionary lacks;
+        /// the level of its rarest word; its length.
+        order: (bool, bool, u32, u32, usize),
+        picked: bool,
     }
     let mut seen: HashSet<String> = HashSet::new();
     let mut candidates: Vec<Candidate> = Vec::new();
     for pair in pairs {
         let toks = tokens(&pair.es);
-        let key = sentence_key(&pair.es);
         if !(3..=18).contains(&toks.len())
-            || blocked.contains(&key)
+            || !SHOWN.contains(&pair.es.chars().count())
+            || blocked.contains(&sentence_key(&pair.es))
             || linker.voseo(&toks).is_some()
-            || !seen.insert(key)
+            // "¡Ven aquí!" and "Ven aquí." are one sentence
+            || !seen.insert(toks.join(" "))
         {
             continue;
         }
         let en = english_tokens(&pair.en);
+        let names = proper(&pair.es);
         let mut links: Vec<Link> = Vec::new();
         let mut linked = 0usize;
-        for t in &toks {
+        let mut rarest = 0usize;
+        for (i, t) in toks.iter().enumerate() {
             // readability is about knowing the word at all, whichever
             // reading the example ends up under
             if linker.lookup(t).is_empty() {
                 continue;
             }
             linked += 1;
-            for word_id in linker.link(t, &en) {
+            let meant = linker.link_in(&toks, i, &en);
+            let rank = |id: &i64| linker.words[id].rank;
+            rarest = rarest.max(meant.iter().map(rank).min().unwrap_or(0));
+            // "Confesé mis pecados" is as good English for pecar as for
+            // pecado: one that can only be the word itself is a better example
+            let named =
+                names.contains(t) && !(meant.iter()).any(|id| linker.words[id].names_something);
+            let sure = meant.len() == 1 && !named;
+            for word_id in meant {
                 if !links.iter().any(|l| l.word_id == word_id) {
                     links.push(Link {
                         word_id,
                         form: t.clone(),
-                        quality: u8::from(!linker.supports(word_id, &en)),
+                        quality: u8::from(!sure || !linker.shown(word_id, &en)),
                     });
                 }
             }
         }
         links.sort_by_key(|l| l.word_id);
-        let coverage = linked as f32 / toks.len() as f32;
-        if coverage >= MIN_COVERAGE {
+        let to_read = toks
+            .len()
+            .saturating_sub(unknown_names(&pair.es, linker))
+            .max(1);
+        let coverage = linked as f32 / to_read as f32;
+        if !links.is_empty() && coverage >= MIN_COVERAGE {
             candidates.push(Candidate {
                 pair,
                 links,
-                unsuitable: linker.unsuitable(&toks),
-                coverage,
-                len: toks.len(),
+                order: (
+                    linker.unsuitable(&toks),
+                    pair.credit.source == "wiktionary",
+                    ((1.0 - coverage) * 100.0) as u32,
+                    level(rarest),
+                    toks.len(),
+                ),
+                picked: false,
             });
         }
     }
-    candidates.sort_by(|a, b| {
-        a.unsuitable
-            .cmp(&b.unsuitable)
-            .then(b.coverage.total_cmp(&a.coverage))
-            .then(a.len.cmp(&b.len))
-    });
+    candidates.sort_by_key(|c| c.order);
 
     let mut per_word: HashMap<i64, u32> = HashMap::new();
-    let mut out = Vec::new();
-    for c in candidates {
-        if out.len() >= MAX_SENTENCES {
-            break;
+    // first what shows a word's meaning, then anything that has the word
+    for worst in [0, 1] {
+        for c in candidates.iter_mut().filter(|c| !c.picked) {
+            let short = |l: &Link| {
+                l.quality <= worst && per_word.get(&l.word_id).copied().unwrap_or(0) < PER_WORD
+            };
+            if !c.links.iter().any(short) {
+                continue;
+            }
+            c.picked = true;
+            for l in c.links.iter().filter(|l| l.quality <= worst) {
+                *per_word.entry(l.word_id).or_default() += 1;
+            }
         }
-        if !c
-            .links
-            .iter()
-            .any(|l| per_word.get(&l.word_id).copied().unwrap_or(0) < PER_WORD)
-        {
-            continue;
-        }
-        for l in &c.links {
-            *per_word.entry(l.word_id).or_default() += 1;
-        }
-        out.push(Picked {
+    }
+    candidates
+        .into_iter()
+        .filter(|c| c.picked)
+        .map(|c| Picked {
             es: c.pair.es.clone(),
             en: c.pair.en.clone(),
             links: c.links,
-        });
-    }
-    out
+            credit: c.pair.credit.clone(),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -687,6 +892,7 @@ mod tests {
                 gloss: w.gloss,
                 forms: &w.forms,
                 voseo: &w.voseo,
+                verb: w.gloss.starts_with("to "),
                 untaught: w.untaught,
             }),
             english(),
@@ -697,6 +903,7 @@ mod tests {
         Pair {
             es: es.into(),
             en: en.into(),
+            ..Pair::default()
         }
     }
 
@@ -1350,6 +1557,96 @@ mod tests {
     }
 
     #[test]
+    fn what_stands_before_a_token_rules_readings_out() {
+        let linker = linker(&[
+            word(1, "nombre", "name", &[("nombres", "plural")]),
+            word(
+                2,
+                "nombrar",
+                "to name",
+                &[("nombres", "subjuntivo presente|tú")],
+            ),
+            word(3, "corte", "cut", &[("cortes", "plural")]),
+            word(
+                4,
+                "cortar",
+                "to cut",
+                &[("cortes", "subjuntivo presente|tú")],
+            ),
+            word(5, "romper", "to break", &[("roto", "participio|")]),
+            word(6, "rotar", "to spin", &[("roto", "presente|yo")]),
+        ]);
+        let read = |es: &str, en: &str| {
+            let toks = tokens(es);
+            linker.link_in(&toks, toks.len() - 1, &english_tokens(en))
+        };
+        assert_eq!(read("Conozco sus nombres.", "I know their names."), [1]);
+        assert_eq!(read("Que te nombres.", "Name yourself."), [2]);
+        assert_eq!(read("¡Que no te cortes!", "Don't cut yourself!"), [4]);
+        // after haber, only a participle
+        assert_eq!(read("Le han roto.", "He was heartbroken."), [5]);
+        // nothing to tell by: both, and neither is a good example then
+        assert_eq!(read("Hay nombres.", "There are names."), [1, 2]);
+    }
+
+    #[test]
+    fn a_capital_in_the_middle_of_a_sentence_is_a_name() {
+        let named = |es: &str| {
+            let mut all: Vec<String> = proper(es).into_iter().collect();
+            all.sort();
+            all
+        };
+        assert_eq!(named("A Ron le gusta el surf."), ["ron"]);
+        assert_eq!(named("Es de los Estados Unidos."), ["estados", "unidos"]);
+        // where a sentence begins every word has one
+        assert!(named("¿Qué? ¡Nada! —Bueno —dijo. \"Ven\", y vino.").is_empty());
+    }
+
+    #[test]
+    fn a_name_is_no_word_to_know() {
+        let linker = linker(&[
+            word(1, "ser", "to be", &[("es", "presente|él/ella/usted")]),
+            word(2, "inspector", "inspector", &[]),
+        ]);
+        let es = |pairs: &[Pair]| -> Vec<String> {
+            let picked = pick(pairs, &linker, &HashSet::new());
+            picked.into_iter().map(|p| p.es).collect()
+        };
+        // one word in three is not in the dictionary: a name can be read all
+        // the same, any other word can't
+        let named = [pair("Tom es inspector.", "Tom is an inspector.")];
+        assert_eq!(es(&named), ["Tom es inspector."]);
+        assert!(es(&[pair("Es nunca inspector.", "He is never an inspector.")]).is_empty());
+    }
+
+    #[test]
+    fn examples_that_show_the_meaning_are_picked_before_any_others() {
+        let linker = linker(&[
+            word(1, "banco", "bank", &[]),
+            word(2, "el", "the", &[]),
+            word(3, "ver", "to see", &[("veo", "presente|yo")]),
+        ]);
+        // as many as a word gets of each kind, those about a bench shorter
+        let mut pairs: Vec<Pair> = Vec::new();
+        for i in 0..PER_WORD as usize {
+            pairs.push(pair(
+                &format!("Veo el banco {}", "el ".repeat(i + 1)),
+                "I see the bench.",
+            ));
+            pairs.push(pair(
+                &format!("El banco veo {}", "el ".repeat(i + 2)),
+                "I see the bank.",
+            ));
+        }
+        // and one too short for the app to show, which takes nobody's place
+        pairs.push(pair("Veo el banco.", "I see the bank."));
+        let picked = pick(&pairs, &linker, &HashSet::new());
+        let bank = picked.iter().filter(|p| p.en == "I see the bank.").count();
+        assert_eq!(bank, PER_WORD as usize);
+        assert!(picked.iter().all(|p| p.es != "Veo el banco."));
+    }
+
+    #[test]
     fn a_sentence_with_a_word_that_is_never_taught_comes_last() {
         let mut culo = word(30, "culo", "arse", &[]);
         culo.untaught = true;
@@ -1378,7 +1675,7 @@ mod tests {
         let pairs = [
             pair("Bésame el culo.", "Kiss my arse."),
             pair("Besa la computadora.", "He kisses the computer."),
-            pair("Besa el pavo.", "He kisses the turkey."),
+            pair("Besa el pavo...", "He kisses the turkey."),
             pair("Bésame la mano.", "Kiss my hand."),
         ];
         let picked = pick(&pairs, &linker, &HashSet::new());
@@ -1388,7 +1685,7 @@ mod tests {
         assert_eq!(
             picked,
             [
-                "Besa el pavo.",
+                "Besa el pavo...",
                 "Bésame la mano.",
                 "Bésame el culo.",
                 "Besa la computadora."
@@ -1396,6 +1693,6 @@ mod tests {
         );
         // each is still an example, of the flagged word too
         assert!(linker.unsuitable(&tokens("Bésame el culo.")));
-        assert!(!linker.unsuitable(&tokens("Besa el pavo.")));
+        assert!(!linker.unsuitable(&tokens("Besa el pavo...")));
     }
 }

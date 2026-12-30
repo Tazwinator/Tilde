@@ -253,7 +253,10 @@ fn clean(gloss: &str) -> String {
         }
     }
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let s = without_markup(&s);
+    // a template and the name put into it: "propio de" + "el sur"
+    let s = without_markup(&s)
+        .replace(" de el ", " del ")
+        .replace(" a el ", " al ");
     // the first sentence is the definition; later ones are usage notes
     let s = first_sentence(&s);
     shorten(s.trim_end_matches('.').trim_end())
@@ -555,6 +558,10 @@ mod tests {
         assert_eq!(
             clean("Contracción de la preposición a y el artículo el (masculino singular) Forma obligatoriamente contracta."),
             "Contracción de la preposición a y el artículo el (masculino singular)"
+        );
+        assert_eq!(
+            clean("Originario, relativo a, o propio de el sur."),
+            "Originario, relativo a, o propio del sur"
         );
         assert_eq!(
             clean("Señor Sr. de algo. no cortes aquí"),
