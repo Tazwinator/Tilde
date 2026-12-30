@@ -25,8 +25,8 @@ Por eso hay dos preguntas:
 - ¿Cómo *está* Ana? Está bien, gracias.
 = How is Ana? She is fine, thank you.
 
-¡Cuidado! No es cuestión de tiempo. Eres joven solo unos años, pero *eres* joven. Un plato roto no cambia nunca, pero *está* roto.
-= Careful! It is not about how long it lasts. You are only young for a few years, but it is *eres*. A broken plate never changes, but it is *está*.
+¡Cuidado! El tiempo no importa. Eres joven solo unos años, pero *eres* joven. Un plato roto no cambia nunca, pero *está* roto.
+= Careful! How long it lasts does not matter. You are only young for a few years, but it is *eres*. A broken plate never changes, but it is *está*.
 
 
 ## ser-que-es
@@ -136,22 +136,15 @@ x soy / estás / eres
 = He is ill.
 x es / estoy / soy
 @ 758098 darinmex
-! «Enfermo» es lo contrario de «bien»: dice cómo está él. Por eso, *estar*.
-= “Enfermo” is the opposite of “well”: it says how he is. That is why it is *estar*.
+! «Enfermo» dice cómo está él: no está bien. Por eso, *estar*.
+= “Enfermo” says how he is: he is not well. That is why it is *estar*.
 
 ? Los niños [están] dormidos.
 = The kids are asleep.
 x son / está / es
 @ 563787 Shishir
-! «Dormidos» dice cómo están los niños ahora, no cómo son. Por eso, *estar*.
-= “Dormidos” says how the children are now, not what they are like. That is why it is *estar*.
-
-? Ella siempre [está] contenta.
-= She is always cheerful.
-x es / estoy / soy
-@ 525861 Shishir
-! «Contenta» dice cómo está ella. Es *estar*, también con «siempre».
-= “Contenta” says how she is. It is *estar*, even with “always”.
+! «Dormidos» dice cómo están los niños, no cómo son. Por eso, *estar*.
+= “Dormidos” says how the children are, not what they are like. That is why it is *estar*.
 
 ? ¿[Estás] ocupado hoy?
 = Are you busy today?
@@ -254,8 +247,8 @@ x es / están / son
 = The bank is closed.
 x es / están / son
 @ 3892205 marcelostockle
-! «Cerrado» dice cómo está el banco ahora. Más tarde puede estar abierto. Por eso, *estar*.
-= “Cerrado” says how the bank is now. Later it may be open. That is why it is *estar*.
+! «Cerrado» y «abierto» dicen cómo está el banco, no cómo es. Por eso, *estar*.
+= “Cerrado” and “abierto” say how the bank is, not what it is like. That is why it is *estar*.
 
 ? La ventana [está] abierta.
 = The window is open.
@@ -263,13 +256,6 @@ x es / están / son
 @ 462989 lukaszpp
 ! «Abierta» dice cómo está la ventana, no cómo es. Por eso, *estar*.
 = “Abierta” says how the window is, not what it is like. That is why it is *estar*.
-
-? El agua [está] caliente.
-= The water is hot.
-x es / están / son
-@ 1112742 alexmarcelo
-! «Caliente» dice cómo está el agua ahora. Después puede estar fría. Por eso, *estar*.
-= “Caliente” says how the water is now. Later it may be cold. That is why it is *estar*.
 
 ? La botella [está] vacía.
 = The bottle is empty.
