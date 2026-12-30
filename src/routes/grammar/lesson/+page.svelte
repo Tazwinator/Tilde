@@ -38,7 +38,7 @@
 {/snippet}
 
 {#if lesson}
-  <article class="mx-auto flex max-w-2xl flex-col gap-5">
+  <article class="mx-auto flex max-w-2xl flex-col gap-4">
     <div>{@render way_back()}</div>
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
@@ -50,36 +50,38 @@
       <EnglishButton bind:shown={() => english[-1] ?? false, (v) => (english[-1] = v)} />
     </header>
 
-    <div class="card flex flex-col gap-6 p-5">
+    <div class="card flex flex-col gap-4 p-5">
       {#each lesson.parts as part, i (i)}
-        <section class="flex items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <p class="text-xl leading-relaxed"><Marked text={part.text.es} /></p>
-            {#if english[i]}
-              <p class="mt-1 text-base text-tubo-500/90" lang="en"><Marked text={part.text.en} /></p>
-            {/if}
-            {#if part.examples.length > 0}
-              <ul class="mt-2 flex flex-col gap-2 border-l-4 border-grape-400/50 pl-3">
-                {#each part.examples as example, j (j)}
-                  <li>
-                    <button
-                      type="button"
-                      class="pressable text-left text-xl font-bold hover:text-white/80"
-                      title="Escuchar"
-                      onclick={() => void api.speak(example.es.replaceAll("*", ""))}
-                    >
-                      <Marked text={example.es} />
-                      <span class="ml-1 text-base opacity-60" aria-hidden="true">🔊</span>
-                    </button>
-                    {#if english[i]}
-                      <p class="text-base text-tubo-500/90" lang="en"><Marked text={example.en} /></p>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
+        <!-- the text runs round the button: on a phone a column of its own
+          would take a fifth of the width -->
+        <section class="flow-root">
+          <div class="float-right ml-3">
+            <EnglishButton bind:shown={() => english[i] ?? false, (v) => (english[i] = v)} />
           </div>
-          <EnglishButton bind:shown={() => english[i] ?? false, (v) => (english[i] = v)} />
+          <p class="text-lg"><Marked text={part.text.es} /></p>
+          {#if english[i]}
+            <p class="text-base text-tubo-500/90" lang="en"><Marked text={part.text.en} /></p>
+          {/if}
+          {#if part.examples.length > 0}
+            <ul class="mt-1.5 flex flex-col gap-1 border-l-4 border-grape-400/50 pl-3">
+              {#each part.examples as example, j (j)}
+                <li>
+                  <button
+                    type="button"
+                    class="pressable text-left text-lg font-bold hover:text-white/80"
+                    title="Escuchar"
+                    onclick={() => void api.speak(example.es.replaceAll("*", ""))}
+                  >
+                    <Marked text={example.es} />
+                    <span class="ml-1 text-base opacity-60" aria-hidden="true">🔊</span>
+                  </button>
+                  {#if english[i]}
+                    <p class="text-base text-tubo-500/90" lang="en"><Marked text={example.en} /></p>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
         </section>
       {/each}
     </div>

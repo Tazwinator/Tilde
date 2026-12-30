@@ -67,7 +67,7 @@ export function lessonResult(
     text.es += ` Y ya tienes abierto un tiempo nuevo: ${opened.es.toLowerCase()}.`;
     text.en += ` And you have a new tense open: ${opened.en.toLowerCase()}.`;
   }
-  return { title: readAgain ? "Lección terminada 🌱" : "¡Lección terminada! 🧩", text, readAgain };
+  return { title: readAgain ? "Lección hecha 🌱" : "¡Lección hecha! 🧩", text, readAgain };
 }
 
 /** A text of a lesson in pieces: what is between *asterisks* stands out. */

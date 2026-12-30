@@ -57,14 +57,12 @@
   class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center' : 'anim-rise mx-auto mt-6 max-w-xl scroll-mb-6 text-center'}"
 >
   {#if why}
-    <div class="card mb-4 flex items-start gap-3 p-4 text-left">
-      <div class="min-w-0 flex-1">
-        <p class="text-lg"><Marked text={why.es} /></p>
-        {#if english}
-          <p class="mt-1 text-base text-tubo-500/90" lang="en"><Marked text={why.en} /></p>
-        {/if}
-      </div>
-      <EnglishButton bind:shown={english} />
+    <div class="card mb-4 flow-root p-4 text-left">
+      <div class="float-right ml-3"><EnglishButton bind:shown={english} /></div>
+      <p class="text-lg"><Marked text={why.es} /></p>
+      {#if english}
+        <p class="text-base text-tubo-500/90" lang="en"><Marked text={why.en} /></p>
+      {/if}
     </div>
   {/if}
   {#if missed}

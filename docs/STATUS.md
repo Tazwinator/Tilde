@@ -9,8 +9,9 @@ this file does not repeat it.
 
 Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
-sentences and verb tenses now come when the player is ready for them. The
-sections below say what changed.
+sentences and verb tenses now come when the player is ready for them. There
+are grammar lessons, of which only the first is written. The sections below
+say what changed.
 
 ## What the round of fixes covered
 
@@ -76,6 +77,17 @@ are as they are.
 - **A verb form says nothing about the verb.** Conjugation rounds used to
   move the verb's own card. Now each tense has review dates, and the verb is
   practised like any other word.
+- **A grammar lesson is finished by playing it to the end**, not by a score.
+  Its points come back until they stick, so a bad start costs nothing; the
+  summary then offers to read it again.
+- **The questions of a lesson are Tatoeba's sentences, never our own**, so
+  each one was written by somebody else, and Tilde can tell who can read it.
+  The explanations are our own. No native speaker has read them: they were
+  compared with two published grammars, and a second Claude answered every
+  question without the key. What it disputed was taken out.
+- **"Permanent or temporary" is not in the lesson on *ser* and *estar*.** It
+  is the rule most courses give, and it fails at once (*está muerto*, *es
+  joven*). The lesson says "qué es" and "cómo está" instead.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

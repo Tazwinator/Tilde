@@ -23,7 +23,9 @@
   const answerText = $derived(round.options[round.answerIndex]);
   const promptText = $derived(
     round.promptLang === "es"
-      ? `¿Qué significa «${round.prompt}»?`
+      ? round.grammar
+        ? "¿Qué significa?" // a whole sentence, below
+        : `¿Qué significa «${round.prompt}»?`
       : definitionLang === "es"
         ? `¿Qué palabra significa «${round.prompt}»?` // the prompt is a Spanish definition
         : `¿Cómo se dice «${round.prompt}»?`,
@@ -57,12 +59,9 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
+  <h1 class="mb-6 text-center text-3xl font-extrabold">{promptText}</h1>
   {#if round.grammar}
-    <!-- a whole sentence -->
-    <h1 class="mb-6 text-center text-3xl font-extrabold">¿Qué significa?</h1>
     <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed">{round.prompt}</p>
-  {:else}
-    <h1 class="mb-6 text-center text-3xl font-extrabold">{promptText}</h1>
   {/if}
   <div class="grid grid-cols-2 gap-4">
     {#each round.options as opt, i (i)}

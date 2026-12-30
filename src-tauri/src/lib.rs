@@ -10,8 +10,8 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, Disputed, ImportReport, Phrase, PlacementAnswer, PlacementItem, PlacementResult, Profile, RoundFeedback,
-    RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TenseList, TtsInfo, UndoReason,
+    BackupFolder, Badge, Disputed, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
+    Profile, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, TenseList, TtsInfo, UndoReason,
     WordDetail, WordHit,
 };
 
