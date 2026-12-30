@@ -113,10 +113,14 @@ shows (`english_forms.tsv`). Each file starts with a comment that says how
 to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
-Svelte and TypeScript types. Run all three before pushing, plus
-`npm run build`, `cargo clippy --workspace --all-targets -- -D warnings` and
-`cargo fmt -p tilde-pipeline --check` (the only crate formatted with
-`rustfmt`). CI runs the same on every pull request and on `master`.
+Svelte and TypeScript types. `scripts/check.sh` runs all three, plus a build
+of the UI, `cargo clippy` and a `rustfmt` check of the pipeline crate (the
+only crate formatted with it): run it before pushing. CI runs the same on
+every pull request and on `master`, and installs Tilde as a server in a
+bare Debian machine, which is `scripts/check.sh --server`.
+
+To run Tilde in a browser from a home server, which then keeps itself up to
+date, see [docs/SERVER.md](docs/SERVER.md).
 
 How the pieces fit together (the app, its two databases, sessions, speech,
 backups and the content pipeline) is described in

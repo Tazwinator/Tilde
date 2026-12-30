@@ -59,3 +59,14 @@ jobs:
 
       - name: Formatting (pipeline crate)
         run: cargo fmt -p tilde-pipeline --check
+
+  # What docs/SERVER.md says, from a Debian with nothing in it: an install,
+  # updates, and versions that break. As root, for a machine with systemd.
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install and update a server
+        run: sudo deploy/test.sh

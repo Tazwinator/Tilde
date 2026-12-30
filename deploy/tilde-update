@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Puts the newest Tilde on this server: fetches master, builds it here, and
+# switches to it. deploy/install runs it first; then a timer does, every
+# night.
+#
+#   systemctl start tilde-update     now, instead of tonight
+#   journalctl -u tilde-update       what it did
+#
+# Nothing that is running is touched until the new version is built. Then
+# your progress is copied (to /var/lib/tilde/before-update/) and the new
+# version takes over. If it doesn't come up healthy, the old one and that
+# copy are put back, that version isn't tried again, and this fails until
+# there is a newer one, so that it shows in `systemctl --failed`.
+set -euo pipefail
+
+ROOT=/opt/tilde
+DATA=/var/lib/tilde
+WAIT=60 # seconds to come up healthy
+cd "$ROOT"
+umask 022
+
+builder() { # runs a command in the clone, as the user that builds
+  runuser -u tilde-build -- env -C "$ROOT/src" HOME=/var/cache/tilde-build "$@"
+}
+player() { runuser -u tilde -- "$@"; } # as the user that runs Tilde
+
+activate() { # activate VERSION: what is started from now on
+  ln -sfn "releases/$1" current
+  install -m 644 current/units/*.{service,timer} /etc/systemd/system/
+  install -m 755 current/units/tilde-update /usr/local/sbin/
+  systemctl daemon-reload
+}
+
+address() {
+  local own
+  own=$(sed -n 's/^TILDE_ADDR=//p' /etc/tilde.env | tr -d "\"'")
+  echo "${own:-0.0.0.0:8080}"
+}
+
+starts() { # starts VERSION: whether it does, and answers
+  systemctl start tilde || return 1
+  for _ in $(seq "$WAIT"); do
+    if player env TILDE_ADDR="$(address)" current/tilde-server healthcheck 2>/dev/null | grep -q "$1"; then return 0; fi
+    # it keeps dying
+    if [ "$(systemctl show -P NRestarts tilde)" -ge 3 ]; then return 1; fi
+    sleep 1
+  done
+  return 1
+}
+
+last_words() {
+  echo "${1:0:7} didn't start. Its last words:" >&2
+  journalctl -u tilde -n 15 -o cat --no-pager >&2 || true
+}
+
+old=''
+main() {
+  local new release
+  if [ -L current ]; then old=$(basename "$(readlink current)"); fi
+  builder git fetch --quiet --depth 1 origin master
+  new=$(builder git rev-parse FETCH_HEAD)
+
+  if [ "$new" = "$old" ]; then
+    echo "Tilde is on the newest version (${old:0:7})."
+    return 0
+  fi
+  if [ "$new" = "$(cat bad-version 2>/dev/null)" ]; then
+    echo "Staying on ${old:0:7}: the newest version, ${new:0:7}, didn't start when it was tried." >&2
+    return 1
+  fi
+
+  builder git checkout --quiet --force --detach "$new"
+  release=releases/$new
+  if [ ! -e "$release/version.env" ]; then # which is written last
+    echo "Building Tilde ${new:0:7}."
+    builder deploy/build
+    # root's, so that Tilde can't change what it runs
+    rm -rf "$release"
+    mkdir -p "$release/units"
+    cp -r src/out/. "$release/"
+    cp src/deploy/{tilde.service,tilde-update.service,tilde-update.timer,tilde-update} "$release/units/"
+    echo "TILDE_VERSION=$new" >"$release/version.env"
+    # Every update builds from nothing: at night two minutes don't matter,
+    # and what each new Rust leaves behind would fill the disk.
+    builder rm -rf out target
+  fi
+  builder env TILDE_TTS_DIR="$ROOT/tts" scripts/setup-tts.sh ||
+    echo "Couldn't get Piper. Tilde speaks with espeak-ng until an update can." >&2
+
+  if [ -z "$old" ]; then
+    activate "$new"
+    if ! starts "$new"; then
+      last_words "$new"
+      systemctl stop tilde
+      rm current # not installed, so the next run tries again
+      return 1
+    fi
+    systemctl enable --quiet tilde
+    systemctl enable --quiet --now tilde-update.timer
+    echo "Tilde ${new:0:7} is running, and updates itself every night."
+    echo "Open http://$(hostname -I | cut -d' ' -f1):$(address | sed 's/.*://') in a browser. Any user name works."
+    return 0
+  fi
+
+  echo "Updating Tilde from ${old:0:7} to ${new:0:7}."
+  # whatever goes wrong from here on, the old one runs again
+  trap 'activate "$old" || true; systemctl start tilde' EXIT
+  systemctl stop tilde
+  player rm -rf "$DATA/before-update"
+  player mkdir -m 700 "$DATA/before-update"
+  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -exec cp -p -t "$DATA/before-update" {} +
+  activate "$new"
+  if starts "$new"; then
+    trap - EXIT
+    rm -f bad-version
+    # the version before this one stays; older ones go
+    find releases -mindepth 1 -maxdepth 1 ! -name "$new" ! -name "$old" -exec rm -rf {} +
+    echo "Tilde is now on ${new:0:7}."
+    return 0
+  fi
+
+  last_words "$new"
+  echo "$new" >bad-version
+  systemctl stop tilde
+  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -delete
+  player find "$DATA/before-update" -type f -exec mv -t "$DATA" {} +
+  activate "$old"
+  trap - EXIT
+  rm -rf "$release"
+  starts "$old"
+  echo "Back on ${old:0:7}, with your progress as it was." >&2
+  return 1
+}
+
+main "$@"
+exit

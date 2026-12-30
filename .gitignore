@@ -9,6 +9,7 @@ node_modules
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /target
+/out
 /data
 src-tauri/resources/*.db-shm
 src-tauri/resources/*.db-wal
@@ -17,3 +18,4 @@ src-tauri/gen/schemas
 # the word database is a release asset (see src-tauri/resources/content.db.pin)
 src-tauri/resources/content.db
 src-tauri/resources/content.db.part
+src-tauri/resources/content.db.replaced

@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# Installs Tilde in a throwaway Debian machine with nothing in it, the way
+# docs/SERVER.md says (its own `apt install` line included), and then gives
+# it updates: a good one, one that breaks the progress and dies, one that
+# doesn't build, and the one that fixes it. Run it before merging what
+# changes the server or this folder. Needs Podman or Docker, about 4 GB of
+# disk while it runs, and a few minutes, most of them for the real build.
+#
+#   deploy/test.sh          this folder's Tilde, built from nothing
+#   deploy/test.sh OUT      one that deploy/build has built already, in OUT;
+#                           quick, to try changes to the scripts here
+#
+# TILDE_TEST_BASE is the image to start from, if not Debian 13. Extra
+# arguments for the machine (a proxy, say) go in TILDE_TEST_RUN.
+set -euo pipefail
+
+if [ "${1:-}" != --inside ]; then
+  cd "$(dirname "$0")/.."
+  engine=$(command -v podman || command -v docker) || { echo "Needs Podman or Docker." >&2; exit 2; }
+  dir=$(mktemp -d)
+  machine=tilde-machine-$$
+  clean() {
+    "$engine" rm --force --volumes "$machine" >/dev/null 2>&1 || true
+    rm -rf "$dir"
+  }
+  trap clean EXIT
+
+  # the files as they are now, committed or not
+  mkdir "$dir/tilde"
+  git ls-files -coz --exclude-standard | while IFS= read -r -d '' file; do
+    if [ -e "$file" ]; then printf '%s\0' "$file"; fi
+  done | tar --null -T - -c | tar -x -C "$dir/tilde"
+  if [ -n "${1:-}" ]; then cp -r "$1" "$dir/out"; fi
+  chmod 755 "$dir"
+
+  # what a container template has and the image doesn't: an init
+  printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus hostname\nCMD ["/sbin/init"]\n' \
+    "${TILDE_TEST_BASE:-docker.io/library/debian:trixie}" | "$engine" build -t tilde-machine - >"$dir/log" 2>&1 || { cat "$dir/log" >&2; exit 1; }
+  options=(--privileged)
+  case $engine in *podman) options=(--systemd=always) ;; esac
+  # shellcheck disable=SC2086
+  "$engine" run -d --name "$machine" "${options[@]}" ${TILDE_TEST_RUN:-} -v "$dir:/test:ro" tilde-machine >/dev/null
+  comes_back() { # after the machine restarts
+    echo "--- The machine restarts"
+    "$engine" restart "$machine" >/dev/null
+    for _ in $(seq 30); do
+      if "$engine" exec "$machine" curl -fsS localhost:8080/healthz 2>/dev/null; then echo; return 0; fi
+      sleep 1
+    done
+    return 1
+  }
+  if "$engine" exec "$machine" /test/tilde/deploy/test.sh --inside && comes_back; then
+    echo "All good."
+  else
+    echo "FAILED. What the machine logged last:" >&2
+    "$engine" exec "$machine" journalctl -n 40 --no-pager >&2 || true
+    exit 1
+  fi
+  exit
+fi
+
+# From here on, inside the machine.
+
+URL=http://localhost:8080
+PASSWORD='un $ecreto: "largo" #1 \ `ñ`'
+SRC=/opt/tilde/src
+
+step() { echo "--- $*"; }
+fail() { echo "$*" >&2; exit 1; }
+origin() { git -C /srv/tilde -c user.name=test -c user.email=test@localhost "$@"; }
+publish() { # a new version on master, in $newest
+  origin add -A
+  origin commit -q --allow-empty -m "a version"
+  newest=$(origin rev-parse HEAD)
+}
+builds() { # what deploy/build does in the next version, instead of building
+  printf '#!/bin/sh\nset -e\nrm -rf out\nmkdir out\n%s\n' "$1" >/srv/tilde/deploy/build
+}
+call() { # call COMMAND [JSON]
+  curl -fsS -u "me:$PASSWORD" -H 'Content-Type: application/json' -d "${2:-"{}"}" "$URL/api/$1"
+}
+is_on() {
+  curl -fsS "$URL/healthz" | grep -q "\"$1\"" || fail "expected $1, got $(curl -sS "$URL/healthz")"
+}
+progress() { call word_detail '{"wordId":62}' | grep -q '"known":true' || fail "the progress is gone"; }
+started() { systemctl show -P ExecMainStartTimestampMonotonic tilde; }
+
+for _ in $(seq 30); do
+  case $(systemctl is-system-running 2>/dev/null || true) in running | degraded) break ;; esac
+  sleep 1
+done
+
+step "The packages docs/SERVER.md asks for"
+packages=$(sed -n 's/^apt install -y //p' /test/tilde/docs/SERVER.md)
+[ -n "$packages" ] || fail "no apt line in docs/SERVER.md"
+apt-get update -qq
+# shellcheck disable=SC2086
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $packages >/tmp/apt.log 2>&1 || { tail -20 /tmp/apt.log; fail "no packages"; }
+
+cp -r /test/tilde /srv/tilde
+git config --system --add safe.directory /srv/tilde
+git config --system --add safe.directory /srv/tilde/.git
+git init -q -b master /srv/tilde
+if [ -d /test/out ]; then builds 'cp -r /test/out/. out/'; fi
+publish
+first=$newest
+git clone -q --depth 1 file:///srv/tilde "$SRC"
+
+step "A first install that can't start: the port is taken"
+systemd-run --quiet --unit port node -e 'require("net").createServer().listen(8080)'
+if printf '%s\n' "$PASSWORD" other "$PASSWORD" "$PASSWORD" | "$SRC/deploy/install"; then fail "installed on a port that was taken"; fi
+[ -e "/opt/tilde/releases/$first" ] || fail "that was something else"
+[ ! -e /opt/tilde/current ] || fail "it counts as installed"
+systemctl stop port
+
+step "A first install"
+"$SRC/deploy/install" </dev/null
+is_on "$first"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $URL/)" = 401 ] || fail "no password was asked for"
+[ "$(stat -c '%a %U' /etc/tilde.env)" = "600 root" ] || fail "others can read the password"
+curl -fsS -u "me:$PASSWORD" "$URL/settings" | grep -q '<html lang="es"' || fail "no screens"
+systemctl is-enabled --quiet tilde tilde-update.timer || fail "won't start with the machine"
+systemctl is-active --quiet tilde-update.timer || fail "no nightly update"
+[ "$(stat -c %U "/proc/$(systemctl show -P MainPID tilde)")" = tilde ] || fail "runs as somebody else"
+call word_mark_known '{"wordId":62}' >/dev/null
+progress
+echo "disk in use, with Debian: $(du -shx --exclude=/test --exclude=/srv / 2>/dev/null | cut -f1)"
+
+step "Speech"
+tts=$(call tts_info)
+echo "$tts"
+# a quick try can do without the download
+[ -d /test/out ] || grep -q '"engine":"piper"' <<<"$tts" || fail "without Piper"
+call tts_speak '{"text":"¿De qué hablas?"}' | grep -q '^"UklGR' || fail "said nothing"
+
+step "Nothing to update"
+before=$(started)
+tilde-update
+[ "$before" = "$(started)" ] || fail "restarted for nothing"
+
+step "A new version, from the timer's service"
+builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
+publish
+second=$newest
+systemctl start tilde-update
+is_on "$second"
+progress
+
+step "A version that breaks the progress and dies"
+builds 'cp -r /opt/tilde/current/content.db /opt/tilde/current/web out/
+printf "#!/bin/sh\necho broken >/var/lib/tilde/tilde_user.db; rm -f /var/lib/tilde/tilde_user.db-*; echo cannot start; exit 1\n" >out/tilde-server
+chmod +x out/tilde-server'
+publish
+if tilde-update 2>&1 | tee /tmp/update.log; then fail "a broken version passed for an update"; fi
+grep -q "cannot start" /tmp/update.log || fail "didn't say why"
+is_on "$second"
+progress
+
+step "The same one again: left alone"
+before=$(started)
+if systemctl start tilde-update 2>/dev/null; then fail "a broken version passed for an update"; fi
+systemctl is-failed --quiet tilde-update || fail "nobody would notice"
+
+step "One that doesn't build: nothing touched"
+builds 'exit 7'
+publish
+if tilde-update; then fail "a version that doesn't build passed for an update"; fi
+[ "$before" = "$(started)" ] || fail "restarted for nothing"
+
+step "The version that fixes it"
+builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
+publish
+tilde-update
+is_on "$newest"
+progress
+[ "$(find /opt/tilde/releases -mindepth 1 -maxdepth 1 | wc -l)" = 2 ] || fail "old versions pile up"
+
+step "Crashed: started again"
+systemctl kill --signal KILL tilde
+sleep 1
+for _ in $(seq 30); do curl -fs "$URL/healthz" >/dev/null && break; sleep 1; done
+is_on "$newest"
+progress

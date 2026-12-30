@@ -77,7 +77,8 @@ in `crates/tilde-pipeline/src/sources.rs`.
    are kept but no longer shown. An `ERROR` about a word's id means stop.
 
 5. **If it is worth it**, build for real, test, publish, and commit the two
-   files that change:
+   files that change. `scripts/check.sh` comes after publishing: before, it
+   would swap the new database for the one the pin still names.
 
    ```sh
    cargo run --release -p tilde-pipeline

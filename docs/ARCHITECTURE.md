@@ -19,10 +19,11 @@ all on disk.
  │          placement, settings                              │
  │  lib/api.ts ── typed invoke() wrapper, 30 s timeout       │
  └────────────────────────────┬──────────────────────────────┘
-                              │ Tauri commands (JSON)
+          Tauri commands (JSON), or POST /api/<command> (JSON)
+          via src-tauri (desktop) or crates/tilde-server (web)
  ┌────────────────────────────▼──────────────────────────────┐
- │  Rust app (src-tauri/src)                                 │
- │  lib.rs      commands, AppState, startup                  │
+ │  Rust app (crates/tilde-app/src)                          │
+ │  lib.rs      commands, AppState, startup helpers          │
  │  session.rs  round generation, scoring, badges            │
  │  deck.rs     FSRS scheduling      content.rs  word lookup │
  │  db.rs       user DB + migrations backup.rs   zip backups │
@@ -42,7 +43,12 @@ all on disk.
 | Path | What it is |
 | --- | --- |
 | `src/` | The UI: SvelteKit in SPA mode (`adapter-static`, `ssr = false`) |
-| `src-tauri/` | The app crate (`tilde`): commands, state, the user database |
+| `src-tauri/` | The desktop shell (`tilde`): the window, and a Tauri command wrapping each `tilde-app` command |
+| `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
+| `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
+| `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
+| `Dockerfile` | The web shell as an image, to run by hand |
+| `scripts/check.sh` | Every CI check, on your machine |
 | `src-tauri/resources/content.db` | The word database, bundled; a release asset, not in git |
 | `src-tauri/resources/content.db.pin` | Which release holds this commit's `content.db`, and its sha256 |
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |
@@ -52,13 +58,14 @@ all on disk.
 | `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `tests/` | Frontend unit tests (`node --test`) |
-| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting |
+| `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting, and an install as a server |
 
 ## Runtime
 
 ### State and threads
 
-All app state is one `AppState` (`src-tauri/src/lib.rs`), managed by Tauri:
+All app state is one `AppState` (`crates/tilde-app/src/lib.rs`), managed by
+Tauri in the desktop app and shared by the request handlers in the server:
 
 - `content`: the open `content.db` (`ContentDb`), behind a mutex.
 - `user`: the open `tilde_user.db` connection, behind a mutex.
@@ -68,9 +75,11 @@ All app state is one `AppState` (`src-tauri/src/lib.rs`), managed by Tauri:
   memory only.
 - `app_dir`: the per-user data directory.
 
-Every command is `#[tauri::command(async)]`, so it runs on Tauri's thread
-pool. A slow command (speech, a large subtitle file, a backup) never blocks
-the window. Two rules keep this safe:
+Every command is a plain blocking function over `&AppState`. The desktop
+shell wraps each as `#[tauri::command(async)]`, so it runs on Tauri's
+thread pool; the server runs it with `spawn_blocking`. A slow command
+(speech, a large subtitle file, a backup) never blocks the window or other
+requests. Two rules keep this safe:
 
 - **Lock order is sessions → user → content.** A command that needs more
   than one lock takes them in that order. `backup_error` is a leaf: it is
@@ -634,18 +643,20 @@ every couple of weeks.
 
 About the Rust tests:
 
-- The command-level tests are in `src-tauri/src/tests.rs`. They drive the
-  real commands through Tauri's mock runtime, against the real `content.db`
-  and a temporary user DB, with speech switched off or a stand-in engine.
-- The smoke tests are in `src-tauri/tests/smoke.rs`.
+- The command-level tests are in `crates/tilde-app/src/tests.rs`. They call
+  the real commands on an `AppState`, against the real `content.db` and a
+  temporary user DB, with speech switched off or a stand-in engine.
+- The smoke tests are in `crates/tilde-app/tests/smoke.rs`.
 - The pipeline's tests use small inline fixtures and download nothing. They
   also read the real curation files, so a malformed row fails a test before
   it fails a build.
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
-crate, on every pull request and on `master`. Run the same checks locally
-before pushing.
+crate, on every pull request and on `master`. A second job installs Tilde as
+a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
+`scripts/check.sh` before pushing, with `--server` when the server or
+`deploy/` changed.
 
 ## Conventions
 
