@@ -49,8 +49,9 @@ git clone --depth 1 https://github.com/Tazwinator/Tilde /opt/tilde/src
 It asks you for a password, builds Tilde in a few minutes, and says where
 to open it. Any user name works.
 
-The time zone (yours; a new container is on UTC) decides when the day ends
-for your statistics, and when the night is for updates.
+The time zone (yours; a new container is on UTC) decides when a new day
+starts, at 04:00, for your reviews and your statistics, and when the night is
+for updates.
 
 ### What is where
 
@@ -77,7 +78,7 @@ systemctl start tilde-update          # update now, not tonight
 journalctl -u tilde-update            # what the updates did
 systemctl list-timers tilde-update    # when the next one is
 systemctl --failed                    # an update that failed is here
-tilde-update test-message             # try the messages to your phone
+/usr/local/sbin/tilde-update test-message   # try the messages to your phone
 curl localhost:8080/healthz           # which commit is running
 nano /etc/tilde.env                   # another password; then:
 systemctl restart tilde
@@ -138,9 +139,11 @@ TILDE_NTFY_TOPIC=...
 TILDE_NTFY_TOKEN=tk_...
 ```
 
-`tilde-update test-message` sends two messages, one from the updater and one
-from Tilde itself, or says what is wrong: 401 is a bad token, 403 a token
-with no right to the topic, and a timeout a firewall, or ntfy being down.
+`/usr/local/sbin/tilde-update test-message` sends two messages, one from the
+updater and one from Tilde itself, or says what is wrong: 401 is a bad token,
+403 a token with no right to the topic, and a timeout a firewall, or ntfy
+being down. The full path, because a shell from Proxmox's `pct enter` doesn't
+look in `/usr/local/sbin` and says "command not found" to the bare name.
 
 | When | Priority |
 | --- | --- |
@@ -243,7 +246,7 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 | --- | --- | --- | --- |
 | `TILDE_PASSWORD` | asked for | not set | What the browser asks for. Without it, anyone who can reach the port plays as you |
 | `TILDE_ADDR` | `0.0.0.0:8080` | `0.0.0.0:8080` | Where it listens |
-| `TZ` | the container's | UTC | Where the day ends for statistics, and the times on backups |
+| `TZ` | the container's | UTC | When a new day starts for reviews and statistics (04:00 there), and the times on backups |
 | `TILDE_DATA_DIR` | `/var/lib/tilde` | `/data` | Progress, backups and the speech cache |
 | `TILDE_CONTENT_DB` | `/opt/tilde/current/content.db` | `/opt/tilde/content.db` | The word database |
 | `TILDE_WEB_DIR` | `/opt/tilde/current/web` | `/opt/tilde/web` | The built screens |
