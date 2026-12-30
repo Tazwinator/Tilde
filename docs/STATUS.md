@@ -11,8 +11,9 @@ Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. There are grammar lessons, of which only the first is
-written. The sections below say what changed.
+keep being missed. There are grammar lessons and mini stories, and of each
+only the first is written: the plan has two stories for each of the three
+levels. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -105,6 +106,17 @@ are as they are.
 - **A tricky word is asked in two ways the day it is shown again**, although
   a word that has slipped is otherwise only read on that day. Its card has
   just been on the screen, and one way alone is easily learned by heart.
+- **A story is ready at 95 known words in 100**, names among them. Fewer,
+  and it is a puzzle more than a read. It is advice: any story can be opened.
+- **Reading a story grades no word.** It gives XP (20, and 10 for each
+  question answered right at once) and counts as time. Who follows a story
+  may still not know a given word in it, and who looked one up may.
+- **A wrong answer about a story costs nothing but its XP.** It shows the
+  sentence that answers the question, and the player picks again. So there is
+  no "No ha sido culpa mía" here: there is no mark to take back.
+- **Stories are written by Claude.** A second Claude reads each one for
+  Spanish that nobody in Spain would say, and LanguageTool checks it, by hand:
+  it needs Java, which the checks don't. No native speaker has read them.
 - **A sentence said aloud gets no marks.** Tilde can't tell a good *rr* from a
   bad one, and says nothing it doesn't know. The player hears both voices, one
   after the other, and is the judge. So it moves no review date either.

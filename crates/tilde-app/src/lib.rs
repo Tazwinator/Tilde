@@ -10,6 +10,7 @@ pub mod lessons;
 pub mod phrases;
 pub mod reading;
 pub mod session;
+pub mod stories;
 pub mod tenses;
 pub mod tts;
 
@@ -30,7 +31,7 @@ use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
-    TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText,
+    TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -83,6 +84,14 @@ impl AppState {
         *self.backup_error.locked() = Some(BackupProblem { message, at: deck::now() as i64 });
     }
 
+    /// The backup that everything played ends with.
+    fn back_up(&self, user: &Connection) {
+        match backup::write(user, &backup::folder(&self.app_dir), backup::Kind::Auto) {
+            Ok(_) => self.backup_worked(),
+            Err(e) => self.backup_failed(e),
+        }
+    }
+
     fn backup_folder(&self) -> BackupFolder {
         let mut folder = backup::describe(&self.app_dir);
         folder.last_error = self.backup_error.locked().clone();
@@ -109,6 +118,10 @@ struct EventMeta {
     words_known: i64,
     kind_label: String,
 }
+
+/// The events that are time spent on Spanish, as a condition on `events`: a
+/// session of any kind, or a story. Only the first two are sessions.
+const PRACTICE: &str = "kind IN ('session', 'sidecar', 'story')";
 
 // Helpers take the caller's `&Connection` rather than `&AppState`: commands
 // already hold the `state.user` lock, and `std::sync::Mutex` deadlocks if the
@@ -155,7 +168,7 @@ pub fn profile_get(state: &AppState) -> Profile {
         .unwrap_or(0);
     let days_since: i64 = conn
         .query_row(
-            "SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events WHERE kind IN ('session','sidecar')",
+            &format!("SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events WHERE {PRACTICE}"),
             [deck::now() as i64],
             |r| r.get(0),
         )
@@ -695,8 +708,10 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     // return-trip: played again after >= 7 days away
     let days_since: i64 = user
         .query_row(
-            "SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events
-             WHERE kind IN ('session','sidecar') AND ts < (SELECT MAX(ts) FROM events)",
+            &format!(
+                "SELECT CAST((?1 - MAX(ts)) / 86400 AS INTEGER) FROM events
+                 WHERE {PRACTICE} AND ts < (SELECT MAX(ts) FROM events)"
+            ),
             [deck::now() as i64],
             |r| r.get(0),
         )
@@ -745,10 +760,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     });
     summary.lesson = session.lesson.and_then(|lesson| finish_lesson(&user, &session, lesson));
     if played {
-        match backup::write(&user, &backup::folder(&state.app_dir), backup::Kind::Auto) {
-            Ok(_) => state.backup_worked(),
-            Err(e) => state.backup_failed(e),
-        }
+        state.back_up(&user);
     }
     summary
 }
@@ -880,6 +892,68 @@ pub fn lesson_start(state: &AppState, id: String) -> Result<SessionStart, String
     Ok(begin(state, SessionKind::Quick, None, Some(lesson), generated))
 }
 
+// --- stories ---
+
+/// The mini stories, easiest first, with how much of each the player knows.
+pub fn stories_list(state: &AppState) -> Vec<StoryInfo> {
+    let conn = state.user.locked();
+    let content = state.content.locked();
+    let (met, open, finished) = (deck::card_ids(&conn), tenses::open(&conn), stories::finished(&conn));
+    stories::all().iter().map(|story| story.info(&content, &met, open, finished.get(story.id).copied())).collect()
+}
+
+fn story(id: &str) -> Result<&'static stories::Story, String> {
+    stories::by_id(id).ok_or_else(|| "No existe esa historia.".into())
+}
+
+pub fn story_get(state: &AppState, id: String) -> Result<Story, String> {
+    let story = story(&id)?;
+    let conn = state.user.locked();
+    let content = state.content.locked();
+    let ids = story.ids(&content);
+    let finished = stories::finished(&conn).get(story.id).copied();
+    Ok(Story {
+        info: story.info(&content, &deck::card_ids(&conn), tenses::open(&conn), finished),
+        paragraphs: story.text(&ids),
+        words: ids.values().filter_map(|id| content.word(*id)).map(|w| hit(&conn, &w)).collect(),
+        questions: story.questions.clone(),
+        audio_available: state.tts.available(),
+    })
+}
+
+/// The player got to the end of a story, with so many of its questions
+/// answered right at once. It counts as time and XP, and grades no word: to
+/// follow a story says little about any one word in it.
+pub fn story_finish(state: &AppState, id: String, correct: usize, duration_ms: i64) -> Result<StoryDone, String> {
+    let story = story(&id)?;
+    let questions = story.questions.len();
+    let correct = correct.min(questions);
+    let xp = story.xp(correct);
+    let mut conn = state.user.locked();
+    let content = state.content.locked();
+    let now = deck::now() as i64;
+    let level_up = db::in_transaction(&mut conn, |tx| {
+        let before = total_xp(tx);
+        tx.execute(
+            "INSERT INTO finished(kind, id, ts, score) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![stories::KIND, story.id, now, correct as f64 / questions as f64],
+        )?;
+        let meta = serde_json::to_string(&EventMeta {
+            words_known: deck::counts(tx, content.word_ids()).2,
+            kind_label: stories::KIND.into(),
+        })
+        .unwrap_or_default();
+        tx.execute(
+            "INSERT INTO events(ts, kind, xp, duration_s, meta) VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![now, stories::KIND, xp, duration_ms.clamp(0, stories::MS_CAP) / 1000, meta],
+        )?;
+        Ok(session::level_up(before, total_xp(tx)))
+    })
+    .map_err(|e| db::user_error(&e))?;
+    state.back_up(&conn);
+    Ok(StoryDone { xp, level_up })
+}
+
 // --- placement ---
 
 pub fn placement_status(state: &AppState) -> Option<PlacementResult> {
@@ -992,6 +1066,16 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
         synonyms: content.synonyms(word_id),
         phrases: content.phrases_of(word_id, MOST_PHRASES),
     })
+}
+
+/// Gives the word a card, so that the sessions bring it up from now on. One
+/// that has a card keeps it as it is.
+pub fn word_add(state: &AppState, word_id: i64) -> Result<(), String> {
+    if !in_content(state, word_id) {
+        return Ok(());
+    }
+    let conn = state.user.locked();
+    deck::introduce(&conn, word_id).map_err(|e| db::user_error(&e))
 }
 
 pub fn word_mark_known(state: &AppState, word_id: i64) -> Result<(), String> {
@@ -1231,7 +1315,7 @@ pub fn stats_get(state: &AppState) -> StatsData {
     let conn = state.user.locked();
     let weeks: Vec<(i64, f64, i64)> = {
         let mut stmt = conn
-            .prepare("SELECT ts, duration_s, xp FROM events WHERE kind IN ('session','sidecar')")
+            .prepare(&format!("SELECT ts, duration_s, xp FROM events WHERE {PRACTICE}"))
             .unwrap();
         stmt.query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as f64, r.get(2)?)))
             .map(|rows| rows.filter_map(|r| r.ok()).collect())

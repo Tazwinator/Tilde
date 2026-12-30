@@ -17,8 +17,8 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 ```
  ┌───────────────────────── webview ─────────────────────────┐
  │  SvelteKit SPA (src/)                                     │
- │  routes: home, play, sidecar, explore, sentences, stats,  │
- │          placement, settings                              │
+ │  routes: home, play, sidecar, explore, grammar, stories,  │
+ │          sentences, stats, placement, settings            │
  │  lib/api.ts ── typed invoke() wrapper, 30 s timeout       │
  └────────────────────────────┬──────────────────────────────┘
           Tauri commands (JSON), or POST /api/<command> (JSON)
@@ -30,6 +30,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  deck.rs     FSRS scheduling      content.rs  word lookup │
  │  reading.rs  readable sentences   tenses.rs   verb tenses │
  │  lessons.rs  grammar lessons      (texts in lessons/)     │
+ │  stories.rs  mini stories                                 │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -49,6 +50,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `src/` | The UI: SvelteKit in SPA mode (`adapter-static`, `ssr = false`) |
 | `src-tauri/` | The desktop shell (`tilde`): the window, and a Tauri command wrapping each `tilde-app` command |
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
+| `crates/tilde-app/stories/` | The mini stories, a text file each |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
@@ -142,8 +144,9 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Unfair questions | `disputed_list`, `disputed_remove` |
 | Verb tenses | `tenses_list`, `tense_open`, `tense_check_start` |
 | Grammar lessons | `lessons_list`, `lesson_get`, `lesson_start` |
+| Stories | `stories_list`, `story_get`, `story_finish` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
-| Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
+| Words | `word_search`, `phrase_search`, `word_detail`, `word_add`, `word_mark_known`, `word_reset` |
 | Speech | `tts_speak`, `tts_info` |
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
@@ -155,7 +158,7 @@ Their argument and result types live in `crates/tilde-core/src/types.rs`
 drift apart: `round_wire_format_matches_contract_ts` for the `Round`
 variants, and `stats_word_and_sentence_wire_formats_match_contract_ts` for
 `WordHit`, `SentencePage`, `StatsData`, `SessionSummary`, `TenseList`,
-`Disputed`, `BackupFolder` and the like.
+`Story`, `Disputed`, `BackupFolder` and the like.
 
 Where there is nothing to say yet, the wire says `null` and not a zero that
 would read as an answer: `StatsData.accuracyAllTime` is null until a round
@@ -239,9 +242,9 @@ progress is in this one file, which is why backups are simple.
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
 | `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id), set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) and what the grammar lessons teach (`grammar`, by the name of the point in the lesson's file) |
 | `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
-| `events` | One row per session: XP, seconds played, kind. Total XP is `SUM(xp)` |
+| `events` | One row per session, and per story read to its end: XP, seconds played, kind. Total XP is `SUM(xp)`; `PRACTICE` in `lib.rs` says which kinds are time spent on Spanish |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
-| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check or a lesson opened it. One of kind `lesson` means that lesson is finished. It is there for stories too |
+| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check or a lesson opened it. One of kind `lesson` means that lesson is finished. One of kind `story` is a story read to its end, with the share of its questions answered right at once |
 | `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
@@ -578,6 +581,64 @@ alone.
   - "No lo sé" is sent as a miss. "Empiezo de cero" skips the questions and
     submits no answers, so nothing is marked.
 
+## Stories
+
+A mini story is a text file in `crates/tilde-app/stories/`, compiled in and
+read once per run (`stories.rs`). It is written for a player who has met
+about its `level` of words, in the order in which words are taught: 150, 500
+or 1,200. `tests/stories.rs` holds every file to what the player is promised:
+
+- 95 in 100 of its words are among those first ones, names included;
+- it is 150 to 400 words long, and uses only the tenses it names;
+- every form belongs to the dictionary word it is filed under;
+- three questions of three options, each answered by a sentence of the text.
+
+What an automatic test can't tell is whether it is good Spanish: a story is
+read by somebody else, and run through LanguageTool by hand, before it goes in.
+
+```
+title: ¿Eres tú, hijo?            every Spanish line has its English under it
+= Is that you, son?
+about: Todas las noches, …
+= Every night, …
+level: 150
+tenses: presente                  comma-separated, the keys of tenses.rs
+
+-- story
+Pero la mujer vuelve a llamar.    a sentence; an empty line starts a paragraph
+= But the woman calls again.
+~ vuelve a llamar: calls again    what these words mean here, where the
+                                  dictionary's answer would mislead
+> ir: fue                         only in this sentence, "fue" is from "ir"
+
+-- questions
+¿Por qué llama Carmen a Luis?
+= Why does Carmen call Luis?
++ Porque está sola.               the right one; "-" is a wrong one
+= Because she is alone.
+@ —Porque estoy sola, Luis.       the sentence that answers it, word for word
+
+-- words
+volver: vuelve                    a dictionary word: its forms in this story
+-: Luis Carmen                    names
+```
+
+(The remarks on the right are not part of a file; a line that starts with `#`
+is a comment.) The words are listed by hand, because a form can be several
+words: *vino* is wine, or somebody came. A form that is a dictionary word
+itself, and is that word here, needs no line. The parser names the line of
+anything it doesn't understand.
+
+**When a story is worth reading.** `stories_list` counts how many of a
+story's words the player has a card for. From 95 in 100, and with its tenses
+open, it is `ready`: Home proposes it, until it has been read. Below that the
+list says what is missing, and "Abrir de todos modos" opens it.
+
+**What reading earns.** `story_finish` writes a row in `finished` and one in
+`events`, for its XP and its time (at most 20 minutes). It grades no card: to
+follow a story says little about any one word of it. A word the player adds
+while reading gets a card like any other (`word_add`).
+
 ## Speech
 
 `tts.rs` speaks with Piper and the `es_ES-davefx-medium` voice when
@@ -687,6 +748,8 @@ deletes it in one transaction.
 | `/play?lesson=` | The questions of a grammar lesson, on the same page |
 | `/grammar` | "Gramática": the lessons, and the verb tenses: what each is for, which are open, and the ways to open one |
 | `/grammar/lesson?id=` | A grammar lesson to read |
+| `/stories` | "Historias": the mini stories, and how many of its words the player knows of each |
+| `/stories?id=` | One story, on the same page: the text, what a tapped word means, reading aloud, and the questions |
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences |
 | `/stats` | Minutes, XP and vocabulary over time |
@@ -706,6 +769,8 @@ Shared pieces in `src/lib/`:
 | `components/EnglishButton.svelte` | "EN": shows the English of a Spanish explanation, and hides it again |
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
+| `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
+| `readAloud.ts` | Reads a text aloud sentence by sentence, from where it was stopped |
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
@@ -947,7 +1012,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses and the lessons, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons and the stories, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:
@@ -956,7 +1021,7 @@ About the Rust tests:
   the real commands on an `AppState`, against the real `content.db` and a
   temporary user DB, with speech switched off or a stand-in engine. Those of
   one screen or feature are in `tests/`, among them the simulated month
-  (`progression.rs`).
+  (`progression.rs`) and the checks of the story files (`stories.rs`).
 - In tests, every `ContentDb` over the same file shares one `ReadingIndex`: a
   debug build takes seconds to make it.
 - The smoke tests are in `crates/tilde-app/tests/smoke.rs`.
@@ -1006,6 +1071,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
 | A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
+| A new story | A file in `crates/tilde-app/stories/` and its line in `FILES` (`stories.rs`), then `cargo test -p tilde-app --lib stories`. `cargo test -p tilde-app --lib -- stories::show --ignored --nocapture` prints the words outside its level, and what a tap on each word says |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |

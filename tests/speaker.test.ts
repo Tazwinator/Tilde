@@ -36,12 +36,10 @@ const { startClip, unlockSpeaker } = await import("../src/lib/speaker.ts");
 const { createClipPlayer } = await import("../src/lib/clipPlayer.ts");
 
 test("after one tap anywhere, every clip starts by itself on an iPhone", async () => {
-  const ends = [];
-  startClip("cero", (heard) => ends.push(heard));
+  startClip("cero");
   const [el] = phone.elements;
   assert.equal(el.paused, true, "nobody has tapped yet, and that is no error");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(ends, [false], "whoever waits for the end is told that nothing was heard");
 
   tap(unlockSpeaker);
   assert.equal(el.paused, true, "the tap itself makes no sound");
@@ -83,4 +81,23 @@ test("two voices in turn need no tap between them", () => {
   el.onended();
   assert.deepEqual(playing, [0, 1, null]);
   assert.equal(phone.elements.length, 1);
+});
+
+test("whoever starts a clip hears when it is over, unless another took its place", async () => {
+  tap(unlockSpeaker);
+  const [el] = phone.elements;
+  const heard = [];
+  startClip("uno", (whole) => heard.push(["uno", whole]));
+  startClip("dos", (whole) => heard.push(["dos", whole]));
+  el.onended();
+  assert.deepEqual(heard, [["dos", true]]);
+});
+
+test("a clip that the browser refuses is over at once", async () => {
+  phone.elements.length = 0;
+  const fresh = await import("../src/lib/speaker.ts?fresh");
+  const heard = [];
+  fresh.startClip("uno", (whole) => heard.push(whole));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(heard, [false]);
 });
