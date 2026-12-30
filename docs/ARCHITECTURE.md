@@ -10,7 +10,9 @@ Tilde is a desktop app with no server. A [Tauri 2](https://tauri.app/) shell
 written in Rust hosts a web UI (SvelteKit and Svelte 5) in the system
 webview, and the two talk only through Tauri commands. Nothing goes over the
 network at runtime: the dictionary, the example sentences and the voice are
-all on disk.
+all on disk. The one exception is the web shell, when it is told of an ntfy
+server: it sends the player's phone a message if their progress or its
+backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 
 ```
  ┌───────────────────────── webview ─────────────────────────┐
@@ -705,12 +707,14 @@ every couple of weeks.
 | What goes wrong | What happens |
 | --- | --- |
 | `content.db` missing or damaged | A native dialog, then the app exits; progress untouched |
-| User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is |
+| User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is. On a server the log says it, and a message to the player's phone |
 | User DB from a newer Tilde | Refused, with a message; the file is left as it is |
 | User DB from an older Tilde, and no room for a copy of it | Tilde doesn't start and says why; the file is left as it is |
 | Tilde is started twice | The window already open comes forward; failing that, the lock file refuses the second one with a dialog |
 | A write fails (full disk, busy file, damage) | Nothing of the command is saved, the player is told why in plain words, and the round or action can be tried again. `session_finish` is the exception: its summary always comes |
-| An automatic backup fails | Play goes on; Settings shows why until a backup works |
+| An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
+| A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
+| ntfy doesn't answer | The log says so, and nothing waits for it |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
 | A command never answers | The UI gives up after 30 s and shows an error |

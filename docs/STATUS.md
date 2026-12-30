@@ -263,6 +263,14 @@ Decisions, and the reason for each:
   wherever the repository is.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
+- **Messages to the player's phone are for what they need to know**: an
+  update that failed or arrived, and trouble with the progress file or its
+  backups. No reminders, words to review or weekly summaries, because Tilde
+  promises no guilt mechanics. The ones about updates are silent, as they
+  come at night, unless Tilde is down. In simple Spanish with the English
+  under it, because something is wrong and has to be understood.
+- **The updater sends its messages itself**, with curl from a script, and
+  not through `tilde-server`, which may be what doesn't start.
 - **`index.html` is `no-store`**, not `no-cache`: after going back to an
   older version, a check by date would answer "not modified" and leave the
   browser on pieces that are gone.

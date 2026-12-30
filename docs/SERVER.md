@@ -77,6 +77,7 @@ systemctl start tilde-update          # update now, not tonight
 journalctl -u tilde-update            # what the updates did
 systemctl list-timers tilde-update    # when the next one is
 systemctl --failed                    # an update that failed is here
+tilde-update test-message             # try the messages to your phone
 curl localhost:8080/healthz           # which commit is running
 nano /etc/tilde.env                   # another password; then:
 systemctl restart tilde
@@ -100,6 +101,9 @@ Every night at about 05:00 it fetches `master`. If there is something new:
 An update cuts off a session that is being played. What was already
 answered is saved, and the page says what happened.
 
+What an update does comes with the version that is being replaced: a change
+to `deploy/tilde-update` works from the update after the one that brings it.
+
 To go back a version by hand: `git revert` on `master` and update.
 
 That can't undo a version that changed how your progress is stored (one
@@ -118,6 +122,45 @@ runuser -u tilde-build -- git -C /opt/tilde/src remote set-url origin <url>
 
 The word database still comes from GitHub then: the address is in
 `scripts/fetch-content-db.sh`.
+
+### Messages to your phone
+
+Tilde can tell your phone what you would otherwise have to look for in the
+log, through an [ntfy](https://ntfy.sh) server of your own. Put these in
+`/etc/tilde.env`, the address without the topic, and then
+`systemctl restart tilde`:
+
+```sh
+TILDE_NTFY_URL=http://ntfy.example
+TILDE_NTFY_TOPIC=...
+TILDE_NTFY_TOKEN=tk_...
+```
+
+`tilde-update test-message` sends two messages, one from the updater and one
+from Tilde itself, or says what is wrong: 401 is a bad token, 403 a token
+with no right to the topic, and a timeout a firewall, or ntfy being down.
+
+| When | Priority |
+| --- | --- |
+| An update failed, and Tilde still runs | 2, silent |
+| An update failed, and Tilde doesn't run | 4, loud |
+| An update brought a new version, with the titles of what was merged; or updates work again after failing | 2, silent |
+| The progress file was damaged at a start, and whether a backup took its place | 3, normal |
+| The automatic backup after a session failed | 3, normal |
+
+- An update that fails is told once for each version and each reason, not
+  every night, until one goes well. A failing backup is told once until one
+  works, or until Tilde restarts.
+- Only updates that systemd runs send a message: the nightly one and
+  `systemctl start tilde-update`. If you run `tilde-update` by hand, you are
+  looking at what it says.
+- If one of the three settings is missing, nothing is sent. If a message
+  can't be sent, the log says so (`journalctl -u tilde -u tilde-update`) and
+  everything else goes on.
+- There are no reminders to practise, and there won't be: no streaks, goals
+  or guilt.
+- Tilde's own messages, the last two, need an `http://` address: it is built
+  without TLS.
 
 ## With Docker or Podman, by hand
 
@@ -176,6 +219,9 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 | `TILDE_WEB_DIR` | `/opt/tilde/current/web` | `/opt/tilde/web` | The built screens |
 | `TILDE_TTS_DIR` | `/opt/tilde/tts` | `/opt/tilde/tts` | Piper and its voice |
 | `TILDE_VERSION` | the commit | not set | What `/healthz` and the log call this version |
+| `TILDE_NTFY_URL` | not set | not set | The address of an ntfy server, without the topic, for [messages to your phone](#messages-to-your-phone) |
+| `TILDE_NTFY_TOPIC` | not set | not set | The topic they go to |
+| `TILDE_NTFY_TOKEN` | not set | not set | A token that may write to it. Without all three, nothing is sent |
 
 ## Working on it
 
@@ -199,4 +245,4 @@ beside its wrapper in `src-tauri`; a test fails if it is missing.
 `scripts/check.sh --server` installs Tilde in a throwaway Debian 13
 machine, with the commands above (`deploy/test.sh`), and gives it an
 update, a version that breaks the progress and dies, and the one that fixes
-it. It needs Podman or Docker.
+it, with a stand-in for ntfy. It needs Podman or Docker.
