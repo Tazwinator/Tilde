@@ -354,6 +354,20 @@ impl ContentDb {
             .ok()
     }
 
+    /// The ids of the example sentences with these numbers on Tatoeba, by
+    /// number. One that the dictionary doesn't have is left out.
+    pub fn by_tatoeba_number(&self, numbers: impl Iterator<Item = i64>) -> HashMap<i64, i64> {
+        let wanted: HashSet<i64> = numbers.collect();
+        // read through once: there is no index on `reference`
+        self.conn
+            .prepare("SELECT CAST(reference AS INTEGER), id FROM sentences WHERE source = 'tatoeba'")
+            .and_then(|mut stmt| {
+                let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.filter(|row| !matches!(row, Ok((number, _)) if !wanted.contains(number))).collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// What an example sentence says, in Spanish and in English.
     pub fn sentence(&self, sentence_id: i64) -> Option<(String, String)> {
         self.conn

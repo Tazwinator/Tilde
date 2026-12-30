@@ -3,13 +3,7 @@
 //
 // The Spanish is there to be read by somebody who is learning it: short
 // sentences, common words. The English is what a tap on "EN" shows.
-import type { TenseInfo, TenseList } from "./contract";
-
-/** A text and its English. */
-export interface Bilingual {
-  es: string;
-  en: string;
-}
+import type { Bilingual, TenseInfo, TenseList } from "./contract";
 
 export interface TenseText {
   name: Bilingual;

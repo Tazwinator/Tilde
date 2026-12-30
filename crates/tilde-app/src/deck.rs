@@ -266,6 +266,13 @@ pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec
         .unwrap_or_default()
 }
 
+/// What is due now of one kind of `items`, by key, the longest due first.
+pub fn due_items(conn: &Connection, kind: &str) -> Vec<String> {
+    conn.prepare("SELECT key FROM items WHERE kind = ?1 AND due_ts <= ?2 ORDER BY due_ts")
+        .and_then(|mut stmt| stmt.query_map(rusqlite::params![kind, now()], |r| r.get(0))?.collect())
+        .unwrap_or_default()
+}
+
 /// The `limit` cards due soonest, due yet or not.
 pub fn learning_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
     let mut stmt = conn

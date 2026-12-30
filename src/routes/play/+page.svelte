@@ -8,9 +8,11 @@
   const requested = $derived(page.url.searchParams.get("kind"));
   // the check of a verb tense, from Gramática
   const tense = $derived(page.url.searchParams.get("tense"));
+  // the questions of a grammar lesson, from the lesson
+  const lesson = $derived(page.url.searchParams.get("lesson"));
   let run = $state(0);
 </script>
 
-{#key `${requested}|${tense}|${run}`}
-  <PlaySession {requested} {tense} onAgain={() => (run += 1)} />
+{#key `${requested}|${tense}|${lesson}|${run}`}
+  <PlaySession {requested} {tense} {lesson} onAgain={() => (run += 1)} />
 {/key}

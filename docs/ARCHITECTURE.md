@@ -29,6 +29,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  session/    round generation, scoring, badges            │
  │  deck.rs     FSRS scheduling      content.rs  word lookup │
  │  reading.rs  readable sentences   tenses.rs   verb tenses │
+ │  lessons.rs  grammar lessons      (texts in lessons/)     │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -140,6 +141,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Play | `session_start`, `round_submit`, `round_undo`, `session_finish` |
 | Unfair questions | `disputed_list`, `disputed_remove` |
 | Verb tenses | `tenses_list`, `tense_open`, `tense_check_start` |
+| Grammar lessons | `lessons_list`, `lesson_get`, `lesson_start` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
 | Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
 | Speech | `tts_speak`, `tts_info` |
@@ -235,11 +237,11 @@ progress is in this one file, which is why backups are simple.
 | Table | Holds |
 | --- | --- |
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
-| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id) and set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) |
+| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id), set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) and what the grammar lessons teach (`grammar`, by the name of the point in the lesson's file) |
 | `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
 | `events` | One row per session: XP, seconds played, kind. Total XP is `SUM(xp)` |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
-| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check opened it. It is there for lessons and stories too |
+| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check or a lesson opened it. One of kind `lesson` means that lesson is finished. It is there for stories too |
 | `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
@@ -293,7 +295,8 @@ when the next session ends.
    **`tense_check_start`** starts the check of a verb tense: five
    conjugation rounds that grade nothing (`session::tense_check`). To the
    rest of the app it is a quick session; `session_finish` opens the tense
-   if at most one answer was wrong.
+   if at most one answer was wrong. **`lesson_start`** starts the ten
+   questions of a grammar lesson in the same way, but those are graded.
 
 2. **Audio** in generated rounds is cache-only, so generation never waits
    for a speech engine. Texts that aren't cached yet are synthesised in
@@ -419,6 +422,41 @@ to both.
   level estimate, Explore and the stats all use it. `deck::mark_known`
   (placement, "Marcar como conocida", "Ya me la sé") only ever strengthens
   a card.
+
+### Grammar lessons
+
+A lesson (`lessons.rs`) is half a screen of simple Spanish, with the English
+of each paragraph a tap away, and ten questions. A question that is missed
+says why its answer is the right one. There is one lesson so far, *ser o
+estar*.
+
+- **A lesson is a text file** in `crates/tilde-app/lessons/`, built into the
+  app. The top of `lessons.rs` says how one is written. `lessons::FILES`
+  lists them in the order to take them in.
+- **A question is a sentence of the word database**, by its number on
+  Tatoeba, with its gap, three wrong answers and the reason written by hand.
+  That is how Tilde knows who can read it: the rule for sentences below
+  holds for these too.
+- **A lesson is ready when the player can read ten of its questions**; for
+  *ser o estar* that takes about 130 words. Home proposes it then. Until
+  then Gramática says how many they can read, and "Abrir de todos modos"
+  opens it all the same. The questions are picked by point in turn, the
+  readable ones first (`session/grammar.rs`).
+- **What it teaches comes back.** Each heading in a file is a point
+  (`ser-que-es`), with review dates of its own in `items`. When a point is
+  due, an ordinary session asks one of its questions, among the games: one
+  or two a session at most, and only one the player can read. No word is
+  graded by it. A point keeps its name, or players lose its dates.
+- **Playing it to the end finishes it**, however it went: `session_finish`
+  adds a row to `finished`, and opens the tense the lesson is about, if its
+  file names one (`opens:`).
+
+`tests/lessons.rs` reads every file against the word database: the sentences
+and their English are there word for word, the wrong answers are forms that
+exist, and the Spanish keeps to the 1,500 commonest words and the tenses
+that are open. It can't tell whether a rule is true: a lesson's rules are
+compared with two published grammars, and somebody who hasn't seen the key
+answers its questions, before it goes in.
 
 ### Which sentences are shown
 
@@ -631,7 +669,9 @@ deletes it in one transaction.
 | `/sidecar` | "Modo secundario": a dimmed quiz on words already met, to run next to a film and answer by keyboard or by touch. A page of the main window without the app chrome, not a window of its own |
 | `/placement` | The placement quiz, which the player can skip |
 | `/play?tense=` | The check of a verb tense, on the same page |
-| `/grammar` | "Gramática": the verb tenses, what each is for, which are open, and the two ways to open one |
+| `/play?lesson=` | The questions of a grammar lesson, on the same page |
+| `/grammar` | "Gramática": the lessons, and the verb tenses: what each is for, which are open, and the ways to open one |
+| `/grammar/lesson?id=` | A grammar lesson to read |
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences |
 | `/stats` | Minutes, XP and vocabulary over time |
@@ -647,9 +687,10 @@ Shared pieces in `src/lib/`:
 | `errors.svelte.ts` | The error toast in `+layout.svelte` |
 | `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds |
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
-| `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened |
+| `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened; after a question about grammar, also why its answer is right |
 | `components/EnglishButton.svelte` | "EN": shows the English of a Spanish explanation, and hides it again |
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
+| `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
 | `defs.ts` | Which meaning of a word is shown under the definitions setting, the Spanish names of the parts of speech and of the kinds of round, and smaller type for long texts |
@@ -872,7 +913,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses and the lessons, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:
@@ -930,6 +971,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |
 | A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
+| A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |

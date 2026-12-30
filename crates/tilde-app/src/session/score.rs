@@ -172,5 +172,6 @@ pub fn session_summary(
         new_badges: badges,
         best_combo: session.best_combo,
         tense_check: None,
+        lesson: None,
     }
 }

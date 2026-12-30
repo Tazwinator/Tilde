@@ -101,6 +101,11 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    git add src-tauri/resources/content.db.pin crates/tilde-pipeline/sources.tsv crates/tilde-pipeline/curation/word_ids.tsv
    ```
 
+   If `every_question_is_a_sentence_of_the_dictionary` fails, Tatoeba has
+   changed or dropped a sentence that a grammar lesson asks about. The
+   message says which: put its new text in the file in
+   `crates/tilde-app/lessons/`, or take the question out.
+
 6. **Add a line below either way**, so the next person knows when it was last
    looked at.
 

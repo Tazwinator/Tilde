@@ -34,6 +34,10 @@ on two evidence-based ideas:
   then hear it, then write with it. The tenses open one by one in
   "Gramática": with five questions if you know it already, or because you
   say so.
+- **Grammar lessons** — half a screen of simple Spanish with the English a
+  tap away, then ten questions, and a wrong answer says why. What a lesson
+  taught comes back in your sessions days later. One so far: *ser* or
+  *estar*.
 - **El or la, and set phrases** — the article of nouns you know, most of all
   the ones that break the rule (*la mano*, *el problema*), and phrases such as
   *darse cuenta*, once you have met the words in them. A few come up in every

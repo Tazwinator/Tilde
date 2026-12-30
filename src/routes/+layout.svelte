@@ -56,7 +56,7 @@
   const activeIdx = $derived.by(() => {
     const p = page.url.pathname;
     if (p.startsWith("/play")) return 1;
-    const idx = NAV.findIndex((n) => n.href === p);
+    const idx = NAV.findIndex((n) => p === n.href || p.startsWith(`${n.href}/`));
     return idx === -1 ? 0 : idx;
   });
 
