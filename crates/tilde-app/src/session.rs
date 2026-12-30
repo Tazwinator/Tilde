@@ -19,6 +19,9 @@ pub fn to_hit(w: &WordCard, known: bool, in_deck: bool) -> tilde_core::types::Wo
         gloss_en: w.gloss_en.clone(),
         gloss_es: w.gloss_es.clone(),
         level: w.level.clone(),
+        article: w.article.clone(),
+        gender: w.gender.clone(),
+        ipa: w.ipa.clone(),
         known,
         in_deck,
     }
@@ -380,6 +383,8 @@ fn gen_reviews(ctx: &mut GenCtx, n: usize) -> (Vec<Round>, Vec<&'static str>) {
                 word_id: wid,
                 es: w.lemma.clone(),
                 en: gloss_of(&w, &ctx.definition_lang),
+                article: w.article.clone(),
+                gender: w.gender.clone(),
                 example_es: sentences.first().map(|s| s.es.clone()),
                 example_en: sentences.first().and_then(|s| s.en.clone()),
                 audio_base64: ctx.audio(&w.lemma),
@@ -615,6 +620,8 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind) -> (Vec<Round>, Vec<&'static s
                 word_id: wid,
                 es: w.lemma.clone(),
                 en: gloss_of(&w, &ctx.definition_lang),
+                article: w.article.clone(),
+                gender: w.gender.clone(),
                 example_es: sentences.first().map(|s| s.es.clone()),
                 example_en: sentences.first().and_then(|s| s.en.clone()),
                 audio_base64: ctx.audio(&w.lemma),
@@ -744,10 +751,9 @@ fn cloze_round(ctx: &mut GenCtx, id: i64, w: &WordCard, example: &Example) -> Op
         }
         // A word the translation names fits the gap as well as the answer
         // does: "completamente" where it says "completely" for "totalmente".
-        // (A meaning with a note in brackets is not something a sentence says.)
         let named = gloss_parts(d.gloss_en.as_deref()).iter().any(|meaning| {
             let phrase = spaced_words(meaning);
-            !meaning.contains('(') && !phrase.trim().is_empty() && said.contains(&phrase)
+            !phrase.trim().is_empty() && said.contains(&phrase)
         });
         if named {
             continue;
@@ -1287,7 +1293,7 @@ mod tests {
     /// An example sentence as the dictionary hands it over: `form` is the
     /// token it is linked to its word by.
     fn example(es: &str, en: Option<&str>, form: &str) -> Example {
-        Example { id: 0, es: es.into(), en: en.map(String::from), form: form.into() }
+        Example { id: 0, es: es.into(), en: en.map(String::from), form: form.into(), author: None }
     }
 
     #[test]
@@ -1334,9 +1340,9 @@ mod tests {
                  INSERT INTO forms(form, word_id, tag) VALUES ('{lemma}', {id}, ''), ('{lemma}s', {id}, 'plural'), ('{masculine}', {id}, 'masculine');"
             );
         }
-        rows += "INSERT INTO sentences(id, es, en) VALUES
-                   (1, 'Mi padre y mi madre.', 'My father and my mother.'),
-                   (2, 'Los padres y las madres.', 'The fathers and the mothers.');
+        rows += "INSERT INTO sentences(id, es, en, source, reference) VALUES
+                   (1, 'Mi padre y mi madre.', 'My father and my mother.', 'tatoeba', '101'),
+                   (2, 'Los padres y las madres.', 'The fathers and the mothers.', 'tatoeba', '102');
                  INSERT INTO sentence_links(sentence_id, word_id, form, quality) VALUES (1, 1, 'madre', 0), (2, 1, 'madres', 0);";
         let content = ContentDb::scratch(&rows);
         with_ctx_over(&content, "en", Tts::off, |ctx| {
@@ -1551,21 +1557,15 @@ mod tests {
             }
             assert!(with_a_twin > 0, "no common word sounds like another: nothing was tested");
 
-            // Words short of others of their own class, which get wrong
-            // answers from other classes: their twins among them.
-            let mut would_be_offered = 0;
-            for (heard, twin) in [("sí", "si"), ("el", "él")] {
+            // even a twin that is the first word to come to mind
+            for (heard, twin) in [("sí", "si"), ("el", "él"), ("quien", "quién")] {
                 let w = word(ctx.content, heard);
-                let nearest = ctx.content.distractor_candidates(&w, 3);
-                would_be_offered += usize::from(nearest.iter().any(|d| d.lemma == twin));
-                for _ in 0..20 {
-                    let (round, _) = listen_round(ctx, 0, &w);
-                    let (options, answer) = options_of(&round);
-                    assert_eq!((options.len(), options[answer].as_str()), (4, heard));
-                    assert!(!options.iter().any(|o| o == twin), "{heard}: {options:?}");
-                }
+                let mut candidates = vec![word(ctx.content, twin)];
+                candidates.extend(ctx.content.distractor_candidates(&w, 40));
+                let (options, answer) = options_from(&w, candidates, Shown::Heard, "en");
+                assert_eq!((options.len(), options[answer as usize].as_str()), (4, heard));
+                assert!(!options.iter().any(|o| o == twin), "{heard}: {options:?}");
             }
-            assert!(would_be_offered > 0, "neither twin is among the nearest words any more: pick another pair");
         });
     }
 
@@ -1635,6 +1635,9 @@ mod tests {
             gloss_en: Some(gloss_en.into()),
             gloss_es: gloss_es.map(String::from),
             level: "A1".into(),
+            article: None,
+            gender: None,
+            ipa: None,
         }
     }
 
@@ -1829,14 +1832,14 @@ mod tests {
             };
             assert_eq!(sentence_en, "I have a very big dog.");
 
-            // "completamente" would fit as well, and the translation says so
-            let totalmente = word(ctx.content, "totalmente");
-            let es = "Estaba totalmente agotado.";
-            let (unnamed, answer) = cloze_options(ctx, &totalmente, es, "He was utterly worn out.", "totalmente").unwrap();
-            assert_eq!(answer, "totalmente");
-            assert!(unnamed.iter().any(|o| o == "completamente"), "completamente is no distractor of totalmente any more: pick another pair");
-            let named = cloze_options(ctx, &totalmente, es, "He was completely worn out.", "totalmente");
-            assert!(!named.unwrap().0.iter().any(|o| o == "completamente"));
+            // "inmediatamente" would fit as well, and the translation says so
+            let rapidamente = word(ctx.content, "rápidamente");
+            let es = "Vino rápidamente a casa.";
+            let (unnamed, answer) = cloze_options(ctx, &rapidamente, es, "He came home at speed.", "rápidamente").unwrap();
+            assert_eq!(answer, "rápidamente");
+            assert!(unnamed.iter().any(|o| o == "inmediatamente"), "inmediatamente is no distractor of rápidamente any more: pick another pair");
+            let named = cloze_options(ctx, &rapidamente, es, "He came home immediately.", "rápidamente");
+            assert!(!named.unwrap().0.iter().any(|o| o == "inmediatamente"));
 
             // the same for whichever words are offered: name one, and it goes
             for lemma in ["totalmente", "casa", "grande", "comer"] {
@@ -1846,7 +1849,7 @@ mod tests {
                 for d in options.iter().filter(|o| **o != lemma) {
                     let meaning = gloss_parts(word(ctx.content, d).gloss_en.as_deref())
                         .into_iter()
-                        .find(|m| !m.contains('('))
+                        .next()
                         .unwrap();
                     // as a whole word or phrase, whatever is around it...
                     let en = format!("They say \"{}\"; is that the word?", meaning.to_uppercase());

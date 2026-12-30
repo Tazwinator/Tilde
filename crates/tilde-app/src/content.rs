@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
-use tilde_core::types::{ConjRow, WordCard};
+use tilde_core::types::{ConjRow, Phrase, SynonymGroup, WordCard, WordLink};
 
 pub struct ContentDb {
     pub conn: Connection,
@@ -15,6 +15,11 @@ pub struct ContentDb {
 /// disagree about which words those are.
 const TEACHABLE: &str = "(gloss_en IS NOT NULL AND register IS NULL AND region IS NULL)";
 
+/// What `word_from_row` reads, in its order. Opening a database reads these
+/// too, so one built before a column existed is refused there, not in the
+/// middle of a session.
+const WORD: &str = "id, lemma, pos, rank, gloss_en, gloss_es, article, gender, ipa";
+
 /// An example sentence for a word.
 pub struct Example {
     pub id: i64,
@@ -23,6 +28,9 @@ pub struct Example {
     /// The word as the sentence has it ("comió" for "comer"), in lowercase:
     /// the token the pipeline linked the sentence to the word by.
     pub form: String,
+    /// Who wrote it on Tatoeba, whose licence asks for that to be said. None
+    /// for a sentence from Wiktionary, which is the work of many.
+    pub author: Option<String>,
 }
 
 impl ContentDb {
@@ -37,7 +45,7 @@ impl ContentDb {
         .map_err(|e| format!("{}: {e}", path.display()))?;
         // opening is lazy; read something so a damaged file fails here, not
         // in the middle of a session
-        conn.query_row("SELECT id FROM words LIMIT 1", [], |_| Ok(()))
+        conn.query_row(&format!("SELECT {WORD} FROM words LIMIT 1"), [], |_| Ok(()))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let ids = conn
             .prepare("SELECT id FROM words")
@@ -61,23 +69,7 @@ impl ContentDb {
     }
 
     pub fn word(&self, id: i64) -> Option<WordCard> {
-        self.conn
-            .query_row(
-                "SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words WHERE id = ?1",
-                [id],
-                |r| {
-                    Ok(WordCard {
-                        word_id: r.get(0)?,
-                        lemma: r.get(1)?,
-                        pos: r.get(2)?,
-                        rank: r.get(3)?,
-                        gloss_en: r.get(4)?,
-                        gloss_es: r.get(5)?,
-                        level: tilde_core::cefr_for_rank(r.get::<_, i64>(3)?).to_string(),
-                    })
-                },
-            )
-            .ok()
+        self.conn.query_row(&format!("SELECT {WORD} FROM words WHERE id = ?1"), [id], word_from_row).ok()
     }
 
     pub fn word_ids_by_lemma(&self, lemma: &str) -> Vec<i64> {
@@ -120,7 +112,7 @@ impl ContentDb {
             // nothing typed yet: the commonest words, to browse
             let mut stmt = self
                 .conn
-                .prepare("SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words ORDER BY rank LIMIT ?1")
+                .prepare(&format!("SELECT {WORD} FROM words ORDER BY rank LIMIT ?1"))
                 .unwrap();
             return stmt
                 .query_map([limit], word_from_row)
@@ -205,7 +197,7 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(&format!(
-                "SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words
+                "SELECT {WORD} FROM words
                  WHERE {TEACHABLE} ORDER BY rank"
             ))
             .unwrap();
@@ -237,7 +229,7 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(&format!(
-                "SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words
+                "SELECT {WORD} FROM words
                  WHERE rank >= ?1 AND {TEACHABLE} ORDER BY rank LIMIT ?2"
             ))
             .unwrap();
@@ -256,7 +248,7 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(&format!(
-                "SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words
+                "SELECT {WORD} FROM words
                  WHERE id != ?1 AND lemma != ?2 AND (pos IS ?3 OR pos IS NULL)
                    AND ABS(rank - ?4) < 4000 AND {TEACHABLE}
                  ORDER BY ABS(rank - ?4), rank"
@@ -286,7 +278,7 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(&format!(
-                "SELECT id, lemma, pos, rank, gloss_en, gloss_es FROM words
+                "SELECT {WORD} FROM words
                  WHERE id != ?1 AND lemma != ?2 AND ABS(rank - ?4) < 4000 AND {TEACHABLE}
                  ORDER BY (pos IS NOT ?3), ABS(rank - ?4), rank"
             ))
@@ -312,14 +304,88 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT s.id, s.es, s.en, l.form FROM sentences s
+                "SELECT s.id, s.es, s.en, l.form, s.author FROM sentences s
                  JOIN sentence_links l ON l.sentence_id = s.id
                  WHERE l.word_id = ?1 AND LENGTH(s.es) BETWEEN 15 AND 140
                  ORDER BY l.quality, l.sentence_id LIMIT ?2",
             )
             .unwrap();
         stmt.query_map(rusqlite::params![word_id, limit], |r| {
-            Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)? })
+            Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)?, author: r.get(4)? })
+        })
+        .map(|rows| rows.filter_map(|r| r.ok()).collect())
+        .unwrap_or_default()
+    }
+
+    /// The words that mean the same as this one, under the part of its
+    /// meaning they share: "pasar" is "suceder" in "to happen", and no
+    /// synonym of it in "to pass". The meanings come in the order its gloss
+    /// has them, and the closest synonyms first within each.
+    pub fn synonyms(&self, word_id: i64) -> Vec<SynonymGroup> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT s.meaning, w.id, w.lemma FROM synonyms s JOIN words w ON w.id = s.synonym_id
+                 WHERE s.word_id = ?1 ORDER BY s.position",
+            )
+            .unwrap();
+        let rows = stmt.query_map([word_id], |r| {
+            Ok((r.get::<_, String>(0)?, WordLink { word_id: r.get(1)?, lemma: r.get(2)? }))
+        });
+        let mut groups: Vec<SynonymGroup> = Vec::new();
+        for (meaning, word) in rows.into_iter().flatten().filter_map(|r| r.ok()) {
+            match groups.iter_mut().find(|group| group.meaning == meaning) {
+                Some(group) => group.words.push(word),
+                None => groups.push(SynonymGroup { meaning, words: vec![word] }),
+            }
+        }
+        groups
+    }
+
+    /// Set phrases a word is in ("echar de menos" for "echar"), commonest
+    /// first.
+    pub fn phrases_of(&self, word_id: i64, limit: i64) -> Vec<Phrase> {
+        self.phrases(
+            "JOIN phrase_words w ON w.phrase_id = p.id WHERE w.word_id = ?1 ORDER BY p.id LIMIT ?2",
+            rusqlite::params![word_id, limit],
+        )
+    }
+
+    /// The set phrases a search finds, matched as words are (see `search`):
+    /// the one typed, then those that start with it, then those that have it
+    /// as whole words, in Spanish or in English. A lone word finds none: the
+    /// ones it is in are on its own card.
+    pub fn search_phrases(&self, query: &str, limit: usize) -> Vec<Phrase> {
+        let q = tilde_core::search_key(query.trim());
+        let wanted = key_words(&q);
+        if wanted.len() < 2 {
+            return Vec::new();
+        }
+        let tier = |phrase: &Phrase| {
+            let key = tilde_core::search_key(&phrase.es);
+            if key == q {
+                Some(0)
+            } else if key.starts_with(&q) {
+                Some(1)
+            } else if has_words(&key, &wanted) || has_words(&phrase.gloss_en, &wanted) {
+                Some(2)
+            } else {
+                None
+            }
+        };
+        let mut found: Vec<(u8, Phrase)> =
+            self.phrases("ORDER BY p.id", []).into_iter().filter_map(|p| Some((tier(&p)?, p))).collect();
+        found.sort_by_key(|(tier, _)| *tier);
+        found.into_iter().take(limit).map(|(_, phrase)| phrase).collect()
+    }
+
+    fn phrases(&self, rest: &str, params: impl rusqlite::Params) -> Vec<Phrase> {
+        let mut stmt = self
+            .conn
+            .prepare(&format!("SELECT p.id, p.es, p.gloss_en, p.example_es, p.example_en FROM phrases p {rest}"))
+            .unwrap();
+        stmt.query_map(params, |r| {
+            Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)? })
         })
         .map(|rows| rows.filter_map(|r| r.ok()).collect())
         .unwrap_or_default()
@@ -329,12 +395,12 @@ impl ContentDb {
     pub fn verbs(&self, limit: i64) -> Vec<WordCard> {
         let mut stmt = self
             .conn
-            .prepare(
-                "SELECT w.id, w.lemma, w.pos, w.rank, w.gloss_en, w.gloss_es FROM words w
-                 WHERE w.pos = 'verb' AND w.register IS NULL AND w.region IS NULL
+            .prepare(&format!(
+                "SELECT {WORD} FROM words w
+                 WHERE pos = 'verb' AND register IS NULL AND region IS NULL
                    AND EXISTS (SELECT 1 FROM conjugations c WHERE c.word_id = w.id)
-                 ORDER BY w.rank LIMIT ?1",
-            )
+                 ORDER BY rank LIMIT ?1"
+            ))
             .unwrap();
         stmt.query_map(rusqlite::params![limit], word_from_row)
             .map(|rows| rows.filter_map(|r| r.ok()).collect())
@@ -494,15 +560,29 @@ fn word_from_row(r: &rusqlite::Row) -> rusqlite::Result<WordCard> {
         gloss_en: r.get(4)?,
         gloss_es: r.get(5)?,
         level: tilde_core::cefr_for_rank(rank).to_string(),
+        article: r.get(6)?,
+        gender: r.get(7)?,
+        ipa: r.get(8)?,
     })
 }
 
 /// The separate meanings in a gloss: "to be; to be present" → {"be", "be present"}.
 /// Without the "to" of an infinitive or of an indirect object, so that
-/// "begin" and "to begin", or "them" and "to them", are one meaning.
+/// "begin" and "to begin", or "them" and "to them", are one meaning, and
+/// without a note in brackets, so that "car" and "car (in Latin America)" are.
 pub(crate) fn gloss_parts(gloss: Option<&str>) -> HashSet<String> {
-    gloss
+    let mut depth = 0;
+    let plain: String = gloss
         .unwrap_or("")
+        .chars()
+        .filter(|c| {
+            depth += i32::from(*c == '(');
+            let inside = depth > 0;
+            depth -= i32::from(*c == ')' && inside);
+            !inside
+        })
+        .collect();
+    plain
         .split([';', ','])
         .map(|p| p.trim().to_lowercase())
         .map(|p| p.strip_prefix("to ").map(|rest| rest.trim_start().to_string()).unwrap_or(p))
@@ -660,8 +740,8 @@ mod tests {
             conn.execute_batch(
                 "PRAGMA journal_mode=WAL;
                  CREATE TABLE words(id INTEGER PRIMARY KEY, lemma TEXT, pos TEXT, rank INTEGER,
-                                    gloss_en TEXT, gloss_es TEXT);
-                 INSERT INTO words VALUES (1, 'hablar', 'verb', 1, 'to speak', NULL);",
+                                    gloss_en TEXT, gloss_es TEXT, article TEXT, gender TEXT, ipa TEXT);
+                 INSERT INTO words VALUES (1, 'hablar', 'verb', 1, 'to speak', NULL, NULL, NULL, NULL);",
             )
             .unwrap();
         }
@@ -703,7 +783,10 @@ mod tests {
         assert_eq!(parts("to them, for them"), ["for them", "them"]);
         // ...but "to" is a meaning itself, and so is what only starts with it
         assert_eq!(parts("to; at; today, tomorrow"), ["at", "to", "today", "tomorrow"]);
-        assert!(gloss_parts(None).is_empty());
+        // a note says when a word means it, not another meaning
+        assert_eq!(parts("car (mainly Latin America, colloquial); court ruling"), ["car", "court ruling"]);
+        assert_eq!(parts("(formal) you"), ["you"]);
+        assert!(gloss_parts(None).is_empty() && gloss_parts(Some("(used in questions)")).is_empty());
     }
 
     #[test]
@@ -797,12 +880,12 @@ mod tests {
         let content = ContentDb::scratch(
             "INSERT INTO words(id, lemma, lemma_key, pos, rank, gloss_en) VALUES
                (7, 'vino', 'vino', 'noun', 1, 'wine'), (8, 'venir', 'venir', 'verb', 2, 'to come');
-             INSERT INTO sentences(id, es, en) VALUES
-               (1, 'El vino no es para mí.', 'It is not for me.'),
-               (2, '¿Ustedes beben vino?', 'Do you drink wine?'),
-               (3, 'Él vino corriendo.', 'He came running.'),
-               (4, 'Compramos dos Vinos tintos.', 'We bought two red wines.'),
-               (5, 'Vino.', 'Wine.');
+             INSERT INTO sentences(id, es, en, source, reference, author) VALUES
+               (1, 'El vino no es para mí.', 'It is not for me.', 'tatoeba', '101', 'ana'),
+               (2, '¿Ustedes beben vino?', 'Do you drink wine?', 'tatoeba', '102', 'ana'),
+               (3, 'Él vino corriendo.', 'He came running.', 'tatoeba', '103', 'ana'),
+               (4, 'Compramos dos Vinos tintos.', 'We bought two red wines.', 'wiktionary', 'vino', NULL),
+               (5, 'Vino.', 'Wine.', 'tatoeba', '105', 'ana');
              INSERT INTO sentence_links(sentence_id, word_id, form, quality) VALUES
                (1, 7, 'vino', 1), (2, 7, 'vino', 0), (3, 8, 'vino', 0), (4, 7, 'vinos', 0), (5, 7, 'vino', 0);",
         );
@@ -818,6 +901,54 @@ mod tests {
         assert_eq!(served(8, 6), these(&[(3, "vino")]));
         let first = content.sentences_for_word(7, 1).remove(0);
         assert_eq!((first.es.as_str(), first.en.as_deref()), ("¿Ustedes beben vino?", Some("Do you drink wine?")));
+        // the name to credit, where there is one
+        let authors: Vec<Option<String>> = content.sentences_for_word(7, 2).into_iter().map(|s| s.author).collect();
+        assert_eq!(authors, [Some("ana".to_string()), None]);
+    }
+
+    #[test]
+    fn synonyms_come_by_the_meaning_they_share() {
+        let content = ContentDb::scratch(
+            "INSERT INTO words(id, lemma, lemma_key, pos, rank, gloss_en) VALUES
+               (1, 'pasar', 'pasar', 'verb', 1, 'to pass; to happen'), (2, 'suceder', 'suceder', 'verb', 2, 'to happen (events)'),
+               (3, 'cruzar', 'cruzar', 'verb', 3, 'to cross, to pass'), (4, 'ocurrir', 'ocurrir', 'verb', 4, 'to happen'),
+               (5, 'mirar', 'mirar', 'verb', 5, 'to look');
+             INSERT INTO synonyms(word_id, position, synonym_id, meaning) VALUES
+               (1, 0, 3, 'to pass'), (1, 1, 4, 'to happen'), (1, 2, 2, 'to happen'), (2, 0, 1, 'to happen');",
+        );
+        let groups: Vec<(String, Vec<String>)> =
+            content.synonyms(1).into_iter().map(|g| (g.meaning, g.words.into_iter().map(|w| w.lemma).collect())).collect();
+        assert_eq!(groups, [("to pass".into(), vec!["cruzar".into()]), ("to happen".into(), vec!["ocurrir".into(), "suceder".into()])]);
+        assert!(content.synonyms(5).is_empty());
+        // and none of them is ever offered as a wrong answer for it
+        let pasar = content.word(1).unwrap();
+        for offered in [content.distractor_candidates(&pasar, 10), content.similar_words(&pasar, 10)] {
+            assert_eq!(offered.iter().map(|w| w.lemma.as_str()).collect::<Vec<_>>(), ["mirar"]);
+        }
+    }
+
+    #[test]
+    fn phrases_are_found_as_typed_then_by_their_start_then_by_their_words() {
+        let content = ContentDb::scratch(
+            "INSERT INTO words(id, lemma, lemma_key, pos, rank, gloss_en) VALUES (1, 'vez', 'vez', 'noun', 1, 'time, occasion');
+             INSERT INTO phrases(id, es, key, gloss_en, example_es, example_en) VALUES
+               (1, 'otra vez', 'otra vez', 'again', NULL, NULL),
+               (2, 'de una vez', 'de una vez', 'once and for all', '¡Dilo de una vez!', 'Say it once and for all!'),
+               (3, 'una vez más', 'una vez mas', 'once again', NULL, NULL),
+               (4, 'una vez', 'una vez', 'once', NULL, NULL);
+             INSERT INTO phrase_words(word_id, phrase_id) VALUES (1, 3), (1, 2), (1, 1);",
+        );
+        let found = |query: &str| -> Vec<String> { content.search_phrases(query, 10).into_iter().map(|p| p.es).collect() };
+        assert_eq!(found(" Una vez "), ["una vez", "una vez más", "de una vez"]);
+        assert_eq!(found("una vez mas"), ["una vez más"]);
+        assert_eq!(found("once and for all"), ["de una vez"]);
+        // half a word is a start of one, not one in the middle
+        assert_eq!(found("una v"), ["una vez más", "una vez"]);
+        // a lone word has a card that lists its phrases
+        assert!(found("vez").is_empty() && found("").is_empty());
+        assert_eq!(content.search_phrases("una vez", 1).len(), 1);
+        let on_the_card: Vec<String> = content.phrases_of(1, 2).into_iter().map(|p| p.es).collect();
+        assert_eq!(on_the_card, ["otra vez", "de una vez"]);
     }
 
     #[test]

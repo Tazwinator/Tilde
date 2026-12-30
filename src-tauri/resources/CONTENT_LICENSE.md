@@ -7,14 +7,50 @@ The app's code is MIT-licensed separately (see `LICENSE` at the repo root).
 | Data | Source | License |
 |---|---|---|
 | Word frequencies | [FrequencyWords](https://github.com/hermitdave/FrequencyWords) by Hermit Dave, from OpenSubtitles 2018 | CC BY-SA 4.0 |
-| Lemmas, glosses, inflections, conjugation tables | [Wiktionary](https://en.wiktionary.org/) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
+| Word frequencies | [TUBELEX](https://github.com/naist-nlp/tubelex) by Adam Nohejl and others, from YouTube subtitles | BSD-3-Clause (below) |
+| Lemmas, glosses, inflections, conjugation tables, genders, pronunciations, synonyms, set phrases, some example sentences | [Wiktionary](https://en.wiktionary.org/) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
 | Spanish definitions | [Wikcionario](https://es.wiktionary.org/) (the Spanish Wiktionary) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
-| Example sentences | [Tatoeba](https://tatoeba.org/) contributors, via [OPUS](https://opus.nlpl.eu/) (Tatoeba v2023-04-12) | CC BY 2.0 FR |
+| Example sentences | [Tatoeba](https://tatoeba.org/) contributors; the `sentences` table names the author and number of each | CC BY 2.0 FR |
 
-The glosses and definitions were shortened. About 700 glosses are written by
-hand, and the Spanish definitions of the 3,000 or so commonest words were
-reviewed one by one, about two in five of them written for Tilde
+The glosses and definitions were shortened. About 1,700 glosses are written
+by hand, and so are many of the 3,200 or so Spanish definitions that were
+reviewed one by one
 (`crates/tilde-pipeline/curation/`); these are shared under CC BY-SA 4.0 too.
-The exact source files used are recorded
-by SHA-256 in the database's `meta` table. The app shows this attribution
+The exact source files used are kept on the release page that
+`source_release` in the database's `meta` table names, and recorded there by
+SHA-256. The app shows this attribution
 under Ajustes → Créditos de los datos.
+
+## TUBELEX
+
+```text
+BSD 3-Clause License
+
+Copyright (c) 2022-4, Adam Nohejl
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```

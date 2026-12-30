@@ -1,0 +1,47 @@
+# Nouns for which Wiktionary lists two genders, or another one than Spain
+# uses for the meaning on the card: "color" is "el color", "app" is "la app",
+# and "radio", the thing you listen to, is "la radio". People who can be either
+# keep both ("el/la estudiante") and don't belong here.
+#
+# noun<TAB>m, f or mf, with "-p" for a word that is always plural.
+color	m
+mar	m
+arte	m
+azúcar	m
+radio	f
+médico	m
+bebé	m
+lente	f
+botones	m
+sartén	f
+vodka	m
+modales	m-p
+maratón	m
+app	f
+enzima	f
+tablet	f
+cookie	f
+laptop	f
+esperma	m
+performance	f
+cannabis	m
+scooter	m
+aneurisma	m
+multimedia	m
+gorrión	m
+remake	m
+rave	f
+napa	f
+chita	f
+maquis	m
+pasma	f
+guardia	mf
+centinela	mf
+vigía	mf
+compa	mf
+anteojos	m-p
+entrante	m
+preparativo	m
+cao	m
+croquetas	f-p
+secador	m

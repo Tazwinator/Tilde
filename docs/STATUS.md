@@ -7,6 +7,9 @@ in the real app, what is known to be imperfect, and how to go about the
 usual jobs. How the code works is in [ARCHITECTURE.md](ARCHITECTURE.md);
 this file does not repeat it.
 
+Since then the word database was rebuilt from more and newer sources
+(schema 4, 2026-12-30). The sections below say what changed.
+
 ## What the round of fixes covered
 
 | Area | What changed |
@@ -73,8 +76,34 @@ are as they are.
   pull request and for `master`. GitHub's runners are free for a public
   repository; if this one goes private, they use up a monthly allowance.
 - **The word database is looked at every couple of weeks**, to see whether
-  Wiktionary has enough that is new for a rebuild:
+  its sources have enough that is new for a rebuild:
   [WORD_DATABASE.md](WORD_DATABASE.md).
+- **The source data is saved too**, on a release of its own: what a build
+  reads is pinned in `crates/tilde-pipeline/sources.tsv`. The sites replace
+  their files in place, and the Spanish Wiktionary file the pipeline used to
+  read is marked for removal, so it now starts from the raw one that covers
+  every language.
+- **A word is ranked by films and YouTube together.** Films alone teach
+  *sheriff* and *coartada* early and *gestión* late. The mean is geometric,
+  so a word has to be common in both.
+- **No word leaves the list.** One that is no longer among the 12,000
+  commonest stays, further back: 1,600 or so do. Somebody may have a card.
+- **A meaning is chosen by the translations.** Where hundreds of sentences
+  translate *sapo* as "toad", the dictionary's first sense, a telltale, does
+  not come first.
+- **The easiest examples come first**, by the rarest word in them, because
+  a new word's card is met by someone who knows only the words before it.
+- **Left out of the database, and why:**
+  - OpenSubtitles sentences: nobody can say under what licence they are.
+  - Tatoeba's recordings: nearly all are for non-commercial use only. So is
+    ELELex, a list of words by CEFR level.
+  - wordfreq: its author asks that it not be used in projects made with
+    generative AI.
+  - The newer OpenSubtitles counts (2024): they would swap 305 of 12,000
+    words, and YouTube's say more.
+  - Wiktionary's quotations from books: often long, old, and in copyright.
+  - Global Voices, translated news: it would give about 800 rare words an
+    example, but a hard one, and each article wants a credit of its own.
 
 ## How it was verified
 
@@ -114,17 +143,21 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 
 ## Known to be imperfect
 
-- *inspector* is the one word among the 2,000 commonest without an example
-  sentence: Tatoeba has no pair with it. A hand-written example would need
-  a way to add sentences that the pipeline does not have yet.
-- 75 of the 5,000 commonest words have no usable example.
+- 26 of the 5,000 commonest words have no usable example, none of them
+  among the first 2,000.
+- *vestir* and *ver* share *visto*, *ser* and *ir* share *fue*: a sentence
+  whose English shows neither is an example of both. The app shows such
+  examples last.
 - Typing "ESTÁ" in Explorar lists *esta* before *estar*.
 - In "Español primero", two definitions can both sound right when one is
   generic (*que* is "Nexo gramatical para unir una oración con otra").
 - 17 words flagged vulgar among the 3,000 commonest were left out of the
   hand review of glosses and definitions.
-- Glosses past rank 3,000 come straight from the rules, apart from 73
-  fixed by hand. Expect more that miss the everyday word.
+- Glosses past rank 5,000 were read quickly rather than one by one, and
+  Spanish definitions past rank 3,000 only where the gloss was written by
+  hand. Expect a few that miss the everyday word.
+- Synonyms and phrases are Wiktionary's. They were read through, and the
+  misleading ones listed; a rebuild from newer data can bring new ones.
 - `round_log.session_id` restarts with the app, so it does not identify a
   session across runs. Nothing reads it.
 
@@ -152,7 +185,7 @@ rebuild (python with `sqlite3`, on `src-tauri/resources/content.db`).
 
 Which curation file fixes which kind of problem is the table at the end of
 ARCHITECTURE.md. Try a change with `cargo run --release -p tilde-pipeline
--- --out /tmp/content.db` (a trial build, about eight minutes, touches
+-- --out /tmp/content.db` (a trial build, about a minute, touches
 nothing) before the real build.
 
 ## Testing the real app without a screen

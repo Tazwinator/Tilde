@@ -1,0 +1,35 @@
+# Words nearly every count of which is really something else: a hasty spelling
+# of a commoner word ("mas" for más), or a name. They stay in the dictionary,
+# and so do the cards people have of them, but come after all the other words
+# instead of among the first. For a word that was never in the list, use
+# exclude.txt.
+#
+# Forms of a commoner word that have a rare meaning of their own ("rosada" is
+# rosado far more often than rime) are listed here and in inflections.txt:
+# their count goes to the other word.
+
+# hasty spellings, English, and other words' counts
+vario mas ma car face perfect deal hit bla uds hood run hard page kan homo golden finir ultimar morar normar mio mego box ademar musicar manir accionar borra quemada entrego caracter quejo mondo ale tac queme rema metete
+jo ene swing finar timar data feriar aspar visar
+
+# names of people, places and brands
+carolina escobar fausto áfrico
+jorge carmen corea cuba brasil martín marta moisés claudia ramón cristina
+catalina simón irlanda patricio mariano perpetua luis diana salvador vega césar
+jamaica panamá napoleón valencia holanda castro camilo paco navarro honda chad
+rivera pisa lucio cecilia indiana nintendo benito rafa pamela guinea sancho
+malta medina toledo rebeca coronado rin cristóbal adrián gaza ortega congo gil
+carmelo chihuahua dina alejo memo paulino soto vito damasco zapata babilonia
+adán judas nasa quijote colón grey heleno galileo augusto lidia plutón mónico
+sena flavio juliana gago carey sato ucranio arabio malasio himalayo bélgico
+kiki luca cao dallar petra mara luisiano prusio
+
+# forms, listed in inflections.txt too
+botones rayos cometido cuartos cobra lanzado levante tomado retirado cómoda
+doméstica romana turca casera gruesa ancha redonda cuadrada plana rosada
+compuesta ordenada frita primitiva automática ingenua borracha previa
+instantánea hinchada tibia cuernos naranjas pilas narices descubierta picada
+pegada dejada nadando corro valgo canso abusado creces plumas pesas grillos
+caracoles saltos tendencias creído gastado revelado extendido dicha sufrido movido ligado
+planeo ordenando procura vencida duela abarca lanzada conserva mediana alza
+porta pase importe noto bellísima buscarla croquetas cariñosa

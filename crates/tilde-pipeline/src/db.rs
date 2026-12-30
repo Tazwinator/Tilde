@@ -1,12 +1,13 @@
 //! Content database schema and writer.
 
-use crate::lexicon::Lemma;
+use crate::lexicon::{Lemma, Synonym};
+use crate::phrases::Kept;
 use crate::sentences::Picked;
 use rusqlite::{params, Connection};
 use std::path::Path;
 use tilde_core::search_key;
 
-pub const SCHEMA_VERSION: &str = "3";
+pub const SCHEMA_VERSION: &str = "4";
 
 const SCHEMA: &str = "
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -19,6 +20,9 @@ CREATE TABLE words(
   rank INTEGER NOT NULL,
   gloss_en TEXT,
   gloss_es TEXT,
+  gender TEXT,   -- of a noun: 'm', 'f', or 'mf' for one that takes either
+  article TEXT,  -- the one it is learned with: 'el', 'la', 'el/la', 'los', 'las'
+  ipa TEXT,      -- how it is said in Spain, '/ˈkasa/'
   region TEXT,   -- 'latam' when every sense is labelled as used outside Spain
   register TEXT  -- 'vulgar' when what the word teaches is vulgar
 );
@@ -46,7 +50,9 @@ CREATE TABLE sentences(
   lang TEXT NOT NULL DEFAULT 'es',
   es TEXT NOT NULL,
   en TEXT,
-  tatoeba_id INTEGER);
+  source TEXT NOT NULL,     -- 'tatoeba' or 'wiktionary'
+  reference TEXT NOT NULL,  -- its number on Tatoeba, or the Wiktionary entry
+  author TEXT);             -- who wrote it, where the source says
 CREATE TABLE sentence_links(
   sentence_id INTEGER NOT NULL REFERENCES sentences(id),
   word_id INTEGER NOT NULL REFERENCES words(id),
@@ -54,26 +60,49 @@ CREATE TABLE sentence_links(
   quality INTEGER NOT NULL DEFAULT 1, -- 0 = the English shows this word's gloss
   PRIMARY KEY(sentence_id, word_id));
 CREATE INDEX idx_sentence_links_word ON sentence_links(word_id, quality, sentence_id);
+CREATE TABLE synonyms(  -- both ways round
+  word_id INTEGER NOT NULL REFERENCES words(id),
+  position INTEGER NOT NULL,
+  synonym_id INTEGER NOT NULL REFERENCES words(id),
+  meaning TEXT NOT NULL,  -- the part of the word's gloss_en it is a synonym in
+  PRIMARY KEY(word_id, position)) WITHOUT ROWID;
+CREATE TABLE phrases(  -- 'echar de menos', commonest first
+  id INTEGER PRIMARY KEY,
+  es TEXT NOT NULL UNIQUE,
+  key TEXT NOT NULL,  -- tilde_core::search_key(es)
+  gloss_en TEXT NOT NULL,
+  example_es TEXT,
+  example_en TEXT);
+CREATE TABLE phrase_words(  -- the words a phrase is shown with
+  word_id INTEGER NOT NULL REFERENCES words(id),
+  phrase_id INTEGER NOT NULL REFERENCES phrases(id),
+  PRIMARY KEY(word_id, phrase_id)) WITHOUT ROWID;
 ";
 
+/// Everything the database holds.
+#[derive(Default)]
+pub struct Content<'a> {
+    /// In frequency order, so `rank` is the position (1 = most common).
+    pub words: &'a [Lemma],
+    /// `ids[i]` is the stable id of `words[i]` (see `ids.rs`), which is what
+    /// every other table refers to.
+    pub ids: &'a [i64],
+    pub sentences: &'a [Picked],
+    /// word id → its synonyms, in the order to show them
+    pub synonyms: &'a [(i64, Vec<Synonym>)],
+    pub phrases: &'a [Kept],
+    pub meta: &'a [(&'a str, String)],
+}
+
 /// Writes the database next to `out` and renames it into place once complete.
-/// `words` are in frequency order, so `rank` is the position (1 = most
-/// common); `ids[i]` is the stable id of `words[i]` (see `ids.rs`), which is
-/// what forms, conjugations and sentence links refer to.
-pub fn write(
-    out: &Path,
-    words: &[Lemma],
-    ids: &[i64],
-    sentences: &[Picked],
-    meta: &[(&str, String)],
-) -> Result<(), String> {
+pub fn write(out: &Path, content: &Content) -> Result<(), String> {
+    let (words, ids) = (content.words, content.ids);
     if ids.len() != words.len() {
         return Err(format!("{} ids for {} words", ids.len(), words.len()));
     }
     let tmp = out.with_extension("db.tmp");
     let _ = std::fs::remove_file(&tmp);
-    build(&tmp, words, ids, sentences, meta)
-        .map_err(|e| format!("write {}: {e}", tmp.display()))?;
+    build(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, out).map_err(|e| format!("rename to {}: {e}", out.display()))
 }
 
@@ -97,13 +126,7 @@ pub fn read_words(path: &Path) -> rusqlite::Result<Vec<crate::ids::Listed>> {
     rows.collect()
 }
 
-fn build(
-    path: &Path,
-    words: &[Lemma],
-    ids: &[i64],
-    sentences: &[Picked],
-    meta: &[(&str, String)],
-) -> rusqlite::Result<()> {
+fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
     {
         let mut conn = Connection::open(path)?;
         conn.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;")?;
@@ -112,8 +135,9 @@ fn build(
         {
             let mut word = tx.prepare(
                 "INSERT INTO words(
-                   id, lemma, lemma_key, pos, rank, gloss_en, gloss_es, region, register)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                   id, lemma, lemma_key, pos, rank, gloss_en, gloss_es,
+                   gender, article, ipa, region, register)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             let mut form =
                 tx.prepare("INSERT OR IGNORE INTO forms(form, word_id, tag) VALUES (?1, ?2, ?3)")?;
@@ -122,7 +146,7 @@ fn build(
             let mut conj = tx.prepare(
                 "INSERT INTO conjugations(word_id, tense, person, form) VALUES (?1, ?2, ?3, ?4)",
             )?;
-            for (i, (w, id)) in words.iter().zip(ids).enumerate() {
+            for (i, (w, id)) in content.words.iter().zip(content.ids).enumerate() {
                 let rank = i as i64 + 1;
                 word.execute(params![
                     id,
@@ -132,6 +156,9 @@ fn build(
                     rank,
                     w.gloss,
                     w.gloss_es,
+                    w.gender,
+                    w.article,
+                    w.ipa,
                     w.region,
                     w.register
                 ])?;
@@ -148,21 +175,52 @@ fn build(
                     conj.execute(params![id, c.tense, c.person, c.form])?;
                 }
             }
-            let mut sentence = tx.prepare("INSERT INTO sentences(es, en) VALUES (?1, ?2)")?;
+            let mut sentence = tx.prepare(
+                "INSERT INTO sentences(es, en, source, reference, author)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?;
             let mut link = tx.prepare(
                 "INSERT OR IGNORE INTO sentence_links(sentence_id, word_id, form, quality)
                  VALUES (?1, ?2, ?3, ?4)",
             )?;
-            for s in sentences {
-                sentence.execute(params![s.es, s.en])?;
+            for s in content.sentences {
+                let author = Some(&s.credit.author).filter(|a| !a.is_empty());
+                sentence.execute(params![
+                    s.es,
+                    s.en,
+                    s.credit.source,
+                    s.credit.reference,
+                    author
+                ])?;
                 let sid = tx.last_insert_rowid();
                 for l in &s.links {
                     link.execute(params![sid, l.word_id, l.form, l.quality])?;
                 }
             }
+            let mut synonym = tx
+                .prepare("INSERT INTO synonyms(word_id, position, synonym_id, meaning) VALUES (?1, ?2, ?3, ?4)")?;
+            for (word_id, others) in content.synonyms {
+                for (i, other) in others.iter().enumerate() {
+                    synonym.execute(params![word_id, i as i64, other.id, other.meaning])?;
+                }
+            }
+            let mut phrase = tx.prepare(
+                "INSERT INTO phrases(id, es, key, gloss_en, example_es, example_en)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            let mut phrase_word =
+                tx.prepare("INSERT INTO phrase_words(word_id, phrase_id) VALUES (?1, ?2)")?;
+            for (i, p) in content.phrases.iter().enumerate() {
+                let id = i as i64 + 1;
+                let key = search_key(&p.text);
+                phrase.execute(params![id, p.text, key, p.gloss, p.example.0, p.example.1])?;
+                for word_id in &p.word_ids {
+                    phrase_word.execute(params![word_id, id])?;
+                }
+            }
             let mut m = tx.prepare("INSERT INTO meta(key, value) VALUES (?1, ?2)")?;
             m.execute(params!["version", SCHEMA_VERSION])?;
-            for (k, v) in meta {
+            for (k, v) in content.meta {
                 m.execute(params![k, v])?;
             }
         }
@@ -177,7 +235,7 @@ fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sentences::Link;
+    use crate::sentences::{Credit, Link};
 
     fn lemma(word: &str) -> Lemma {
         Lemma {
@@ -185,6 +243,10 @@ mod tests {
             pos: "noun".to_string(),
             gloss: "gloss".to_string(),
             gloss_es: None,
+            gender: None,
+            article: None,
+            ipa: None,
+            synonyms: Vec::new(),
             region: None,
             register: None,
             forms: vec![(word.to_string(), String::new())],
@@ -211,14 +273,22 @@ mod tests {
                 es: "El perro duerme.".into(),
                 en: "The dog sleeps.".into(),
                 links: vec![link(3, "perro", 0)],
+                credit: Credit::default(),
             },
             Picked {
                 es: "Perros en casa.".into(),
                 en: "Pets indoors.".into(),
                 links: vec![link(3, "perros", 1), link(7, "casa", 1)],
+                credit: Credit::default(),
             },
         ];
-        write(&out, &words, &[7, 3], &picked, &[]).unwrap();
+        let content = Content {
+            words: &words,
+            ids: &[7, 3],
+            sentences: &picked,
+            ..Content::default()
+        };
+        write(&out, &content).unwrap();
 
         let conn = Connection::open(&out).unwrap();
         let rows = |sql: &str| -> Vec<(String, i64)> {
@@ -263,7 +333,72 @@ mod tests {
         );
         assert_eq!(
             rows("SELECT value, 0 FROM meta WHERE key = 'version'"),
-            [("3".to_string(), 0)]
+            [("4".to_string(), 0)]
+        );
+        drop(conn);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn writes_what_a_card_shows_beside_the_meaning() {
+        let out = scratch("extras");
+        let mut agua = lemma("agua");
+        (agua.gender, agua.article) = (Some("f"), Some("el"));
+        agua.ipa = Some("/ˈaɡwa/".into());
+        let words = [agua, lemma("perro")];
+        let picked = [Picked {
+            es: "El agua está fría.".into(),
+            en: "The water is cold.".into(),
+            links: Vec::new(),
+            credit: Credit {
+                source: "tatoeba",
+                reference: "42".into(),
+                author: "ana".into(),
+            },
+        }];
+        let synonym = |id| Synonym {
+            id,
+            meaning: "water".into(),
+        };
+        let phrases = [Kept {
+            text: "Más claro que el agua".into(),
+            gloss: "crystal clear".into(),
+            example: (
+                "Es más claro que el agua.".into(),
+                "It's crystal clear.".into(),
+            ),
+            uses: 3,
+            word_ids: vec![7],
+        }];
+        let content = Content {
+            words: &words,
+            ids: &[7, 3],
+            sentences: &picked,
+            synonyms: &[(7, vec![synonym(3)]), (3, vec![synonym(7)])],
+            phrases: &phrases,
+            ..Content::default()
+        };
+        write(&out, &content).unwrap();
+        let conn = Connection::open(&out).unwrap();
+        let row = |sql: &str| -> String {
+            let sql = format!("SELECT GROUP_CONCAT(x, '; ') FROM ({sql})");
+            conn.query_row(&sql, [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(
+            row("SELECT CONCAT_WS(' ', article, lemma, gender, ipa) AS x FROM words ORDER BY rank"),
+            "el agua f /ˈaɡwa/; perro"
+        );
+        assert_eq!(
+            row("SELECT CONCAT_WS(' ', source, reference, author) AS x FROM sentences"),
+            "tatoeba 42 ana"
+        );
+        assert_eq!(
+            row("SELECT CONCAT_WS(' ', word_id, synonym_id, meaning) AS x FROM synonyms ORDER BY word_id"),
+            "3 7 water; 7 3 water"
+        );
+        assert_eq!(
+            row("SELECT CONCAT_WS('|', key, gloss_en, word_id) AS x FROM phrases JOIN phrase_words ON phrase_id = id"),
+            "mas claro que el agua|crystal clear|7"
         );
         drop(conn);
         let _ = std::fs::remove_file(&out);
@@ -283,7 +418,12 @@ mod tests {
         ] {
             tener.forms.push((form.to_string(), tag.to_string()));
         }
-        write(&out, &[nino, tener], &[186, 15], &[], &[]).unwrap();
+        let content = Content {
+            words: &[nino, tener],
+            ids: &[186, 15],
+            ..Content::default()
+        };
+        write(&out, &content).unwrap();
 
         let conn = Connection::open(&out).unwrap();
         let rows = |sql: &str| -> Vec<(String, i64)> {
@@ -321,9 +461,16 @@ mod tests {
     #[test]
     fn write_rejects_mismatched_ids_and_duplicate_lemmas() {
         let out = scratch("bad");
-        assert!(write(&out, &[lemma("casa")], &[1, 2], &[], &[]).is_err());
+        fn content(words: &[Lemma]) -> Content<'_> {
+            Content {
+                words,
+                ids: &[1, 2],
+                ..Content::default()
+            }
+        }
+        assert!(write(&out, &content(&[lemma("casa")])).is_err());
         // the registry is keyed by lemma, so two rows for one lemma can't be allowed
-        assert!(write(&out, &[lemma("casa"), lemma("Casa")], &[1, 2], &[], &[]).is_err());
+        assert!(write(&out, &content(&[lemma("casa"), lemma("Casa")])).is_err());
         assert!(!out.exists());
         let _ = std::fs::remove_file(out.with_extension("db.tmp"));
     }

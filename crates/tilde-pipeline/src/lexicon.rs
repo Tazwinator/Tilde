@@ -6,8 +6,9 @@
 //! `details` re-reads it for just the selected lemmas to collect glosses,
 //! inflections and conjugation tables.
 
+use crate::evidence::Evidence;
 use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::BufRead;
 use std::sync::OnceLock;
 
@@ -33,7 +34,7 @@ const FILLERS: [&str; 21] = [
     "ja", "jaja", "jajaja", "huh", "ey", "yeah", "yes",
 ];
 
-/// A hand-kept word list from `curation/`: one entry per line, `#` comments.
+/// A hand-kept word list from `curation/`: its words, and lines of `#` comment.
 /// Read once, because pass 1 asks about every entry of the dump.
 struct List {
     text: &'static str,
@@ -53,8 +54,7 @@ impl List {
             self.text
                 .lines()
                 .filter(|l| !l.starts_with('#'))
-                .map(str::trim)
-                .filter(|l| !l.is_empty())
+                .flat_map(str::split_whitespace)
                 .collect()
         })
     }
@@ -63,8 +63,47 @@ impl List {
 static LEMMAS: List = List::new(include_str!("../curation/lemmas.txt"));
 static INFLECTIONS: List = List::new(include_str!("../curation/inflections.txt"));
 static EXCLUDE: List = List::new(include_str!("../curation/exclude.txt"));
+static UNCOUNTED: List = List::new(include_str!("../curation/uncounted.txt"));
 static VULGAR: List = List::new(include_str!("../curation/vulgar.txt"));
 static NOT_REGIONAL: List = List::new(include_str!("../curation/not_regional.txt"));
+
+/// `curation/spellings.tsv`: a spelling Wiktionary files its entry under →
+/// the spelling people use, which is the one to teach.
+fn spellings() -> &'static HashMap<&'static str, &'static str> {
+    static SPELLINGS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    SPELLINGS.get_or_init(|| {
+        include_str!("../curation/spellings.tsv")
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+            .map(|l| {
+                let (common, entry) = l
+                    .split_once('\t')
+                    .unwrap_or_else(|| panic!("spellings.tsv: expected two words: {l:?}"));
+                (entry.trim(), common.trim())
+            })
+            .collect()
+    })
+}
+
+/// The headword an entry is taught under: "vídeo" for "video".
+fn headword(word: &str) -> &str {
+    spellings().get(word).copied().unwrap_or(word)
+}
+
+/// Words with a hand-written gloss: words of their own, whatever Wiktionary
+/// makes of them ("sus" is only "plural of su" there).
+fn has_curated_gloss(word: &str) -> bool {
+    static GLOSSED: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    GLOSSED
+        .get_or_init(|| {
+            include_str!("../curation/glosses.tsv")
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| Some(l.split_once('\t')?.0.trim()))
+                .collect()
+        })
+        .contains(word)
+}
 
 /// Words kept as their own entry although Wiktionary defines them as a form.
 fn keep_as_word(word: &str) -> bool {
@@ -80,6 +119,13 @@ fn prefer_inflection(form: &str) -> bool {
 /// letters): they count for nothing, are never a lemma and are no form of one.
 pub fn excluded(form: &str) -> bool {
     EXCLUDE.words().contains(form)
+}
+
+/// Words nearly every count of which is really another word's ("mas" is a
+/// hasty "más"): neither they nor their forms count for them, so they come
+/// after all the others.
+fn uncounted(form: &str) -> bool {
+    UNCOUNTED.words().contains(form)
 }
 
 /// Words whose everyday meaning is vulgar although Wiktionary also lists an
@@ -199,6 +245,40 @@ struct FullEntry {
     senses: Vec<RawSense>,
     #[serde(default)]
     forms: Vec<RawForm>,
+    #[serde(default)]
+    head_templates: Vec<RawTemplate>,
+    #[serde(default)]
+    sounds: Vec<RawSound>,
+}
+
+#[derive(Deserialize)]
+struct RawTemplate {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    args: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct RawSound {
+    #[serde(default)]
+    ipa: String,
+    #[serde(default)]
+    tags: Vec<String>,
+    #[serde(default)]
+    note: String,
+}
+
+#[derive(Deserialize)]
+struct RawExample {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    english: String,
+    #[serde(default)]
+    translation: String,
+    #[serde(default, rename = "type")]
+    kind: String,
 }
 
 #[derive(Deserialize)]
@@ -211,6 +291,18 @@ struct RawSense {
     form_of: Vec<RawLink>,
     #[serde(default)]
     alt_of: Vec<RawLink>,
+    #[serde(default)]
+    synonyms: Vec<RawSynonym>,
+    #[serde(default)]
+    examples: Vec<RawExample>,
+}
+
+#[derive(Deserialize)]
+struct RawSynonym {
+    #[serde(default)]
+    word: String,
+    #[serde(default)]
+    tags: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -254,6 +346,13 @@ struct Sense<'a> {
     comparative: bool,
     /// "apocopic form of bueno": folded into the full form.
     apocopic: bool,
+    /// "alternative form of quizá", "superseded spelling of solo": the same
+    /// word written another way, so its count and its sentences are that
+    /// word's. Not an abbreviation, nor a spelling nobody uses any more
+    /// ("dino", once "digno").
+    spelling: bool,
+    /// "clipping of bicicleta: bike": a word of its own, defined as a form.
+    clipping: bool,
 }
 
 fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
@@ -263,8 +362,17 @@ fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
     }
     // subsenses list the whole path ["Figurative senses", "to come"]; the last is the sense itself
     let gloss = s.glosses.last().map(String::as_str).unwrap_or("");
+    // half of a phrase ("quemarropa": "only used in a quemarropa") has no
+    // meaning of its own
+    if gloss.starts_with("only used in ") && s.form_of.is_empty() && !has_curated_gloss(word) {
+        return None;
+    }
+    let clipping = has("clipping") && clean_derived(gloss).is_some();
     let kind = if !s.form_of.is_empty() || has("form-of") {
         Kind::Form
+    } else if clipping {
+        // "clipping of bicicleta: bike": what people say, and it has a meaning
+        Kind::Lemma
     } else if !s.alt_of.is_empty() || has("alt-of") {
         Kind::Alt
     } else if gloss.is_empty() {
@@ -295,6 +403,17 @@ fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
             || lower.starts_with("name of the letter"),
         comparative: has("comparative") || has("superlative"),
         apocopic: has("apocopic"),
+        spelling: kind == Kind::Alt
+            && ![
+                "abbreviation",
+                "obsolete",
+                "proscribed",
+                "Internet",
+                "letter",
+            ]
+            .iter()
+            .any(|t| has(t)),
+        clipping,
     })
 }
 
@@ -318,6 +437,16 @@ struct WordInfo {
     name: bool,
     /// Lemmas this word is an inflection of.
     targets: Vec<String>,
+    /// Words this is another spelling of. They count only when it means
+    /// nothing by itself: "quizás" is "quizá", but "kiki" is a word.
+    spelling_of: Vec<String>,
+}
+
+impl WordInfo {
+    /// Has a sense of its own, rather than being a form or a spelling.
+    fn means_something(&self) -> bool {
+        self.lex_lemma || self.intj_lemma || self.closed
+    }
 }
 
 pub struct Index {
@@ -349,13 +478,30 @@ impl Index {
         let Some(class) = class_of(&e.pos) else {
             return;
         };
-        let info = self.words.entry(e.word.clone()).or_default();
-        if class == Class::Closed {
+        let word = headword(&e.word);
+        if word != e.word {
+            // "video" is how some write "vídeo", and nothing else
+            let other = self.words.entry(e.word.clone()).or_default();
+            if other.targets.is_empty() {
+                other.targets.push(word.to_string());
+            }
+        }
+        let info = self.words.entry(word.to_string()).or_default();
+        let keep = keep_as_word(word);
+        // "todos" and "vuestra" are only forms, unlike "me" ("accusative of
+        // yo: me") and "sus", which has a gloss of its own in the curation
+        let only_forms = class == Class::Closed
+            && !keep
+            && !has_curated_gloss(word)
+            && !e.senses.iter().any(|raw| {
+                sense(raw, word)
+                    .is_some_and(|s| s.kind == Kind::Lemma || clean_derived(s.gloss).is_some())
+            });
+        if class == Class::Closed && !only_forms {
             info.closed = true;
         }
-        let keep = keep_as_word(&e.word);
         for raw in &e.senses {
-            let Some(s) = sense(raw, &e.word) else {
+            let Some(s) = sense(raw, word) else {
                 continue;
             };
             if class == Class::Lex {
@@ -384,10 +530,19 @@ impl Index {
                         Class::Closed => {}
                     }
                 }
-                Kind::Form | Kind::Alt if class == Class::Lex => {
+                Kind::Form | Kind::Alt if class == Class::Lex || only_forms => {
                     for t in links {
-                        if !t.word.is_empty() && !info.targets.contains(&t.word) {
-                            info.targets.push(t.word.clone());
+                        // "decir combined with indirect object me and …"
+                        let t = t.word.split(" combined with").next().unwrap_or("");
+                        if !t.is_empty() && !info.targets.iter().any(|x| x == t) {
+                            info.targets.push(t.to_string());
+                        }
+                    }
+                    // the first link is the word, any other a remark:
+                    // "guion", "deprecated in 2010 by the Royal Spanish Academy"
+                    if let (true, Some(t)) = (s.spelling, raw.alt_of.first()) {
+                        if is_word(&t.word) && t.word != word {
+                            info.spelling_of.push(t.word.clone());
                         }
                     }
                 }
@@ -404,7 +559,7 @@ impl Index {
     /// happens to have an obscure common-noun sense ("fernando").
     fn teachable(&self, w: &str) -> bool {
         self.info(w).is_some_and(|i| {
-            (i.lex_lemma || i.intj_lemma || i.closed) && !(i.name && !i.mainstream && !i.closed)
+            i.means_something() && (has_curated_gloss(w) || !i.name || i.mainstream || i.closed)
         })
     }
 
@@ -423,7 +578,11 @@ impl Index {
 
     fn collect_targets(&self, w: &str, depth: u8, out: &mut Vec<String>) {
         let Some(info) = self.info(w) else { return };
-        for t in &info.targets {
+        let targets = match info.targets.is_empty() && !info.means_something() {
+            true => &info.spelling_of,
+            false => &info.targets,
+        };
+        for t in targets {
             let lemma = self.info(t).is_some_and(|i| i.lex_lemma);
             // A form listed in inflections.txt is no word of its own, so what
             // points at it belongs to what it inflects: "robada" → "robado"
@@ -449,12 +608,19 @@ impl Index {
         if !is_word(form) || FILLERS.contains(&form) || excluded(form) {
             return Vec::new();
         }
-        // not to an excluded lemma either: "duele" is doler, never "dolar"
+        // not to an excluded lemma either: "duele" is doler, never "dolar".
+        // Nor do "patricia" and "vegas" count for the rare patricio and vega.
         let targets: Vec<String> = self
             .targets(form)
             .into_iter()
-            .filter(|t| !excluded(t))
+            .filter(|t| !excluded(t) && !uncounted(t))
             .collect();
+        // "vacaciones" is no form of the Latin American "vacacionar" while it
+        // can be one of a word everybody uses
+        let targets = match targets.iter().any(|t| self.mainstream(t)) {
+            true => targets.into_iter().filter(|t| self.mainstream(t)).collect(),
+            false => targets,
+        };
         let core: Vec<String> = targets
             .iter()
             .filter(|t| CORE_VERBS.contains(&t.as_str()))
@@ -466,7 +632,7 @@ impl Index {
             vec![form.to_string()]
         } else if !targets.is_empty() {
             targets
-        } else if self.teachable(form) {
+        } else if self.teachable(form) && !uncounted(form) {
             vec![form.to_string()]
         } else {
             Vec::new()
@@ -478,6 +644,9 @@ impl Index {
     pub fn rank(&self, freq: &[(String, u64)]) -> Vec<(String, f64)> {
         let resolved: Vec<(Vec<String>, f64)> = freq
             .iter()
+            // one that is a form of a commoner word, listed in inflections.txt
+            // too, still counts for that word
+            .filter(|(form, _)| !uncounted(form) || prefer_inflection(form))
             .map(|(form, count)| (self.candidates(form), *count as f64))
             .filter(|(c, _)| !c.is_empty())
             .collect();
@@ -495,6 +664,9 @@ impl Index {
             for w in cands {
                 *credit.entry(w.clone()).or_default() += count * weight(w) / total;
             }
+        }
+        for w in UNCOUNTED.words().iter().filter(|w| self.info(w).is_some()) {
+            credit.entry(w.to_string()).or_default();
         }
         let mut ranked: Vec<(String, f64)> = credit.into_iter().collect();
         ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -549,6 +721,17 @@ pub struct Lemma {
     pub gloss: String,
     /// A Spanish definition, from the Spanish Wiktionary (see definiciones.rs).
     pub gloss_es: Option<String>,
+    /// A noun's gender: "m", "f", or "mf" for one that takes either ("el
+    /// estudiante", "la estudiante").
+    pub gender: Option<&'static str>,
+    /// The article a noun is learned with: its gender's, but "el" for "agua",
+    /// and a plural one for "gafas".
+    pub article: Option<&'static str>,
+    /// How it is said in Spain, in the phonetic alphabet: "zapato" is
+    /// "/θaˈpato/".
+    pub ipa: Option<String>,
+    /// Other words for the meaning in `gloss`, as Wiktionary lists them.
+    pub synonyms: Vec<String>,
     /// "latam" when every sense is labelled as used outside Spain.
     pub region: Option<&'static str>,
     /// "vulgar" when what we'd teach is vulgar, or the word is listed in
@@ -613,32 +796,233 @@ pub fn parse_overrides(text: &str) -> Result<HashMap<String, Override>, String> 
     Ok(out)
 }
 
-/// Re-reads the dump and builds a `Lemma` for each of `wanted` that has a gloss.
+/// A set phrase that is more than its words: "echar de menos", "de repente".
+#[derive(Debug, Clone, PartialEq)]
+pub struct Phrase {
+    pub text: String,
+    pub pos: String,
+    pub gloss: String,
+}
+
+/// What the second pass finds.
+pub struct Details {
+    pub lemmas: HashMap<String, Lemma>,
+    pub phrases: Vec<Phrase>,
+    /// (word, Spanish, English): the sentences Wiktionary's editors wrote to
+    /// show a word in use. Not the quotations, which are other people's text.
+    pub examples: Vec<(String, String, String)>,
+}
+
+/// Re-reads the dump and builds a `Lemma` for each of `wanted` that has a
+/// gloss, and collects the phrases and example sentences.
 pub fn details(
     reader: impl BufRead,
     wanted: &HashSet<String>,
     index: &Index,
     overrides: &HashMap<String, Override>,
-) -> HashMap<String, Lemma> {
+    evidence: &Evidence,
+) -> Details {
     let mut entries: HashMap<String, Vec<FullEntry>> = HashMap::new();
+    let mut phrases: Vec<Phrase> = Vec::new();
+    let mut examples: Vec<(String, String, String)> = Vec::new();
     for line in reader.lines() {
         let line = line.expect("read wiktionary dump");
         let Ok(e) = serde_json::from_str::<FullEntry>(&line) else {
             continue;
         };
-        if e.lang_code == "es" && class_of(&e.pos).is_some() && wanted.contains(&e.word) {
-            entries.entry(e.word.clone()).or_default().push(e);
+        if e.lang_code != "es" || e.pos == "name" {
+            continue;
+        }
+        collect_examples(&e, &mut examples);
+        if e.word.contains(' ') {
+            if let Some(found) = phrase(&e) {
+                // a later entry of the same phrase is a rarer meaning
+                if !phrases.iter().rev().take(4).any(|p| p.text == found.text) {
+                    phrases.push(found);
+                }
+            }
+            continue;
+        }
+        let head = headword(&e.word);
+        if class_of(&e.pos).is_some() && wanted.contains(head) {
+            entries.entry(head.to_string()).or_default().push(e);
         }
     }
     let mut inflections = index.inflections_of(wanted);
-    entries
+    let lemmas = entries
         .into_iter()
-        .filter_map(|(word, es)| {
+        .filter_map(|(word, mut es)| {
+            // the entry spelled as we teach it comes first: its plural is
+            // "hackers", not "jáqueres"
+            es.sort_by_key(|e| e.word != word);
             let extra = inflections.remove(&word).unwrap_or_default();
-            build_lemma(&word, &es, index, overrides, extra)
+            build_lemma(&word, &es, index, overrides, evidence, extra)
         })
         .map(|l| (l.lemma.clone(), l))
-        .collect()
+        .collect();
+    Details {
+        lemmas,
+        phrases,
+        examples,
+    }
+}
+
+/// The usage examples of the senses a learner in Spain would meet.
+fn collect_examples(e: &FullEntry, out: &mut Vec<(String, String, String)>) {
+    for raw in &e.senses {
+        if !sense(raw, &e.word).is_some_and(|s| !s.marginal && !s.informal) {
+            continue;
+        }
+        for x in raw.examples.iter().filter(|x| x.kind == "example") {
+            let en = if x.english.is_empty() {
+                &x.translation
+            } else {
+                &x.english
+            };
+            let (es, en) = (x.text.trim(), en.trim());
+            // most are bits of a sentence ("agua destilada"); a whole one
+            // starts like one and ends like one
+            let starts = |s: &str| {
+                s.trim_start_matches(['¿', '¡'])
+                    .starts_with(char::is_uppercase)
+            };
+            let ends = |s: &str| s.ends_with(['.', '!', '?', '…']);
+            let plain = |s: &str| !s.contains(['\n', '/', '[', '(', '=', '→']);
+            if [es, en].iter().all(|s| starts(s) && ends(s) && plain(s)) {
+                out.push((e.word.clone(), es.to_string(), en.to_string()));
+            }
+        }
+    }
+}
+
+/// A phrase worth showing with its words: current in Spain, clean, and with a
+/// meaning that fits on a line.
+fn phrase(e: &FullEntry) -> Option<Phrase> {
+    const KINDS: [&str; 9] = [
+        "noun", "verb", "adj", "adv", "phrase", "prep", "conj", "intj", "proverb",
+    ];
+    if !KINDS.contains(&e.pos.as_str()) || !e.word.split(' ').all(is_word) {
+        return None;
+    }
+    let first = e.senses.iter().find_map(|raw| {
+        sense(raw, &e.word).filter(|s| {
+            s.kind == Kind::Lemma && !s.marginal && !s.informal && !descriptive(s.gloss)
+        })
+    })?;
+    let gloss = clean_gloss(first.gloss).filter(|g| !g.ends_with(CUT) && !descriptive(g))?;
+    Some(Phrase {
+        text: e.word.clone(),
+        pos: e.pos.clone(),
+        gloss,
+    })
+}
+
+/// Reads "m", "f-p" (always plural), "mfbysense" or "m,f<q:less common>".
+fn gender_code(code: &str) -> Option<(&'static str, bool)> {
+    let code = code.split([',', '<']).next().unwrap_or("").trim();
+    let (code, plural) = match code.strip_suffix("-p") {
+        Some(code) => (code, true),
+        None => (code, false),
+    };
+    match code {
+        "m" => Some(("m", plural)),
+        "f" => Some(("f", plural)),
+        "mf" | "mfbysense" | "mfequiv" => Some(("mf", plural)),
+        _ => None,
+    }
+}
+
+/// `curation/genders.tsv`: the gender to teach where Wiktionary's isn't it.
+fn curated_gender(word: &str) -> Option<(&'static str, bool)> {
+    static GENDERS: OnceLock<HashMap<&'static str, (&'static str, bool)>> = OnceLock::new();
+    GENDERS
+        .get_or_init(|| {
+            include_str!("../curation/genders.tsv")
+                .lines()
+                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+                .map(|l| {
+                    l.split_once('\t')
+                        .and_then(|(word, code)| Some((word, gender_code(code)?)))
+                        .unwrap_or_else(|| {
+                            panic!("genders.tsv: expected a noun and m, f or mf: {l:?}")
+                        })
+                })
+                .collect()
+        })
+        .get(word)
+        .copied()
+}
+
+/// "vacaciones" is taught as the plural it is, though the entry with its
+/// meaning is that of "vacación".
+fn taught_as_plural(word: &str, entries: &[FullEntry]) -> bool {
+    let mut own = entries
+        .iter()
+        .filter(|e| e.word == word && e.pos == "noun")
+        .flat_map(|e| &e.senses)
+        .peekable();
+    own.peek().is_some()
+        && own.all(|s| {
+            let has = |t: &str| s.tags.iter().any(|x| x == t);
+            has("form-of") && has("plural")
+        })
+}
+
+/// (gender, article) of a noun, from the head of its entry: "m", "f",
+/// "mfbysense" (el or la, by who is meant), "f-p" (always plural). Of several
+/// ("f,m") the first is the usual one.
+fn gender(e: &FullEntry) -> Option<(&'static str, bool)> {
+    let head = e.head_templates.iter().find_map(|t| {
+        let arg = match t.name.as_str() {
+            "es-noun" => "1",
+            "head" => "g",
+            _ => return None,
+        };
+        gender_code(t.args.get(arg)?.as_str()?)
+    });
+    head.or_else(|| {
+        let tags = &e.senses.first()?.tags;
+        let has = |t: &str| tags.iter().any(|x| x == t);
+        match (has("masculine"), has("feminine")) {
+            (true, true) => Some(("mf", false)),
+            (true, false) => Some(("m", false)),
+            (false, true) => Some(("f", false)),
+            _ => None,
+        }
+    })
+}
+
+fn article(gender: &str, plural: bool, ipa: Option<&str>) -> &'static str {
+    // "el agua", "el hambre": la, before a stressed a, is said el
+    let stressed_a = ipa.is_some_and(|i| i.starts_with("/ˈa"));
+    match (gender, plural) {
+        ("m", false) => "el",
+        ("m", true) => "los",
+        ("f", false) if stressed_a => "el",
+        ("f", false) => "la",
+        ("f", true) => "las",
+        (_, false) => "el/la",
+        (_, true) => "los/las",
+    }
+}
+
+/// The pronunciation in Spain: Wiktionary gives it first, before the ones
+/// that say "z" like "s", and labels the dialects.
+fn ipa(e: &FullEntry) -> Option<String> {
+    let plain = |s: &&RawSound| s.tags.is_empty() && s.note.is_empty();
+    // "gracias" labels Spain's too, and "de" has one for after a pause
+    let labelled = |s: &&RawSound| {
+        let ours = |t: &String| ["Spain", "standard", "common"].contains(&t.as_str());
+        s.tags.iter().all(ours)
+            && ["", "Spain", "General", "after a pause"]
+                .iter()
+                .any(|n| s.note == *n || (!n.is_empty() && s.note.starts_with(n)))
+    };
+    let said = || e.sounds.iter().filter(|s| s.ipa.starts_with('/'));
+    let sound = said().find(plain).or_else(|| said().find(labelled))?;
+    // some go on: "/ˈɡɾaθjas/ [ˈɡɾa.θjas]"
+    let end = sound.ipa[1..].find('/')? + 2;
+    Some(sound.ipa[..end].to_string())
 }
 
 fn build_lemma(
@@ -646,10 +1030,16 @@ fn build_lemma(
     entries: &[FullEntry],
     index: &Index,
     overrides: &HashMap<String, Override>,
+    evidence: &Evidence,
     inflections: Vec<String>,
 ) -> Option<Lemma> {
-    let primary = primary(word, entries);
     let curated = overrides.get(word);
+    // a curated gloss was written for the dictionary's first entry, unless its
+    // row says which
+    let primary = primary(word, entries).map(|found| match curated {
+        Some(_) => found,
+        None => used(word, entries, found, evidence),
+    });
     let gloss = match curated {
         Some(o) => o.gloss.clone(),
         None => {
@@ -664,12 +1054,27 @@ fn build_lemma(
         .cloned()
         .unwrap_or_default();
     // a curated gloss is the curator's wording, whatever Wiktionary leads with
-    let teaches_vulgar = curated.is_none() && primary.is_some_and(|(_, _, vulgar)| vulgar);
+    let teaches_vulgar =
+        curated.is_none() && primary.as_ref().is_some_and(|(_, _, vulgar)| *vulgar);
     let register = (index.register(word).is_some() || teaches_vulgar || vulgar_listed(word))
         .then_some("vulgar");
     // "militar" the adjective has a verb homograph: its table would show under
     // the adjective, and the app only drills words whose pos is verb
     let verb = pos == "verb";
+    // the entry the gloss is about: "capital" the city, not the money
+    let described = primary
+        .as_ref()
+        .map(|(e, ..)| *e)
+        .filter(|e| e.pos == pos)
+        .or(entries.iter().find(|e| e.pos == pos));
+    let ipa = described
+        .and_then(ipa)
+        .or_else(|| entries.iter().find_map(ipa));
+    let noun = (pos == "noun")
+        .then(|| curated_gender(word).or_else(|| described.and_then(gender)))
+        .flatten()
+        .map(|(gender, plural)| (gender, plural || taught_as_plural(word, entries)));
+    let synonyms = described.map_or_else(Vec::new, |e| synonyms(e, word, &gloss));
     let mut forms: Vec<(String, String)> = vec![(word.to_string(), String::new())];
     let mut conjugations: Vec<Conjugation> = Vec::new();
     // one table per lemma: later verb entries are usually rare homographs
@@ -751,12 +1156,122 @@ fn build_lemma(
         pos,
         gloss,
         gloss_es: None,
+        gender: noun.map(|(gender, _)| gender),
+        article: noun.map(|(gender, plural)| article(gender, plural, ipa.as_deref())),
+        ipa,
+        synonyms,
         region: index.region(word),
         register,
         forms,
         conjugations,
         voseo,
     })
+}
+
+/// Other words for what the card says `word` means: those listed under a sense
+/// whose English is in the gloss. A synonym of another sense would mislead
+/// ("coche" is "automóvil" as a car, "carruaje" as a carriage).
+fn synonyms(e: &FullEntry, word: &str, gloss: &str) -> Vec<String> {
+    let taught: Vec<&str> = gloss.split([';', ',']).map(str::trim).collect();
+    let mut out: Vec<String> = Vec::new();
+    for raw in &e.senses {
+        let Some(s) = sense(raw, word).filter(|s| s.kind == Kind::Lemma && !s.marginal) else {
+            continue;
+        };
+        let said = clean_gloss(s.gloss).unwrap_or_default();
+        if !said.split(',').any(|part| taught.contains(&part.trim())) {
+            continue;
+        }
+        for other in &raw.synonyms {
+            let marginal = other.tags.iter().any(|t| {
+                (REGION_TAGS.contains(&t.as_str()) || MARGINAL_TAGS.contains(&t.as_str()))
+                    || ["vulgar", "slang", "derogatory"].contains(&t.as_str())
+            });
+            if !marginal && other.word != word && !out.contains(&other.word) {
+                out.push(other.word.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The words shown under one meaning of another: more would be a thesaurus.
+const MAX_SYNONYMS: usize = 3;
+
+/// A synonym to show with a word, and the part of the word's gloss it is a
+/// synonym in: "pasar" is "ocurrir" in "to happen" only.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Synonym {
+    pub id: i64,
+    pub meaning: String,
+}
+
+/// The synonyms to show, by word id: those that are in the list themselves,
+/// may be taught, and mean first of all on their own card one of the things
+/// the word means on its. So "inflar" isn't offered for "pegar" (to hit),
+/// though it can mean that: it is first "to inflate".
+/// `ids[i]` is the id of `words[i]`; a word's come in the order of its gloss,
+/// and the commonest first. `blocked` holds pairs not to show, both ways.
+pub fn synonyms_of(
+    words: &[Lemma],
+    ids: &[i64],
+    blocked: &HashSet<(&str, &str)>,
+) -> Vec<(i64, Vec<Synonym>)> {
+    let place: HashMap<&str, usize> = words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (w.lemma.as_str(), i))
+        .collect();
+    let taught = |w: &Lemma| w.region.is_none() && w.register.is_none();
+    let is_blocked = |a: &str, b: &str| blocked.contains(&(a, b)) || blocked.contains(&(b, a));
+    // (place in the gloss, place in the list) of each synonym
+    let mut found: Vec<std::collections::BTreeSet<(usize, usize)>> =
+        vec![Default::default(); words.len()];
+    let mut offer = |i: usize, j: usize| {
+        let main = words[j].gloss.split(';').next().unwrap_or("");
+        let theirs = meanings(main);
+        if let Some(m) = meanings(&words[i].gloss)
+            .iter()
+            .position(|m| theirs.contains(m))
+        {
+            found[i].insert((m, j));
+        }
+    };
+    for (i, w) in words.iter().enumerate().filter(|(_, w)| taught(w)) {
+        for &j in w.synonyms.iter().filter_map(|s| place.get(s.as_str())) {
+            let other = &words[j];
+            if taught(other) && other.pos == w.pos && !is_blocked(&w.lemma, &other.lemma) {
+                offer(i, j);
+                offer(j, i);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, others) in found.into_iter().enumerate() {
+        let own = meanings(&words[i].gloss);
+        let mut shown: Vec<Synonym> = Vec::new();
+        for (m, j) in others {
+            if shown.iter().filter(|s| s.meaning == own[m]).count() < MAX_SYNONYMS {
+                shown.push(Synonym {
+                    id: ids[j],
+                    meaning: own[m].clone(),
+                });
+            }
+        }
+        if !shown.is_empty() {
+            out.push((ids[i], shown));
+        }
+    }
+    out
+}
+
+/// The parts of a gloss, without what is in brackets: "to happen", "guy".
+fn meanings(gloss: &str) -> Vec<String> {
+    gloss
+        .split([';', ','])
+        .map(|part| part.split('(').next().unwrap_or("").trim().to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
 }
 
 /// Rows of a conjugation table that describe it rather than hold a form.
@@ -903,6 +1418,86 @@ fn primary<'a>(word: &str, entries: &'a [FullEntry]) -> Option<(&'a FullEntry, V
     })
 }
 
+/// How many translations have to say so before they change what a dictionary
+/// puts first, and how many times more often than what it does put first.
+const SAID: usize = 3;
+const TIMES: usize = 3;
+/// Sentences enough for a meaning none of them has to be a rare one.
+const MANY: usize = 40;
+
+/// The entry and senses a word is mostly used in, starting from the ones the
+/// dictionary puts first (`found`): "generador" is a generator, not
+/// "generating", and a "contador" more often an accountant than a meter.
+fn used<'a>(
+    word: &str,
+    entries: &'a [FullEntry],
+    found: (&'a FullEntry, Vec<String>, bool),
+    evidence: &Evidence,
+) -> (&'a FullEntry, Vec<String>, bool) {
+    let closed = |e: &FullEntry| class_of(&e.pos) == Some(Class::Closed);
+    // what "de" or "que" means shows in no one word of a translation
+    if entries.iter().any(closed) {
+        return found;
+    }
+    let mut forms: BTreeSet<&str> = [word].into();
+    for f in entries
+        .iter()
+        .filter(|e| e.pos != "verb")
+        .flat_map(|e| &e.forms)
+    {
+        if inflection_tag(&f.tags).is_some() {
+            forms.insert(&f.form);
+        }
+    }
+    let translations = evidence.translations(&forms);
+    let says = |e: &FullEntry, glosses: &[String]| {
+        evidence.says(&join_glosses(glosses, e.pos == "verb"), &translations)
+    };
+    let first = says(found.0, &found.1);
+    let better = entries
+        .iter()
+        .filter(|e| !std::ptr::eq(*e, found.0))
+        .filter_map(|e| {
+            let (glosses, vulgar) = entry_glosses(word, e, false, false);
+            let n = says(e, &glosses);
+            (!vulgar && n >= SAID && n >= TIMES * first).then_some((n, e, glosses))
+        })
+        // the first of equals
+        .rev()
+        .max_by_key(|(n, ..)| *n);
+    let (entry, mut glosses, vulgar) = match better {
+        Some((_, e, glosses)) => (e, glosses, false),
+        None => found,
+    };
+
+    if entry.pos == "verb" {
+        forms.extend(entry.forms.iter().map(|f| f.form.as_str()));
+    }
+    let translations = evidence.translations(&forms);
+    let counts: Vec<usize> = glosses
+        .iter()
+        .map(|g| evidence.says(g, &translations))
+        .collect();
+    let first = counts.first().copied().unwrap_or(0);
+    if let Some((n, i)) = (1..glosses.len())
+        .map(|i| (counts[i], i))
+        .rev()
+        .max_by_key(|(n, _)| *n)
+    {
+        if n >= SAID && n >= TIMES * first {
+            glosses[..=i].rotate_right(1);
+        }
+    }
+    // a meaning that none of many sentences has is a rarity ("avenida" for a
+    // flood) next to one that they are full of. Not for verbs, whose meanings
+    // take more words than a translation is likely to use.
+    let common = counts.iter().max().copied().unwrap_or(0);
+    if translations.len() >= MANY && common * 2 >= translations.len() && entry.pos != "verb" {
+        glosses.retain(|g| evidence.says(g, &translations) > 0);
+    }
+    (entry, glosses, vulgar)
+}
+
 fn entry_glosses(
     word: &str,
     e: &FullEntry,
@@ -922,12 +1517,13 @@ fn entry_glosses(
     let pointer = matches!(e.pos.as_str(), "noun" | "adj")
         && !senses
             .iter()
-            .any(|s| s.kind == Kind::Lemma && clean_gloss(s.gloss).is_some());
+            .any(|s| s.kind == Kind::Lemma && !s.clipping && clean_gloss(s.gloss).is_some());
     let mut out: Vec<String> = Vec::new();
     let mut informal: Vec<String> = Vec::new();
     let (mut out_vulgar, mut informal_vulgar) = (false, false);
     for s in &senses {
         let g = match s.kind {
+            Kind::Lemma if s.clipping => clean_derived(s.gloss),
             Kind::Lemma => clean_gloss(s.gloss),
             // function words and comparatives are defined as forms: "accusative
             // of yo: me", "comparative degree of malo: worse"
@@ -987,7 +1583,9 @@ fn descriptive(g: &str) -> bool {
     let lower = g.to_lowercase();
     NOTES.iter().any(|n| lower.starts_with(n))
         || lower.contains(" senses")
-        || (g.chars().next().is_some_and(char::is_uppercase) && g.split_whitespace().count() >= 3)
+        // a sentence, not a list of names ("American, U.S. American")
+        || (g.chars().next().is_some_and(char::is_uppercase)
+            && g.split(',').any(|part| part.split_whitespace().count() >= 3))
 }
 
 /// Up to three senses within 48 characters: short enough for an answer button.
@@ -1117,6 +1715,11 @@ fn shorten(s: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sentences::{English, Pair};
+
+    fn english() -> English {
+        English::parse(include_str!("../curation/english_forms.tsv")).unwrap()
+    }
 
     fn index(lines: &[&str]) -> Index {
         let jsonl: Vec<String> = lines.iter().map(|l| l.replace('\n', "")).collect();
@@ -1303,13 +1906,15 @@ mod tests {
     fn conjugation_table_maps_to_app_slots_without_voseo() {
         let idx = index(&[TENER]);
         let wanted: HashSet<String> = ["tener".to_string()].into();
-        let lemmas = details(
+        let english = english();
+        let found = details(
             TENER.replace('\n', "").as_bytes(),
             &wanted,
             &idx,
             &HashMap::new(),
+            &Evidence::new(&[], &english),
         );
-        let tener = &lemmas["tener"];
+        let tener = &found.lemmas["tener"];
         let slot = |t: &str, p: &str| {
             tener
                 .conjugations
@@ -1381,9 +1986,7 @@ mod tests {
 
     #[test]
     fn nouns_get_inflections_and_no_conjugations() {
-        let idx = index(&[CASA_NOUN]);
-        let wanted: HashSet<String> = ["casa".to_string()].into();
-        let casa = &details(CASA_NOUN.as_bytes(), &wanted, &idx, &HashMap::new())["casa"];
+        let casa = detail("casa", &[CASA_NOUN]).unwrap();
         assert!(casa.conjugations.is_empty());
         assert!(casa.forms.contains(&("casas".into(), "plural".into())));
         assert_eq!(casa.pos, "noun");
@@ -1435,6 +2038,10 @@ mod tests {
             pos: pos.to_string(),
             gloss: "gloss".to_string(),
             gloss_es: None,
+            article: None,
+            gender: None,
+            ipa: None,
+            synonyms: Vec::new(),
             region: None,
             register: None,
             forms: all,
@@ -1684,6 +2291,20 @@ mod tests {
 
     /// The same, with `glosses` as the curated glosses file.
     fn curated_detail(word: &str, lines: &[&str], glosses: &str) -> Option<Lemma> {
+        told(word, lines, glosses, &[])
+    }
+
+    /// The same, with these (Spanish, English) sentences to go by.
+    fn told(word: &str, lines: &[&str], glosses: &str, pairs: &[(&str, &str)]) -> Option<Lemma> {
+        let english = english();
+        let pairs: Vec<Pair> = pairs
+            .iter()
+            .map(|(es, en)| Pair {
+                es: es.to_string(),
+                en: en.to_string(),
+                ..Pair::default()
+            })
+            .collect();
         let jsonl: Vec<String> = lines.iter().map(|l| l.replace('\n', "")).collect();
         let wanted: HashSet<String> = [word.to_string()].into();
         details(
@@ -1691,7 +2312,9 @@ mod tests {
             &wanted,
             &index(lines),
             &parse_overrides(glosses).unwrap(),
+            &Evidence::new(&pairs, &english),
         )
+        .lemmas
         .remove(word)
     }
 
@@ -1794,14 +2417,14 @@ mod tests {
         assert_eq!(defined("jefa", &jefa), None);
     }
 
-    const CHILE: &str = r#"{"word":"chile","pos":"noun","lang_code":"es","senses":[{"glosses":["chili pepper"],"tags":["Mexico"]},{"glosses":["penis"],"tags":["Mexico","vulgar"]}]}"#;
+    const CHILE: &str = r#"{"word":"chilito","pos":"noun","lang_code":"es","senses":[{"glosses":["chili pepper"],"tags":["Mexico"]},{"glosses":["penis"],"tags":["Mexico","vulgar"]}]}"#;
 
     #[test]
     fn vulgar_when_the_meaning_we_would_teach_is_vulgar() {
         // nothing plainer than a regional sense, so the vulgar one is taught too
-        let chile = detail("chile", &[CHILE]).unwrap();
-        assert_eq!(chile.gloss, "chili pepper; penis");
-        assert_eq!(chile.register, Some("vulgar"));
+        let chilito = detail("chilito", &[CHILE]).unwrap();
+        assert_eq!(chilito.gloss, "chili pepper; penis");
+        assert_eq!(chilito.register, Some("vulgar"));
         // one vulgar sense among plain ones is never shown, so it flags nothing
         let madre = detail(
             "madre",
@@ -1812,7 +2435,7 @@ mod tests {
         .unwrap();
         assert_eq!((madre.gloss.as_str(), madre.register), ("mother", None));
         // a curated gloss is what gets taught, whatever Wiktionary leads with
-        let curated = curated_detail("chile", &[CHILE], "chile\tchili pepper").unwrap();
+        let curated = curated_detail("chilito", &[CHILE], "chilito\tchili pepper").unwrap();
         assert_eq!(curated.register, None);
     }
 
@@ -2025,6 +2648,7 @@ mod tests {
             ("vulgar.txt", &VULGAR),
             ("not_regional.txt", &NOT_REGIONAL),
             ("exclude.txt", &EXCLUDE),
+            ("uncounted.txt", &UNCOUNTED),
         ];
         for (file, list) in lists {
             assert!(!list.words().is_empty(), "{file} is empty");
@@ -2041,7 +2665,8 @@ mod tests {
             let entries = list
                 .text
                 .lines()
-                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+                .filter(|l| !l.starts_with('#'))
+                .flat_map(str::split_whitespace)
                 .count();
             assert_eq!(entries, list.words().len(), "{file} lists a word twice");
         }
@@ -2053,10 +2678,223 @@ mod tests {
                 "glosses.tsv: the gloss of {word} is too long"
             );
         }
+        // a slip in one of these files is a panic with the line
+        assert!(!spellings().is_empty());
+        for (entry, common) in spellings() {
+            assert!(
+                is_word(common) && !excluded(common),
+                "spellings.tsv: {common}"
+            );
+            assert!(
+                entry != common,
+                "spellings.tsv: {common} is its own spelling"
+            );
+        }
+        assert_eq!(curated_gender("color"), Some(("m", false)));
         // a word can't be both its own entry and credited to what it inflects
         for word in LEMMAS.words() {
             assert!(!prefer_inflection(word), "{word} is in both lists");
         }
+    }
+
+    const SAPO: &str = r#"{"word":"sapo","pos":"noun","lang_code":"es","senses":[{"glosses":["snitch, informer"]},{"glosses":["toad"]},{"glosses":["wart"]}],"forms":[{"form":"sapos","tags":["plural"]}]}"#;
+
+    #[test]
+    fn translations_choose_what_a_word_mostly_means() {
+        // the dictionary's order, with nothing to go by
+        let as_listed = detail("sapo", &[SAPO]).unwrap();
+        assert_eq!(as_listed.gloss, "snitch, informer; toad; wart");
+        // three sentences say toad, two of them of its plural, and none snitch
+        let toads = [
+            ("Los sapos cantan.", "The toads are singing."),
+            ("El sapo salta.", "The toad jumps."),
+            ("Vi dos sapos.", "I saw two toads."),
+        ];
+        let told_so = told("sapo", &[SAPO], "", &toads).unwrap();
+        assert_eq!(told_so.gloss, "toad; snitch, informer; wart");
+        // two could be chance
+        assert_eq!(
+            told("sapo", &[SAPO], "", &toads[..2]).unwrap().gloss,
+            as_listed.gloss
+        );
+        // what a person wrote stays
+        let curated = told("sapo", &[SAPO], "sapo\ttattletale", &toads).unwrap();
+        assert_eq!(curated.gloss, "tattletale");
+        // after many sentences, a sense that none has is not worth teaching
+        let many: Vec<(&str, &str)> = toads.iter().copied().cycle().take(MANY).collect();
+        assert_eq!(told("sapo", &[SAPO], "", &many).unwrap().gloss, "toad");
+    }
+
+    #[test]
+    fn translations_choose_between_entries_too() {
+        const GENERADOR: [&str; 2] = [
+            r#"{"word":"generador","pos":"adj","lang_code":"es","senses":[{"glosses":["generating"]}],"forms":[{"form":"generadora","tags":["feminine"]}]}"#,
+            r#"{"word":"generador","pos":"noun","lang_code":"es","head_templates":[{"name":"es-noun","args":{"1":"m"}}],"senses":[{"glosses":["generator"]}],"forms":[{"form":"generadores","tags":["plural"]}]}"#,
+        ];
+        let sentences = [("El generador no funciona.", "The generator doesn't work.")];
+        let (three, one) = (sentences.repeat(3), sentences);
+        let of = |pairs: &[(&str, &str)]| {
+            let lemma = told("generador", &GENERADOR, "", pairs).unwrap();
+            (lemma.pos, lemma.gloss, lemma.article)
+        };
+        assert_eq!(of(&one), ("adj".into(), "generating".into(), None));
+        assert_eq!(of(&three), ("noun".into(), "generator".into(), Some("el")));
+    }
+
+    #[test]
+    fn a_noun_has_its_gender_and_the_article_to_learn_it_with() {
+        let noun = |word: &str, code: &str, ipa: &str| {
+            let entry = format!(
+                r#"{{"word":"{word}","pos":"noun","lang_code":"es","head_templates":[{{"name":"es-noun","args":{{"1":"{code}"}}}}],"senses":[{{"glosses":["thing"]}}],
+                   "sounds":[{{"ipa":"/x/","tags":["Latin-America"]}},{{"ipa":"[phonetic]"}},{{"ipa":"{ipa}"}},{{"ipa":"/later/"}}]}}"#
+            );
+            let l = detail(word, &[&entry]).unwrap();
+            (l.gender.unwrap(), l.article.unwrap(), l.ipa.unwrap())
+        };
+        let has = |gender, article, ipa: &'static str| (gender, article, ipa.to_string());
+        assert_eq!(noun("libro", "m", "/ˈlibɾo/"), has("m", "el", "/ˈlibɾo/"));
+        assert_eq!(noun("casa", "f", "/ˈkasa/"), has("f", "la", "/ˈkasa/"));
+        // feminine, and said with "el" for its stressed a
+        assert_eq!(noun("agua", "f", "/ˈaɡwa/"), has("f", "el", "/ˈaɡwa/"));
+        assert_eq!(noun("abeja", "f", "/aˈbexa/"), has("f", "la", "/aˈbexa/"));
+        assert_eq!(
+            noun("gafas", "f-p", "/ˈɡafas/"),
+            has("f", "las", "/ˈɡafas/")
+        );
+        assert_eq!(
+            noun("estudiante", "mfbysense", "/estuˈdjante/"),
+            has("mf", "el/la", "/estuˈdjante/")
+        );
+        // the usual one of two; and the curation's word against the dictionary's
+        assert_eq!(noun("sartenazo", "m,f<q:less common>", "/x/").0, "m");
+        assert_eq!(noun("color", "f", "/koˈloɾ/").1, "el");
+        // Spain's own, where every one of them has a label
+        let gracias = r#"{"word":"gracias","pos":"intj","lang_code":"es","senses":[{"glosses":["thanks"]}],"sounds":[
+            {"ipa":"/ˈɡɾasjas/ [ˈɡɾa.sjas]","tags":["Latin-America"]},{"ipa":"/ˈɡɾaθjas/ [ˈɡɾa.θjas]","note":"Spain, Equatorial Guinea"}]}"#;
+        assert_eq!(
+            detail("gracias", &[gracias]).unwrap().ipa.unwrap(),
+            "/ˈɡɾaθjas/"
+        );
+        // only nouns have an article
+        assert_eq!(detail("casar", &[CASAR]).unwrap().article, None);
+    }
+
+    #[test]
+    fn another_spelling_counts_for_the_word_it_spells() {
+        const QUIZA: &str =
+            r#"{"word":"quizá","pos":"adv","lang_code":"es","senses":[{"glosses":["maybe"]}]}"#;
+        const QUIZAS: &str = r#"{"word":"quizás","pos":"adv","lang_code":"es","senses":[{"glosses":["alternative form of quizá"],"tags":["alt-of","alternative"],"alt_of":[{"word":"quizá"}]}]}"#;
+        let idx = index(&[QUIZA, QUIZAS]);
+        assert_eq!(
+            idx.rank(&freq(&[("quizás", 90), ("quizá", 10)])),
+            [("quizá".to_string(), 100.0)]
+        );
+        // unless it is a word of its own too
+        let idx = index(&[
+            QUIZA,
+            QUIZAS,
+            r#"{"word":"quizás","pos":"noun","lang_code":"es","senses":[{"glosses":["perhapses"]}]}"#,
+        ]);
+        assert_eq!(
+            ranked(&idx, &[("quizás", 90), ("quizá", 10)]),
+            ["quizás", "quizá"]
+        );
+    }
+
+    #[test]
+    fn an_uncounted_word_comes_last_with_all_its_forms() {
+        // "mas" is in uncounted.txt: nearly always a hasty "más"
+        let idx = index(&[
+            r#"{"word":"mas","pos":"conj","lang_code":"es","senses":[{"glosses":["but"]}]}"#,
+            CASAR,
+        ]);
+        assert_eq!(
+            idx.rank(&freq(&[("mas", 5_000), ("casar", 1)])),
+            [("casar".to_string(), 1.0), ("mas".to_string(), 0.0)]
+        );
+        // and it is there without being in the frequency list at all
+        assert_eq!(ranked(&idx, &[("casar", 1)]), ["casar", "mas"]);
+    }
+
+    #[test]
+    fn synonyms_are_shown_by_the_meaning_they_share() {
+        let word = |lemma: &str, gloss: &str, synonyms: &[&str]| Lemma {
+            gloss: gloss.to_string(),
+            synonyms: synonyms.iter().map(|s| s.to_string()).collect(),
+            ..listed(lemma, "verb", &[])
+        };
+        let mut words = vec![
+            word(
+                "pasar",
+                "to pass; to happen",
+                &["ocurrir", "suceder", "inflar", "acaecer"],
+            ),
+            word("ocurrir", "to happen (to someone)", &[]),
+            word("suceder", "to happen", &[]),
+            // happens to mean it too, but that isn't what its card says first
+            word("inflar", "to inflate; to happen", &[]),
+        ];
+        let shown =
+            |words: &[Lemma], blocked: &HashSet<(&str, &str)>| -> Vec<(i64, Vec<(i64, String)>)> {
+                synonyms_of(words, &[1, 2, 3, 4], blocked)
+                    .into_iter()
+                    .map(|(id, all)| (id, all.into_iter().map(|s| (s.id, s.meaning)).collect()))
+                    .collect()
+            };
+        let happen = |id| (id, "to happen".to_string());
+        // both ways round, though only one of the two entries lists the other
+        assert_eq!(
+            shown(&words, &HashSet::new()),
+            [(1, vec![happen(2), happen(3)])]
+        );
+        words[0].gloss = "to happen; to pass".into();
+        assert_eq!(
+            shown(&words, &HashSet::new()),
+            [
+                (1, vec![happen(2), happen(3)]),
+                (2, vec![happen(1)]),
+                (3, vec![happen(1)]),
+                (4, vec![happen(1)])
+            ]
+        );
+        // a pair from bad_synonyms.tsv, in either order; and a vulgar word
+        words[2].register = Some("vulgar");
+        assert_eq!(
+            shown(&words, &[("ocurrir", "pasar"), ("inflar", "pasar")].into()),
+            []
+        );
+    }
+
+    #[test]
+    fn phrases_and_example_sentences_are_collected() {
+        let lines = [
+            r#"{"word":"echar de menos","pos":"verb","lang_code":"es","senses":[{"glosses":["to miss (someone)"],"tags":["Spain"]}]}"#,
+            r#"{"word":"cachar la onda","pos":"verb","lang_code":"es","senses":[{"glosses":["to get it"],"tags":["Mexico"]}]}"#,
+            r#"{"word":"casa","pos":"noun","lang_code":"es","senses":[{"glosses":["house"],"examples":[
+                {"text":"Vivo en una casa.","english":"I live in a house.","type":"example"},
+                {"text":"casa de campo","english":"country house","type":"example"},
+                {"text":"En una casa de la Mancha.","english":"In a house in La Mancha.","type":"quotation"}]}]}"#,
+        ]
+        .map(|l| l.replace('\n', ""));
+        let english = english();
+        let found = details(
+            lines.join("\n").as_bytes(),
+            &["casa".to_string()].into(),
+            &index(&[]),
+            &HashMap::new(),
+            &Evidence::new(&[], &english),
+        );
+        let phrases: Vec<&str> = found.phrases.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(phrases, ["echar de menos"]);
+        // whole sentences its editors wrote, not bits nor other people's text
+        assert_eq!(
+            found.examples,
+            [(
+                "casa".into(),
+                "Vivo en una casa.".into(),
+                "I live in a house.".into()
+            )]
+        );
     }
 
     #[test]

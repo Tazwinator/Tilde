@@ -37,10 +37,11 @@ on two evidence-based ideas:
 - **Sentence mining** — drop in a subtitle file (`.srt`, `.vtt` or plain
   text) from a show you watch; Tilde extracts sentences, matches them to
   the dictionary and can add the words to your deck.
-- **Word explorer** — 12,000 frequency-ranked words (lemmas, so *tengo* and
+- **Word explorer** — 13,600 frequency-ranked words (lemmas, so *tengo* and
   *tiene* count towards *tener*) with English glosses, Spanish definitions,
-  example sentences and conjugation tables. A search finds a word by any of
-  its forms, typed with or without accents.
+  gender, pronunciation, synonyms, example sentences, set phrases and
+  conjugation tables. A search finds a word by any of its forms, typed with
+  or without accents, and a phrase by its words.
 - **Offline text-to-speech** — a real Castilian neural voice (Piper), with
   every word and sentence speakable. Without Piper, or if it stops working,
   Tilde uses `espeak-ng` when it's installed.
@@ -58,7 +59,7 @@ Prerequisites: Rust, Node.js, `webkit2gtk-4.1` (see
 [Tauri prerequisites](https://tauri.app/start/prerequisites/)).
 
 ```sh
-# 0. Fetch the word database (44 MB, pinned and checksum-verified)
+# 0. Fetch the word database (62 MB, pinned and checksum-verified)
 ./scripts/fetch-content-db.sh
 
 # 1. Install the TTS voice (optional but recommended; Linux x86_64/arm,
@@ -80,7 +81,7 @@ version is an asset of a GitHub release, and
 with its sha256. `./scripts/fetch-content-db.sh` downloads it, and does
 nothing when the file in place already matches: run it again after a pull
 that changes the pin. Rebuild the database after changing the content
-pipeline or its curation files, or when Wiktionary has enough that is new:
+pipeline or its curation files, or when its sources have enough that is new:
 [docs/WORD_DATABASE.md](docs/WORD_DATABASE.md) has a check to make every
 couple of weeks.
 
@@ -95,8 +96,10 @@ cargo run --release -p tilde-pipeline
 ./scripts/publish-content-db.sh
 ```
 
-The first build downloads about 200 MB of open data into `data/`. Each
-build ends with a report of what it changed against the database it
+The first build downloads 150 MB of open data into `data/`: saved copies on
+a release of their own, which `crates/tilde-pipeline/sources.tsv` names, so
+that a build can be repeated whatever becomes of the sites they came from.
+Each build ends with a report of what it changed against the database it
 replaces: read it before publishing. A word's id is what a player's
 progress hangs on, so `curation/word_ids.tsv` (the id of every word ever in
 the list) is committed together with the pin of the database it was
@@ -106,9 +109,11 @@ Hand-made corrections to the data live in `crates/tilde-pipeline/curation/`,
 one file for each kind: English glosses and parts of speech
 (`glosses.tsv`), reviewed Spanish definitions (`definiciones.tsv`), forms
 that are or are not words of their own (`lemmas.txt`, `inflections.txt`),
-names and other junk to keep out (`exclude.txt`), the vulgar and regional
-flags (`vulgar.txt`, `not_regional.txt`), example sentences to leave out
-(`bad_sentences.txt`) and English forms for telling which word an example
+which spelling to teach (`spellings.tsv`), words whose count is really
+another word's (`uncounted.txt`), names and other junk to keep out
+(`exclude.txt`), genders (`genders.tsv`), the vulgar and regional flags
+(`vulgar.txt`, `not_regional.txt`), sentences, phrases and synonyms to leave
+out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`) and English forms for telling which word an example
 shows (`english_forms.tsv`). Each file starts with a comment that says how
 to write a line.
 
@@ -131,19 +136,22 @@ real app and what is known to be imperfect is in
 
 ## Data sources & attribution
 
-- Frequency list: [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
-  by Hermit Dave, from OpenSubtitles 2018 (CC BY-SA 4.0)
-- Lemmas, English glosses, inflections and conjugation tables:
+- Word counts: [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
+  by Hermit Dave, from OpenSubtitles 2018 (CC BY-SA 4.0), and
+  [TUBELEX](https://github.com/naist-nlp/tubelex) by Adam Nohejl and others,
+  from YouTube subtitles (BSD 3-Clause)
+- Lemmas, English glosses, inflections, conjugation tables, genders,
+  pronunciations, synonyms, set phrases and a few example sentences:
   [Wiktionary](https://en.wiktionary.org/) contributors, via
   [kaikki.org](https://kaikki.org/) (CC BY-SA 4.0). The glosses of about
-  700 words are written by hand (`curation/glosses.tsv`).
+  1,700 words are written by hand (`curation/glosses.tsv`).
 - Spanish definitions: [Wikcionario](https://es.wiktionary.org/)
   contributors, via [kaikki.org](https://kaikki.org/) (CC BY-SA 4.0). Those
   of the 3,000 or so commonest words are reviewed in
-  `curation/definiciones.tsv`, itself shared under CC BY-SA 4.0: most are
+  `curation/definiciones.tsv`, itself shared under CC BY-SA 4.0: many are
   Wikcionario's wording, the others were written for Tilde.
-- Example sentences: [Tatoeba](https://tatoeba.org/) contributors via
-  [OPUS](https://opus.nlpl.eu/) (CC BY 2.0 FR)
+- Example sentences: [Tatoeba](https://tatoeba.org/) contributors
+  (CC BY 2.0 FR). Explorar names the author of each.
 - TTS: [Piper](https://github.com/rhasspy/piper) with the
   `es_ES-davefx-medium` voice
 

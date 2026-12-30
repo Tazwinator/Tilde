@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
-    TtsInfo, WordDetail, ExSentence, CardStateInfo, ImportReport, MinedSentence,
+    TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint,
 };
 
@@ -604,6 +604,15 @@ pub fn word_search(state: &AppState, query: String, limit: i64) -> Vec<WordHit> 
     words.iter().map(|w| hit(&conn, w)).collect()
 }
 
+/// How many of a word's set phrases its card lists. "Hacer" and "dar" are in
+/// some thirty each; the commonest of them are enough to read.
+const MOST_PHRASES: i64 = 8;
+
+/// The set phrases a search in Explorar finds, beside the words.
+pub fn phrase_search(state: &AppState, query: String, limit: i64) -> Vec<Phrase> {
+    state.content.locked().search_phrases(&query, limit.max(0) as usize)
+}
+
 pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
     let w = state.content.locked().word(word_id)?;
     let conn = state.user.locked();
@@ -630,9 +639,8 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
         let rows = state.content.locked().conjugations(word_id);
         (!rows.is_empty()).then_some(rows)
     };
-    let sentences = state
-        .content
-        .locked()
+    let content = state.content.locked();
+    let sentences = content
         .sentences_for_word(word_id, 6)
         .into_iter()
         .map(|s| ExSentence {
@@ -640,6 +648,7 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
             es: s.es,
             en: s.en,
             mined: false,
+            author: s.author,
         })
         .collect();
     Some(WordDetail {
@@ -648,6 +657,8 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
         card,
         conjugations,
         sentences,
+        synonyms: content.synonyms(word_id),
+        phrases: content.phrases_of(word_id, MOST_PHRASES),
     })
 }
 

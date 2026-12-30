@@ -1,0 +1,48 @@
+# Words Wiktionary files under a spelling that people in Spain hardly use, or
+# under a singular nobody says: the spelling to teach, then the one that has
+# the entry ("vídeo" is only "alternative form of video" there, and
+# "vacaciones" only "plural of vacación"). The word is
+# taught as the first, with the meaning, plural and gender of both; the second
+# finds it in a search and in a sentence.
+#
+# A spelling that is not listed here belongs to the word it is a variant of:
+# "quizás" counts for "quizá". When the second word already has an id in
+# word_ids.tsv, put the first in its place there, so that nobody loses a card.
+vídeo	video
+sexy	sexi
+hacker	jáquer
+hackear	jaquear
+ferry	ferri
+chófer	chofer
+carnet	carné
+cactus	cacto
+spray	espray
+burger	búrguer
+body	bodi
+troll	trol
+glamour	glamur
+donut	dónut
+elixir	elíxir
+crepe	crep
+cabaret	cabaré
+cachemira	cachemir
+monaguillo	monacillo
+doquier	doquiera
+katana	catana
+sprint	esprint
+crochet	croché
+alzheimer	alzhéimer
+beige	beis
+manicura	manicure
+pedicura	pedicure
+quinoa	quinua
+ceviche	cebiche
+tejano	texano
+vatio	watt
+metrópolis	metrópoli
+vacaciones	vacación
+tinieblas	tiniebla
+finanzas	finanza
+heces	hez
+calzoncillos	calzoncillo
+anteojos	anteojo

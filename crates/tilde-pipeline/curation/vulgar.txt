@@ -21,3 +21,5 @@ capullo
 negrata
 fulana
 golfa
+subnormal
+huevón

@@ -6,3 +6,7 @@ arrojar
 regresar
 demorar
 agregar
+vídeo
+manicura
+pedicura
+tilde

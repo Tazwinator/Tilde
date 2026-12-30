@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 455" width="680" height="455" role="img" aria-labelledby="title desc">
   <title id="title">Where content.db comes from and where it is kept</title>
-  <desc id="desc">Film subtitles, Wiktionary, Tatoeba and Tilde's own fixes are combined by the database builder into content.db. It used to be stored inside git, which kept every copy. Now each version is a download on a release page, and a small note in git says which version to use.</desc>
+  <desc id="desc">Film and YouTube subtitles, Wiktionary, Tatoeba and Tilde's own fixes are combined by the database builder into content.db. A saved copy of each source is kept on a release page. The database used to be stored inside git, which kept every copy. Now each version is a download on a release page, and a small note in git says which version to use.</desc>
   <!-- Has its own background, so it reads the same on a light or a dark page. -->
   <style>
     text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; text-anchor: middle; }
@@ -26,7 +26,7 @@
   <text class="label" x="15" y="20">Where it comes from</text>
   <g class="blue">
     <rect x="15" y="30" width="155" height="52" rx="8"/>
-    <text class="t" x="92.5" y="52">Film subtitles</text>
+    <text class="t" x="92.5" y="52">Films and YouTube</text>
     <text class="s" x="92.5" y="70">how common words are</text>
   </g>
   <g class="blue">
@@ -51,13 +51,15 @@
   <g class="gray">
     <rect x="190" y="120" width="300" height="52" rx="8"/>
     <text class="t" x="340" y="142">Tilde's database builder</text>
-    <text class="s" x="340" y="160">combines them, about 8 minutes</text>
+    <text class="s" x="340" y="160">combines them, about a minute</text>
   </g>
+  <text class="label" x="15" y="142">A saved copy of each is</text>
+  <text class="label" x="15" y="158">on a release page too</text>
   <path class="line" d="M340 172V198" marker-end="url(#head)"/>
   <g class="amber">
     <rect x="190" y="200" width="300" height="52" rx="8"/>
     <text class="t" x="340" y="222">content.db</text>
-    <text class="s" x="340" y="240">the finished word database, 44 MB</text>
+    <text class="s" x="340" y="240">the finished word database, 62 MB</text>
   </g>
   <path class="line" d="M340 252V272H172V298" marker-end="url(#head)"/>
   <path class="line" d="M340 272H507V298" marker-end="url(#head)"/>

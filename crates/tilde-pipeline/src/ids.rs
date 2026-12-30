@@ -60,6 +60,11 @@ impl Registry {
         Registry::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
     }
 
+    /// Has the word ever been in the list?
+    pub fn knows(&self, lemma: &str) -> bool {
+        self.by_lemma.contains_key(lemma)
+    }
+
     /// The id of each of `lemmas`, in order: its registered id, or the next
     /// unused one (then registered too).
     pub fn assign<'a>(&mut self, lemmas: impl IntoIterator<Item = &'a str>) -> Vec<i64> {
