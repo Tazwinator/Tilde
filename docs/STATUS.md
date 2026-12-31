@@ -482,5 +482,6 @@ Checked: placement, sessions, export as a download, an update and a rollback
 with pages open, in Chromium; and `deploy/test.sh`. In a real Proxmox
 container: the install, a nightly update, and opening it through a reverse
 proxy with HTTPS. Not checked there: a rollback, which only the test's own
-machine (a Podman one) has done. The box that systemd puts Tilde in was
-tried in an unprivileged container without AppArmor, which Proxmox adds.
+machine (a Podman one) has done. The box that systemd puts Tilde in starts
+there too, and was tried in full in an unprivileged container without
+AppArmor, which Proxmox adds.
