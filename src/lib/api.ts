@@ -44,6 +44,7 @@ import type {
   WordDetail,
   WordHit,
 } from "./contract";
+import { httpInvoke } from "./http";
 import { startClip } from "./speaker";
 
 // Thin typed wrapper over the commands in crates/tilde-app/src/lib.rs.
@@ -58,24 +59,6 @@ export const inBrowser = !isTauri();
 
 // The slowest command is speech: two engines with a 10 s limit each.
 const TIMEOUT_MS = 30_000;
-
-/** A command over HTTP. Fails with the command's own message, as a Tauri
- * command's `Err` does, so callers can't tell the two apart. */
-async function httpInvoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`/api/${cmd}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(args ?? {}),
-    });
-  } catch {
-    throw new Error("No se puede conectar con Tilde.");
-  }
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw typeof body === "string" ? body : `Tilde ha fallado (${res.status}).`;
-  return body as T;
-}
 
 /** `invoke`, but a call that never answers (a command that crashed) fails
  * after a while instead of leaving a spinner up forever. */

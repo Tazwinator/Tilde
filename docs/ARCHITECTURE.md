@@ -65,6 +65,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
 | `scripts/check.sh` | Every CI check, on your machine |
+| `scripts/check-advisories.sh`, `deny.toml` | Known security holes in the packages, and which are let through and why |
 | `src-tauri/resources/content.db` | The word database, bundled; a release asset, not in git |
 | `src-tauri/resources/content.db.pin` | Which release holds this commit's `content.db`, and its sha256 |
 | `crates/tilde-core/` | Shared types (the wire format), XP levels, badges, the search key, subtitle parsing |
@@ -972,6 +973,7 @@ Shared pieces in `src/lib/`:
 | File | Does |
 | --- | --- |
 | `api.ts` | Calls the commands; a call that never answers fails after 30 s |
+| `http.ts` | A command over HTTP, in a browser. An answer that can't be read is a failure, never "nothing there" |
 | `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, waits after a miss, takes it back, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
 | `celebrate.svelte.ts`, `badgeQueue.ts` | The badge toasts, which the layout shows on every page: at most three at a time, four seconds each, one sound for a batch |
 | `errors.svelte.ts`, `errors.ts` | The error toast in `+layout.svelte`, and the English of every message that can stand in it |
@@ -1285,6 +1287,10 @@ crate, on every pull request and on `master`. A second job installs Tilde as
 a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 `scripts/check.sh` before pushing, with `--server` when the server or
 `deploy/` changed.
+
+Every week, and when a pull request changes the packages,
+`.github/workflows/dependencies.yml` runs `scripts/check-advisories.sh`: is
+there a known security hole in them? What the weekly run finds is in an issue.
 
 ## Conventions
 

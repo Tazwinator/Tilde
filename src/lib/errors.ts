@@ -1,7 +1,7 @@
-// What goes wrong is said in Spanish, by the command that failed or by
-// api.ts. This is its English, for the "EN" beside it. No `$lib` imports, so
-// `node --test` can load this file as it is; tests/english.test.ts finds the
-// messages in the code that aren't here.
+// What goes wrong is said in Spanish, by the command that failed or by the
+// frontend's own files. This is its English, for the "EN" beside it. No `$lib`
+// imports, so `node --test` can load this file as it is; tests/english.test.ts
+// finds the messages in the code that aren't here.
 
 /** `{}` is whatever the message puts there. */
 export const ERRORS: Record<string, string> = {
@@ -10,6 +10,7 @@ export const ERRORS: Record<string, string> = {
   "Tilde ha fallado ({}).": "Tilde has failed ({}).",
   "Tilde no ha respondido ({}).": "Tilde hasn't answered ({}).",
   "Tilde ha fallado al hacer eso.": "Tilde failed while doing that.",
+  "Tilde no ha preparado la sesión.": "Tilde did not make the session.",
   "Tilde necesita la contraseña.": "Tilde needs the password.",
   "No existe esa orden.": "There is no such command.",
   "Tilde se ha reiniciado y esta sesión se ha cortado. Lo que ya habías respondido está guardado; empieza otra sesión.":

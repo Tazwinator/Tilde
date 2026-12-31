@@ -264,6 +264,16 @@ test("a session that can't start shows the error state", async () => {
   assert.equal(t.view.session, null);
 });
 
+test("no session where one was asked for is a failure, not a wait without end", async () => {
+  const t = setup();
+  void t.flow.start();
+  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard" });
+  t.open.start[0].resolve(null);
+  await settle();
+  assert.equal(t.view.phase, "error");
+  assert.equal(t.seen.errors.length, 1);
+});
+
 test("when the settings fail, the session that started alongside is closed", async () => {
   const t = setup();
   void t.flow.start();

@@ -188,6 +188,14 @@ before=$(started)
 tilde-update
 [ "$before" = "$(started)" ] || fail "restarted for nothing"
 
+step "Listening on a name and not a number"
+echo TILDE_ADDR=localhost:8080 >>/etc/tilde.env
+systemctl restart tilde
+tilde-update # it looks whether Tilde answers
+TILDE_ADDR=localhost:8080 /opt/tilde/current/tilde-server healthcheck | grep -q "$first" || fail "the health check doesn't find it"
+sed -i '/^TILDE_ADDR=/d' /etc/tilde.env
+systemctl restart tilde
+
 step "Messages to the player's phone, once there is somewhere to send them"
 if tilde-update test-message; then fail "a message to nowhere"; fi
 : >/tmp/ntfy

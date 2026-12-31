@@ -49,6 +49,15 @@ git clone --depth 1 https://github.com/Tazwinator/Tilde /opt/tilde/src
 It asks you for a password, builds Tilde in a few minutes, and says where
 to open it. Any user name works.
 
+**From then on the container trusts this repository with everything in it.**
+Every night it builds whatever is on `master` and installs it as root, the
+updater included, and it only looks whether Tilde starts. So whoever can push
+to `master` can do anything in the container. If that is you, log in to
+GitHub with a second factor, and let GitHub protect `master`: changes only
+through pull requests whose checks have passed. If it isn't, follow a copy of
+your own ([another repository](#what-an-update-does)), and take over changes
+once you have read them.
+
 The time zone (yours; a new container is on UTC) decides when a new day
 starts, at 04:00, for your reviews and your statistics, and when the night is
 for updates.
@@ -152,6 +161,10 @@ clone's remote:
 git -C /opt/tilde/src remote set-url origin <url>
 ```
 
+It has to be an `https://` or an SSH address. Over plain `http://` or
+`git://`, anybody on the way there can hand the container code of their own,
+and it runs that as root.
+
 The word database still comes from GitHub then: the address is in
 `scripts/fetch-content-db.sh`.
 
@@ -239,6 +252,10 @@ play away from home, use a VPN such as Tailscale or WireGuard. If it has to
 be on the internet, put a reverse proxy with HTTPS in front (Caddy, Traefik)
 and let only the proxy reach Tilde's port.
 
+No other page can show Tilde inside itself, a dashboard with frames neither:
+the browser refuses. Otherwise any page could put an invisible Tilde, with you
+logged in, under your clicks.
+
 HTTPS is also what speaking takes, at home too: browsers give a page the
 microphone only over HTTPS, or on the computer that Tilde runs on. Over plain
 HTTP everything else works, and Tilde doesn't ask you to say anything.
@@ -275,7 +292,7 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 | Variable | In the container | In the image | What it does |
 | --- | --- | --- | --- |
 | `TILDE_PASSWORD` | asked for | not set | What the browser asks for. Without it, anyone who can reach the port plays as you |
-| `TILDE_ADDR` | `0.0.0.0:8080` | `0.0.0.0:8080` | Where it listens |
+| `TILDE_ADDR` | `0.0.0.0:8080` | `0.0.0.0:8080` | Where it listens: an address or a host name, and a port. `localhost:8080` is for this machine only |
 | `TZ` | the container's | UTC | When a new day starts for reviews and statistics (04:00 there), and the times on backups |
 | `TILDE_DATA_DIR` | `/var/lib/tilde` | `/data` | Progress, backups and the speech cache |
 | `TILDE_CONTENT_DB` | `/opt/tilde/current/content.db` | `/opt/tilde/content.db` | The word database |
@@ -300,7 +317,8 @@ It looks for Piper in `$TILDE_TTS_DIR`, `<data>/tts` and
 `src/lib/api.ts` is the only place the screens reach the Rust side. In the
 desktop app it uses Tauri's `invoke`. In a browser it sends
 `POST /api/<command>` with the same arguments as JSON, and the server
-answers with the same JSON, or an error message with a 4xx/5xx status.
+answers with the same JSON, or an error message with a 4xx/5xx status
+(`src/lib/http.ts`). An answer that isn't JSON is a failure, never "nothing".
 `inBrowser` from the same file hides what only the desktop can do. A new
 command needs a line in the `commands!` table in `crates/tilde-server`,
 beside its wrapper in `src-tauri`; a test fails if it is missing.
