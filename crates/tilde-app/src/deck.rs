@@ -20,10 +20,20 @@ pub const KNOWN: &str = "(state = 2 AND stability >= 21)";
 // now (`ContentDb::word_ids`), and filters by it before any limit.
 
 pub fn now() -> f64 {
-    std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
+        .unwrap_or(0.0);
+    #[cfg(test)]
+    let now = now + AHEAD.get();
+    now
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How far ahead of the clock on the wall a test has gone, in seconds: a
+    /// year goes by in one minute. Of the test's own thread alone.
+    pub(crate) static AHEAD: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
 /// What has review dates of its own: a word, by its id, or something else

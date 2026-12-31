@@ -19,6 +19,7 @@ mod topics;
 mod tricky_words;
 mod undo;
 mod update;
+mod year;
 
 /// A session on a page without a microphone, as nearly every test wants one.
 fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
