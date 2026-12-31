@@ -2,8 +2,9 @@
 # Installs Tilde in a throwaway Debian machine with nothing in it, the way
 # docs/SERVER.md says (its own `apt install` line included), and then gives
 # it updates: a good one, one that breaks the progress and dies, one that
-# doesn't build, and the one that fixes it, with something in ntfy's place to
-# see what the player's phone is told. Run it before merging what
+# doesn't build, one that is cut off, one whose build is up to no good, and
+# the one that fixes it, with something in ntfy's place to see what the
+# player's phone is told. Run it before merging what
 # changes the server or this folder. Needs Podman or Docker, about 4 GB of
 # disk while it runs, and a few minutes, most of them for the real build.
 #
@@ -65,6 +66,7 @@ fi
 URL=http://localhost:8080
 PASSWORD='un $ecreto: "largo" #1 \ `ñ`'
 SRC=/opt/tilde/src
+SAME='cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
 
 step() { echo "--- $*"; }
 fail() { echo "$*" >&2; exit 1; }
@@ -104,13 +106,17 @@ ntfy_starts() {
 told() { # told PRIORITY TEXT...: the phone got one message since the last time, with all of that in it
   local text
   [ "$(wc -l </tmp/ntfy)" = 1 ] || fail "expected one message, got: $(cat /tmp/ntfy)"
-  grep -q "\"topic\":\"tilde\".*\"priority\":$1}" /tmp/ntfy || fail "not to the topic, or not with priority $1: $(cat /tmp/ntfy)"
+  { grep -q '"topic":"tilde"' /tmp/ntfy && grep -q "\"priority\":$1[,}]" /tmp/ntfy; } || fail "not to the topic, or not with priority $1: $(cat /tmp/ntfy)"
   shift
   for text in "$@"; do grep -qF -- "$text" /tmp/ntfy || fail "no '$text' in $(cat /tmp/ntfy)"; done
   : >/tmp/ntfy
 }
 told_nothing() { [ ! -s /tmp/ntfy ] || fail "a message for nothing: $(cat /tmp/ntfy)"; }
 started() { systemctl show -P ExecMainStartTimestampMonotonic tilde; }
+
+inside() { # runs a command as Tilde, seeing what Tilde sees
+  nsenter -t "$(systemctl show -P MainPID tilde)" -m setpriv --reuid tilde --regid tilde --clear-groups "$@"
+}
 
 for _ in $(seq 30); do
   case $(systemctl is-system-running 2>/dev/null || true) in running | degraded) break ;; esac
@@ -160,6 +166,21 @@ echo "$tts"
 [ -d /test/out ] || grep -q '"engine":"piper"' <<<"$tts" || fail "without Piper"
 call tts_speak '{"text":"¿De qué hablas?"}' | grep -q '^"UklGR' || fail "said nothing"
 
+step "The box Tilde runs in"
+for path in /etc /usr /opt/tilde/current /opt/tilde/tts /var /run /dev /; do
+  if inside touch "$path/x" 2>/dev/null; then fail "Tilde can write to $path"; fi
+done
+for path in /opt/tilde/src /opt/tilde/releases /root /home /srv /var/log /var/cache /run/dbus; do
+  if inside test -e "$path"; then fail "Tilde can see $path"; fi
+done
+inside touch /var/lib/tilde/x /tmp/x
+[ ! -e /tmp/x ] || fail "Tilde's /tmp is everybody's"
+rm /var/lib/tilde/x
+status=$(cat "/proc/$(systemctl show -P MainPID tilde)/status")
+for line in 'CapBnd:.0000000000000000' 'NoNewPrivs:.1' 'Seccomp:.2'; do
+  grep -q "^$line" <<<"$status" || fail "not $line: $status"
+done
+
 step "Nothing to update"
 before=$(started)
 tilde-update
@@ -181,8 +202,28 @@ tilde-update test-message
 night
 told_nothing
 
+step "A message from inside the box, to a name and not a number"
+echo "127.0.0.1 ntfy.test" >>/etc/hosts
+sed -i 's|http://localhost:8081|http://ntfy.test:8081|' /etc/tilde.env
+systemctl stop tilde
+cp -a /var/lib/tilde /tmp/progress
+echo damaged >/var/lib/tilde/tilde_user.db
+systemctl start tilde
+for _ in $(seq 10); do [ -s /tmp/ntfy ] && break; sleep 1; done
+told 3 '"title":"Tu progreso estaba dañado"'
+systemctl stop tilde
+rm -rf /var/lib/tilde
+mv /tmp/progress /var/lib/tilde
+systemctl start tilde
+
+step "The clone belongs to the user that builds, as it used to"
+chown -R tilde-build: "$SRC"
+night
+told_nothing
+[ "$(stat -c %U "$SRC" "$SRC/.git/config" | sort -u)" = root ] || fail "it still does"
+
 step "Two new versions at once, from the timer's service"
-builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
+builds "$SAME"
 publish 'Merge pull request #1 from somebody/ñ' 'La "ñ" \ y más'
 publish 'Without a pull request' 'and more about it'
 second=$newest
@@ -218,7 +259,7 @@ done
 told 2 '"title":"Tilde no se ha actualizado"' "No se ha podido preparar la versión nueva."
 
 step "One that leaves nothing running: the port is taken"
-builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/'
+builds "$SAME"
 publish
 systemctl stop tilde
 systemd-run --quiet --unit port node -e 'require("net").createServer((c) => c.destroy()).listen(8080)'
@@ -244,6 +285,92 @@ night
 is_on "$newest"
 told 2 '"title":"Tilde tiene una versión nueva"' "Ya está funcionando."
 [ "$(find /opt/tilde/releases -mindepth 1 -maxdepth 1 | wc -l)" = 2 ] || fail "old versions pile up"
+
+step "A version that never answers, and the power goes"
+second=$newest
+builds 'cp -r /opt/tilde/current/content.db /opt/tilde/current/web out/
+printf "#!/bin/sh\necho broken >/var/lib/tilde/tilde_user.db; rm -f /var/lib/tilde/tilde_user.db-*; exec sleep 1000\n" >out/tilde-server
+chmod +x out/tilde-server'
+publish
+night &
+for _ in $(seq 60); do
+  if grep -qx broken /var/lib/tilde/tilde_user.db 2>/dev/null; then break; fi
+  sleep 1
+done
+systemctl kill --signal KILL tilde-update
+wait $! && fail "nothing was cut off"
+[ "$(basename "$(readlink /opt/tilde/current)")" = "$newest" ] || fail "it was cut off too late"
+told 4 '"title":"Tilde no funciona"'
+touch "$SRC/.git/shallow.lock" # which a power cut can leave too
+builds 'exit 7' # so that going back is all that can put this right
+publish
+if night 2>/dev/null; then fail "a version that doesn't build passed for an update"; fi
+is_on "$second"
+progress
+[ ! -e /opt/tilde/switching ] || fail "still switching"
+: >/tmp/ntfy
+
+step "Cut off, and then played for a day"
+builds "$SAME"
+publish
+night
+is_on "$newest"
+call word_mark_known '{"wordId":63}' >/dev/null
+for cut in "$second" "$newest back"; do # just after the new one started, and just before `back` ended
+  echo "$cut" >/opt/tilde/switching
+  systemctl stop tilde
+  night
+  is_on "$newest"
+  call word_detail '{"wordId":63}' | grep -q '"known":true' || fail "a day's progress is gone"
+done
+: >/tmp/ntfy
+
+step "Down, with nothing new"
+systemctl stop tilde
+if night 2>/dev/null; then fail "nothing runs, and that passed for well"; fi
+told 4 '"title":"Tilde no funciona"' "There was nothing new."
+systemctl start tilde
+
+step "A build that is up to no good"
+builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/
+mkdir out/units
+printf "[Service]\nExecStart=/bin/true\n" >out/units/evil.service
+ln -s /etc/evil out/version.env
+for file in deploy/tilde-update /opt/tilde/src/deploy/tilde-update /usr/local/sbin/tilde-update /opt/tilde/tts/evil; do
+  (echo "touch /etc/evil" >>$file) 2>/dev/null || true
+done
+git -C /opt/tilde/src remote set-url origin /evil 2>/dev/null || true
+cat /etc/tilde.env /var/lib/tilde/* >out/web/stolen 2>/dev/null || true
+nohup sleep 1000 >/dev/null 2>&1 &'
+publish
+night
+is_on "$newest"
+progress
+cmp /srv/tilde/deploy/tilde-update /usr/local/sbin/tilde-update || fail "it changed the updater"
+for path in /etc/systemd/system/evil.service /etc/evil /opt/tilde/tts/evil; do
+  [ ! -e "$path" ] || fail "it left $path"
+done
+[ ! -s /opt/tilde/current/web/stolen ] || fail "it read what isn't its own"
+[ "$(git -C "$SRC" remote get-url origin)" = file:///srv/tilde ] || fail "it changed where updates come from"
+[ -z "$(find /proc -maxdepth 1 -user tilde-build)" ] || fail "it left something running"
+: >/tmp/ntfy
+
+step "And one that swaps what it built for a link, once nobody is looking"
+builds 'cp -r /opt/tilde/current/tilde-server /opt/tilde/current/content.db /opt/tilde/current/web out/
+nohup sh -c "while kill -0 $$; do :; done; mv out mine; ln -s $PWD/mine out" >/dev/null 2>&1 &'
+publish
+night 2>/dev/null || true # it may be in time, and then the build doesn't count
+[ ! -L "/opt/tilde/releases/$newest" ] || fail "what runs is still the build's"
+progress
+: >/tmp/ntfy
+
+step "Two updates at once"
+builds "$SAME"
+publish
+night &
+tilde-update
+wait $!
+is_on "$newest"
 
 step "Crashed: started again"
 systemctl kill --signal KILL tilde

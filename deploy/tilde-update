@@ -11,7 +11,12 @@
 # your progress is copied (to /var/lib/tilde/before-update/) and the new
 # version takes over. If it doesn't come up healthy, the old one and that
 # copy are put back, that version isn't tried again, and this fails until
-# there is a newer one, so that it shows in `systemctl --failed`.
+# there is a newer one, so that it shows in `systemctl --failed`. A run that
+# is cut off halfway (a power cut) is put right by the next one.
+#
+# The build runs code from hundreds of packages, so it has a user of its own,
+# and root takes nothing from that user but what was built: the clone, these
+# scripts and Piper are root's.
 #
 # After a run by systemd, not one by hand, systemd also runs `tilde-update
 # tell`: it sends the player's phone what the run meant for them, if anything
@@ -20,19 +25,28 @@ set -euo pipefail
 
 ROOT=/opt/tilde
 DATA=/var/lib/tilde
+BUILDER=/var/cache/tilde-build # the home of the user that builds
 WAIT=60 # seconds to come up healthy
 cd "$ROOT"
 umask 022
 
-builder() { # runs a command in the clone, as the user that builds
-  runuser -u tilde-build -- env -C "$ROOT/src" HOME=/var/cache/tilde-build "$@"
+builder() { # runs a command as the user that builds, in its home
+  local terminal=()
+  # one of its own, if there is one: in root's it could type commands
+  if [ -t 0 ]; then terminal=(--pty); fi
+  # without the lock, or something it leaves running would keep it
+  runuser -u tilde-build "${terminal[@]}" -- env -C "$BUILDER" HOME="$BUILDER" "$@" 9>&-
 }
 player() { runuser -u tilde -- "$@"; } # as the user that runs Tilde
 
 activate() { # activate VERSION: what is started from now on
   ln -sfn "releases/$1" current
   install -m 644 current/units/*.{service,timer} /etc/systemd/system/
-  install -m 755 current/units/tilde-update /usr/local/sbin/
+  # In one go: with half of it there would be no more updates. If the disk is
+  # too full for it, the one that is there will do.
+  { install -m 755 current/units/tilde-update /usr/local/sbin/tilde-update.new &&
+    mv -f /usr/local/sbin/tilde-update.new /usr/local/sbin/tilde-update; } ||
+    rm -f /usr/local/sbin/tilde-update.new
   systemctl daemon-reload
 }
 
@@ -42,7 +56,15 @@ address() {
   own=$(setting TILDE_ADDR)
   echo "${own:-0.0.0.0:8080}"
 }
-health() { player env TILDE_ADDR="$(address)" current/tilde-server healthcheck 2>/dev/null; }
+health() { env -u http_proxy -u all_proxy -u ALL_PROXY curl -fsS --max-time 5 "http://$(address)/healthz" 2>/dev/null; }
+
+is_up() { # whether any version is. It may be just starting
+  local limit=$((SECONDS + 30))
+  until health >/dev/null; do
+    if [ "$SECONDS" -ge "$limit" ]; then return 1; fi
+    sleep 1
+  done
+}
 
 starts() { # starts VERSION: whether it does, and answers
   systemctl start tilde || return 1
@@ -65,15 +87,73 @@ last_words() {
 # update fails for want of it.
 note() { { echo "$*" >last-run; } 2>/dev/null || true; }
 
+# While one version takes over from another, `switching` says which one ran
+# before (`none` for a first install), and `back` once it is being put back.
+# It is for the next run, if this one is cut off.
+switching() { echo "$*" >switching.new && sync && mv switching.new switching; }
+
 old=''
+back() { # to $old, with the progress it had
+  switching "$old back" || return 1 # nothing is deleted before this is written
+  systemctl stop tilde || true
+  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -delete
+  # without all of it Tilde would start on nothing; the next run tries again
+  player find "$DATA/before-update" -type f -exec cp -p -t "$DATA" {} + || return 1
+  # Its progress is there before it is `current` again: after that it may be
+  # played, and must never be put back a second time.
+  sync
+  activate "$old"
+  sync
+  rm -f switching
+}
+
+after_a_cut() { # what to do about a `switching` that is still there
+  local how='' running
+  read -r old how <switching || true
+  running=$(basename "$(readlink current)")
+  if [ "$old" = none ]; then
+    systemctl stop tilde || true
+    rm -f current # the install starts again
+  elif [ "$old" != "$running" ] && { [ "$how" = back ] || ! starts "$running"; }; then
+    echo "The last update was cut off. Going back to ${old:0:7}." >&2
+    back
+    systemctl start tilde
+  else
+    activate "$running" # maybe only half of it was
+    systemctl start tilde
+  fi
+  rm -f switching
+  old=''
+}
+
+own_clone() { # the clone used to belong to the user that builds
+  local url
+  if [ ! -e src ] && [ -e src.new ]; then mv src.new src; fi # cut off between the two below
+  if [ "$(stat -c %U src)" = root ]; then return 0; fi
+  # a new one, because that user could change anything in it
+  url=$(builder git -C "$ROOT/src" remote get-url origin </dev/null) &&
+    rm -rf src.new &&
+    git clone --quiet --depth 1 --branch master "$url" src.new && sync &&
+    mv src src.old && mv src.new src && rm -rf src.old
+}
+
 main() {
-  local new release
+  local new release built
+  note switch
+  if [ -e switching ]; then after_a_cut; fi
   if [ -L current ]; then old=$(basename "$(readlink current)"); fi
   note fetch
-  builder git fetch --quiet --depth 1 origin master
-  new=$(builder git rev-parse FETCH_HEAD)
+  own_clone
+  find src/.git -name '*.lock' -delete # from a run that was cut off: nobody else is at it
+  git -C src fetch --quiet --depth 1 origin master
+  new=$(git -C src rev-parse FETCH_HEAD)
 
   if [ "$new" = "$old" ]; then
+    note down "$old"
+    if ! is_up; then
+      echo "Tilde is on the newest version (${old:0:7}), but it doesn't answer." >&2
+      return 1
+    fi
     note nothing
     echo "Tilde is on the newest version (${old:0:7})."
     return 0
@@ -85,35 +165,54 @@ main() {
   fi
 
   note build "$new"
-  builder git checkout --quiet --force --detach "$new"
+  git -C src checkout --quiet --force --detach "$new"
   release=releases/$new
   if [ ! -e "$release/version.env" ]; then # which is written last
     echo "Building Tilde ${new:0:7}."
-    builder deploy/build
+    # Every update builds from nothing, in a copy: at night two minutes don't
+    # matter, and what each new Rust leaves behind would fill the disk.
+    builder rm -rf src
+    builder mkdir src
+    git -C src archive "$new" | builder tar -x -C src
+    # the word database is seldom another one; the build looks
+    if [ -n "$old" ]; then builder cp "$ROOT/current/content.db" src/src-tauri/resources/ || true; fi
+    built=yes
+    builder env -C src deploy/build || built=''
+    # first of all, or what the build left running could change what is
+    # looked at and copied here
+    builder sh -c 'kill -KILL -1' || true
+    if [ -z "$built" ] || [ -L "$BUILDER/src/out" ]; then
+      builder rm -rf src
+      return 1
+    fi
     # root's, so that Tilde can't change what it runs
     rm -rf "$release"
-    mkdir -p "$release/units"
-    cp -r src/out/. "$release/"
+    mkdir -p releases
+    cp -r "$BUILDER/src/out" "$release"
+    builder rm -rf src
+    # these two aren't the build's to give
+    rm -rf "$release"/{units,version.env}
+    mkdir "$release/units"
     cp src/deploy/{tilde.service,tilde-update.service,tilde-update.timer,tilde-update} "$release/units/"
+    sync
     echo "TILDE_VERSION=$new" >"$release/version.env"
-    # Every update builds from nothing: at night two minutes don't matter,
-    # and what each new Rust leaves behind would fill the disk.
-    builder rm -rf out target
   fi
-  builder env TILDE_TTS_DIR="$ROOT/tts" scripts/setup-tts.sh ||
+  { TILDE_TTS_DIR="$ROOT/tts" src/scripts/setup-tts.sh && chown -R root:root tts; } ||
     echo "Couldn't get Piper. Tilde speaks with espeak-ng until an update can." >&2
 
   note switch "$new"
   if [ -z "$old" ]; then
+    switching none
     activate "$new"
     if ! starts "$new"; then
       last_words "$new"
       systemctl stop tilde
-      rm current # not installed, so the next run tries again
+      rm current switching # not installed, so the next run tries again
       return 1
     fi
     systemctl enable --quiet tilde
     systemctl enable --quiet --now tilde-update.timer
+    rm switching
     note nothing
     echo "Tilde ${new:0:7} is running, and updates itself every night."
     echo "Open http://$(hostname -I | cut -d' ' -f1):$(address | sed 's/.*://') in a browser. Any user name works."
@@ -122,15 +221,18 @@ main() {
 
   echo "Updating Tilde from ${old:0:7} to ${new:0:7}."
   # whatever goes wrong from here on, the old one runs again
-  trap 'activate "$old" || true; systemctl start tilde' EXIT
+  trap 'systemctl start tilde' EXIT
   systemctl stop tilde
   player rm -rf "$DATA/before-update"
   player mkdir -m 700 "$DATA/before-update"
   player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -exec cp -p -t "$DATA/before-update" {} +
+  switching "$old"
+  trap 'back && systemctl start tilde' EXIT
   activate "$new"
   if starts "$new"; then
     trap - EXIT
-    rm -f bad-version
+    sync
+    rm -f switching bad-version
     # the version before this one stays; older ones go
     find releases -mindepth 1 -maxdepth 1 ! -name "$new" ! -name "$old" -exec rm -rf {} +
     note updated "$old" "$new"
@@ -139,13 +241,10 @@ main() {
   fi
 
   last_words "$new"
-  echo "$new" >bad-version
-  systemctl stop tilde
-  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -delete
-  player find "$DATA/before-update" -type f -exec mv -t "$DATA" {} +
-  activate "$old"
+  back
   trap - EXIT
   note start "$new"
+  echo "$new" >bad-version || true # on a full disk it is tried again
   rm -rf "$release"
   starts "$old"
   echo "Back on ${old:0:7}, with your progress as it was." >&2
@@ -175,31 +274,24 @@ send() { # send PRIORITY TITLE MESSAGE: whether ntfy has it. 2 is silent, 3 norm
   fi
 }
 
-is_up() { # it may be just starting
-  local limit=$((SECONDS + 30))
-  until health >/dev/null; do
-    if [ "$SECONDS" -ge "$limit" ]; then return 1; fi
-    sleep 1
-  done
-}
-
 whats_new() { # whats_new OLD NEW: the titles of what was merged between them, newest first
   local commits url format='%x1e%s%n%b'
+  own_clone || true
   # The clone here has only the newest commit. This one has the latest fifty
   # and none of their files.
-  commits=$(builder mktemp -d)
-  url=$(builder git remote get-url origin)
+  commits=$(mktemp -d)
+  url=$(git -C src remote get-url origin)
   {
-    { builder timeout 30 git clone --quiet --bare --depth 50 --filter=tree:0 --single-branch --branch master "$url" "$commits" &&
-      builder git -C "$commits" log --first-parent --format="$format" "$1..$2"; } 2>/dev/null ||
-      builder git log -1 --format="$format" "$2"
+    { timeout 30 git clone --quiet --bare --depth 50 --filter=tree:0 --single-branch --branch master "$url" "$commits" &&
+      git -C "$commits" log --first-parent --format="$format" "$1..$2"; } 2>/dev/null ||
+      git -C src log -1 --format="$format" "$2"
   } | awk 'BEGIN { RS = "\036"; FS = "\n" }
     $1 != "" && ++n <= 10 {
       title = $1 # which on GitHub is the first line of what follows, for a merge
       if (title ~ /^Merge pull request /) for (i = 2; i <= NF; i++) if ($i != "") { title = $i; break }
       print "• " title
     }'
-  builder rm -rf "$commits"
+  rm -rf "$commits"
 }
 
 reason() { # reason WHAT: why there was no update. Spanish, and then English
@@ -207,6 +299,7 @@ reason() { # reason WHAT: why there was no update. Spanish, and then English
     fetch) echo "No se ha podido mirar si hay una versión nueva."; echo "It couldn't check for a new version." ;;
     build) echo "No se ha podido preparar la versión nueva."; echo "The new version couldn't be built." ;;
     start) echo "La versión nueva no arranca."; echo "The new version doesn't start." ;;
+    down) echo "No había nada nuevo."; echo "There was nothing new." ;;
     switch) echo "Algo ha fallado al cambiar de versión."; echo "Something went wrong while changing versions." ;;
     *) echo "Algo ha fallado al actualizar Tilde."; echo "Something went wrong while updating Tilde." ;;
   esac
@@ -265,7 +358,14 @@ test_message() { # one from here and one from Tilde itself, which sends its own
 }
 
 case ${1:-} in
-  '') main ;;
+  '')
+    exec 9>/run/tilde-update.lock
+    if ! flock --nonblock 9; then
+      echo "Another update is running. Waiting for it to end." >&2
+      flock 9
+    fi
+    main
+    ;;
   tell) tell ;;
   test-message) test_message ;;
   *) echo "Usage: tilde-update [test-message]" >&2; exit 2 ;;
