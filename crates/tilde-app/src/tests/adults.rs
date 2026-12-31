@@ -168,7 +168,8 @@ fn its_sentences_are_rude_and_are_not_graded() {
             asked += 1;
             seen.insert(prompt.clone());
             let content = app.state().content.lock().unwrap();
-            assert!(prompt_lang == "es" && adults::is_text(&content, prompt), "{prompt}");
+            let id: i64 = content.conn.query_row("SELECT id FROM sentences WHERE es = ?1", [prompt], |r| r.get(0)).unwrap();
+            assert!(prompt_lang == "es" && adults::sentences(&content.conn).unwrap().contains(&id), "{prompt}");
             assert_eq!(options.iter().collect::<HashSet<_>>().len(), 4, "{options:?}");
             let en: Vec<String> = content.conn.prepare("SELECT en FROM sentences WHERE es = ?1").unwrap().query_map([prompt], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
             assert!(en.contains(&options[*answer_index as usize]), "{prompt}: {en:?}");
@@ -303,7 +304,7 @@ fn what_the_dictionary_marks_is_for_adults_whatever_its_words() {
     assert!(reads(&ordinary, "Ayúdame, por favor."));
     let has = |reader: &crate::reading::Reader, es: &str| reader.phrases().any(|phrase| phrase.phrase.es == es);
     assert!(has(&adults, "echar de menos") && !has(&ordinary, "echar de menos") && has(&ordinary, "tener razón"));
-    assert_eq!(index.phrases().iter().filter(|phrase| phrase.adult).map(|phrase| phrase.phrase.es.as_str()).collect::<Vec<_>>(), ["echar de menos"]);
+    assert!(index.phrases().iter().all(|phrase| phrase.adult == adults::is_text(&content, &phrase.phrase.es)));
     let echar = content.word_ids_by_lemma("echar")[0];
     assert!(content.phrases_of(echar, usize::MAX).iter().all(|phrase| phrase.es != "echar de menos"));
     assert!(adults::is_text(&content, "echar de menos"));
