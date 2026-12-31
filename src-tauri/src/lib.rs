@@ -10,9 +10,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, Disputed, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
-    Profile, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone,
-    StoryInfo, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
+    BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
+    Profile, Progress, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story,
+    StoryDone, StoryInfo, StuckWord, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
 };
 
 // ---------------------------------------------------------------------------
@@ -47,6 +47,21 @@ fn round_undo(
 #[tauri::command(async)]
 fn session_finish(state: State<AppState>, session_id: i64) -> SessionSummary {
     tilde_app::session_finish(&state, session_id)
+}
+
+#[tauri::command(async)]
+fn progress_get(state: State<AppState>) -> Progress {
+    tilde_app::progress_get(&state)
+}
+
+#[tauri::command(async)]
+fn progress_words(state: State<AppState>) -> Vec<StuckWord> {
+    tilde_app::progress_words(&state)
+}
+
+#[tauri::command(async)]
+fn gifts_list(state: State<AppState>) -> Vec<Gift> {
+    tilde_app::gifts_list(&state)
 }
 
 #[tauri::command(async)]
@@ -355,6 +370,9 @@ pub fn run() {
             round_submit,
             round_undo,
             session_finish,
+            progress_get,
+            progress_words,
+            gifts_list,
             disputed_list,
             disputed_remove,
             tenses_list,

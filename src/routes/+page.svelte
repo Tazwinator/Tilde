@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { fade } from "svelte/transition";
   import { api } from "$lib/api";
+  import NowCard from "$lib/components/NowCard.svelte";
   import { plural } from "$lib/format";
   import { lessonToPropose } from "$lib/lessons";
   import { canRecord } from "$lib/mic";
@@ -9,9 +10,10 @@
   import { sfx } from "$lib/sfx";
   import { storyToPropose } from "$lib/stories";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
-  import type { Badge, LessonInfo, Profile, StoryInfo, TenseInfo } from "$lib/contract";
+  import type { Badge, LessonInfo, Profile, Progress, StoryInfo, TenseInfo } from "$lib/contract";
 
   let profile = $state<Profile | null>(null);
+  let progress = $state<Progress | null>(null);
   let badges = $state<Badge[]>([]);
   // a verb tense the player has the words for by now
   let tense = $state<TenseInfo | null>(null);
@@ -37,14 +39,16 @@
   });
 
   async function load() {
-    const [p, b, t, l, s] = await Promise.all([
+    const [p, now, b, t, l, s] = await Promise.all([
       api.profile(),
+      api.progress(),
       api.listBadges(),
       api.listTenses(),
       api.listLessons(),
       api.listStories(),
     ]);
     profile = p;
+    progress = now;
     badges = b;
     tense = tenseToPropose(t);
     lesson = lessonToPropose(l);
@@ -78,38 +82,9 @@
   </button>
 {/snippet}
 
-{#if loaded && profile}
+{#if loaded && profile && progress}
   <div class="flex flex-col gap-8 phone:gap-6">
-    <!-- Header -->
-    <header class="card anim-rise p-6 phone:p-5">
-      <div class="flex flex-wrap items-center gap-5 phone:gap-4">
-        <div
-          class="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-3xl bg-gradient-to-br from-grape-500 to-fuchsia-500 text-white shadow-lg shadow-grape-500/40 phone:h-18 phone:w-18"
-        >
-          <span class="text-3xl font-black leading-none">{profile.level}</span>
-          <span class="text-[11px] font-semibold uppercase tracking-wider opacity-90">nivel</span>
-        </div>
-        <!-- a floor on the title column: when there is less room than that
-          beside the chips, they take a row of their own instead of squeezing it -->
-        <div class="min-w-[15rem] flex-1 max-sm:min-w-0">
-          <h1 class="text-3xl font-extrabold tracking-tight max-sm:text-2xl max-sm:leading-snug">
-            ¡Hola! <span class="text-grape-400">Nivel {profile.level} · {profile.levelName}</span>
-          </h1>
-          <div class="mt-2 h-4 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={Math.round(profile.levelProgress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de nivel">
-            <div
-              class="h-full rounded-full bg-gradient-to-r from-grape-400 via-fuchsia-400 to-tubo-500 transition-all duration-700"
-              style="width: {Math.round(profile.levelProgress * 100)}%"
-            ></div>
-          </div>
-          <p class="mt-1.5 text-sm text-white/60">{profile.xp} XP · {Math.round(profile.levelProgress * 100)}% hacia el siguiente nivel</p>
-        </div>
-        <div class="flex flex-wrap gap-2.5 max-sm:w-full max-sm:gap-2">
-          <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-4 py-1.5 text-base font-bold text-tubo-500 max-sm:px-3" title="Estimación CEFR">MCER {profile.cefrEstimate}</span>
-          <span class="whitespace-nowrap rounded-full bg-white/10 px-4 py-1.5 text-base font-bold max-sm:px-3" title="Minutos totales">⏱ {profile.minutesTotal} min</span>
-          <span class="whitespace-nowrap rounded-full bg-lime-500/20 px-4 py-1.5 text-base font-bold text-lime-500 max-sm:px-3" title="Palabras conocidas">📖 {plural(profile.wordsKnown, "palabra", "palabras")}</span>
-        </div>
-      </div>
-    </header>
+    <NowCard {profile} {progress} />
 
     <!-- Welcome back banner -->
     {#if profile.daysSinceLastSession >= 3}

@@ -1,7 +1,7 @@
 //! XP, combos, levels, badges and the summary.
 
 use super::Session;
-use crate::deck;
+use crate::{deck, gifts};
 use rusqlite::Connection;
 use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
 
@@ -30,6 +30,7 @@ pub fn level_info(xp: i64) -> LevelInfo {
         name: name.to_string(),
         xp_into_level: xp % 500,
         xp_for_next: 500,
+        gift: gifts::of_level(level).cloned(),
     }
 }
 
@@ -180,5 +181,7 @@ pub fn session_summary(
         spoken: session.spoken(),
         tense_check: None,
         lesson: None,
+        stuck: Vec::new(),
+        situations: Vec::new(),
     }
 }

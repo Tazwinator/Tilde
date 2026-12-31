@@ -13,6 +13,22 @@ export interface LevelInfo {
   name: string;
   xpIntoLevel: number;
   xpForNext: number;
+  /** what reaching it brings; the first level and those after the last gift bring nothing */
+  gift: Gift | null;
+}
+
+/** What a new level brings: an expression that people use in Spain. */
+export interface Gift {
+  level: number;
+  es: string;
+  en: string;
+  /** word for word, in English, where that says something else */
+  literal: string | null;
+  /** when it is said */
+  when: Bilingual;
+  example: Bilingual;
+  /** who wrote the example on Tatoeba */
+  author: string | null;
 }
 
 export interface Badge {
@@ -166,6 +182,81 @@ export interface SessionSummary {
   tenseCheck: TenseCheck | null;
   /** the lesson the session was the practice of, if it was finished */
   lesson: LessonDone | null;
+  /** words that were right on an earlier day, and now for the first time on a later one */
+  stuck: string[];
+  /** the situations the player now has the words for, thanks to those */
+  situations: Bilingual[];
+}
+
+/** What the player can do by now, as far as their answers show it. */
+export interface Progress {
+  /** words whose last answer was right */
+  right: number;
+  /** those of them that have stuck: right on one day and again on a later one, with no miss since */
+  stuck: number;
+  /** how many have stuck for a week, a month and so on; none for a time no word has lasted */
+  lasted: Lasted[];
+  /** the last words answered right that haven't had another day yet */
+  fresh: string[];
+  /** sentences the player can read now, those with the newest words first */
+  sentences: ReadNow[];
+  /** every situation, in the order in which a beginner meets their words */
+  situations: Situation[];
+  /** how many gifts the levels reached so far have brought */
+  gifts: number;
+  /** the level that brings the next one; null after the last */
+  nextGift: number | null;
+  /** who wrote the sentences of the situations, on Tatoeba */
+  authors: string[];
+}
+
+/** So many words have been right for at least so many days. */
+export interface Lasted {
+  days: number;
+  words: number;
+}
+
+/** A sentence the player can read now, though they may never have seen it. */
+export interface ReadNow {
+  es: string;
+  en: string;
+  /** the word that opened it up; null if they knew all its words before Tilde */
+  word: string | null;
+  /** how many days ago they were first asked for that word */
+  metDaysAgo: number | null;
+}
+
+/** Something one says in everyday life, and how many of its words the player has. */
+export interface Situation {
+  id: string;
+  /** what it is, as it goes on after "tienes las palabras para" */
+  title: Bilingual;
+  sentences: Bilingual[];
+  words: SituationWord[];
+  /** the key of the verb tense it takes, if that isn't open */
+  closedTense: string | null;
+  /** the player has all its words, and its tense */
+  mine: boolean;
+  /** when the last of its words stuck, in Unix seconds; null if they had them before Tilde */
+  since: number | null;
+}
+
+export interface SituationWord {
+  wordId: number;
+  lemma: string;
+  state: WordState;
+}
+
+/** What is known of a word: right on two days with no miss since; said to be
+ * known, by the player or the placement quiz; right, but only on one day yet;
+ * never asked, or missed the last time. */
+export type WordState = "stuck" | "assumed" | "fresh" | "missing";
+
+/** A word that has stuck, and for how many days. */
+export interface StuckWord {
+  wordId: number;
+  lemma: string;
+  days: number;
 }
 
 /** The verb tenses, in the order they open. */

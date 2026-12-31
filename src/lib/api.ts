@@ -3,6 +3,7 @@ import type {
   BackupFolder,
   Badge,
   Disputed,
+  Gift,
   ImportReport,
   LessonInfo,
   LessonText,
@@ -11,6 +12,7 @@ import type {
   PlacementItem,
   PlacementResult,
   Profile,
+  Progress,
   Round,
   RoundFeedback,
   RoundResult,
@@ -23,6 +25,7 @@ import type {
   Story,
   StoryDone,
   StoryInfo,
+  StuckWord,
   TenseList,
   TtsInfo,
   UndoReason,
@@ -99,6 +102,21 @@ export const api = {
 
   async finishSession(sessionId: number): Promise<SessionSummary> {
     return invoke<SessionSummary>("session_finish", { sessionId });
+  },
+
+  /** What the player can do by now, as far as their answers show it. */
+  async progress(): Promise<Progress> {
+    return invoke<Progress>("progress_get");
+  },
+
+  /** The words that have stuck, the longest first. */
+  async stuckWords(): Promise<StuckWord[]> {
+    return invoke<StuckWord[]>("progress_words");
+  },
+
+  /** What the levels reached so far have brought. */
+  async gifts(): Promise<Gift[]> {
+    return invoke<Gift[]>("gifts_list");
   },
 
   /** The questions the player found unfair, newest first. */

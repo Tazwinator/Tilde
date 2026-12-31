@@ -71,6 +71,10 @@ on two evidence-based ideas:
   a browser only, and over HTTPS.
 - **Kind about mistakes** — a miss waits until you have read the answer, and
   "No ha sido culpa mía" takes it back when it wasn't your fault.
+- **Progress you can feel** — Home starts with a sentence you can read now,
+  the everyday situations you have the words for, and the words that have
+  stuck: right on two different days, with no miss since. Each level brings
+  an expression people use in Spain.
 - **Stats without shame** — weekly minutes, XP, vocabulary growth curves.
 - **Backup / restore** — one zip file, fully under your control. Tilde also
   writes one after every session, and before a new version changes the

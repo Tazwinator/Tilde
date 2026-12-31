@@ -17,6 +17,7 @@
   import { checkResult, TENSE_TEXTS } from "$lib/tenses";
   import type { Bilingual, RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import GiftCard from "$lib/components/GiftCard.svelte";
   import Held from "$lib/components/Held.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import NewWord from "$lib/components/rounds/NewWord.svelte";
@@ -169,6 +170,8 @@
 
   let showExit = $state(false);
   let english = $state(false);
+  /** of what has stuck */
+  let stuckEnglish = $state(false);
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -505,9 +508,42 @@
           <p class="mb-2 text-center text-lg font-bold text-white/70">Nuevas en tu colección ✨</p>
           <div class="flex flex-wrap justify-center gap-2">
             {#each summary.newWords as w (w)}
-              <span class="anim-pop rounded-full bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500">{w}</span>
+              <span class="anim-pop rounded-full bg-tubo-500/20 px-4 py-1.5 text-lg font-bold text-tubo-500">{w}</span>
             {/each}
           </div>
+        </div>
+      {/if}
+
+      <!-- what has come back right on a second day, and what that is good for -->
+      {#if summary.stuck.length > 0}
+        <div class="w-full shrink-0 text-center">
+          <p class="mb-2 text-lg font-bold text-white/70">
+            {summary.stuck.length === 1 ? "Se te ha quedado" : "Se te han quedado"} 🧠 <EnglishButton small bind:shown={stuckEnglish} />
+          </p>
+          {#if stuckEnglish}
+            <p class="mb-2 text-base text-tubo-500/90" lang="en">
+              {summary.stuck.length === 1 ? "This has stuck: you got it right again on another day." : "These have stuck: you got them right again on another day."}
+            </p>
+          {/if}
+          <div class="flex flex-wrap justify-center gap-2">
+            {#each summary.stuck as w (w)}
+              <span class="anim-pop rounded-full bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500 short:px-3 short:py-1 short:text-base">{w}</span>
+            {/each}
+          </div>
+          {#if summary.situations.length > 0}
+            <p class="mt-4 text-lg font-bold text-white/70 short:mt-2">Ahora tienes las palabras para…</p>
+            {#if stuckEnglish}
+              <p class="text-base text-tubo-500/90" lang="en">You now have the words to…</p>
+            {/if}
+            <ul class="mt-2 flex flex-wrap justify-center gap-2">
+              {#each summary.situations as situation (situation.es)}
+                <li class="anim-pop rounded-2xl bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500 short:px-3 short:py-1 short:text-base">
+                  ✓ {situation.es}
+                  {#if stuckEnglish}<span class="block text-sm font-semibold text-tubo-500/90" lang="en">{situation.en}</span>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
         </div>
       {/if}
 
@@ -516,6 +552,11 @@
           <p class="text-2xl font-black">🎉 ¡Nivel {summary.levelUp.level}!</p>
           <p class="text-lg font-bold">{summary.levelUp.name}</p>
         </div>
+        {#if summary.levelUp.gift}
+          <div class="w-full shrink-0">
+            <GiftCard gift={summary.levelUp.gift} compact />
+          </div>
+        {/if}
       {/if}
 
       <!-- The ones a round gave (already toasted) and the ones the finish
