@@ -2,6 +2,7 @@
   import { goto } from "$app/navigation";
   import { fade } from "svelte/transition";
   import { api } from "$lib/api";
+  import HeardCard from "$lib/components/HeardCard.svelte";
   import { plural } from "$lib/format";
   import { lessonToPropose } from "$lib/lessons";
   import { canRecord } from "$lib/mic";
@@ -130,6 +131,8 @@
         </button>
       </section>
     {/if}
+
+    <HeardCard />
 
     <!-- Play cards -->
     <section aria-label="Sesiones de juego">

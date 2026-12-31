@@ -64,6 +64,13 @@ export function textSize(text: string, normal = "text-2xl"): string {
   return normal;
 }
 
+/** The same for a phrase on a card of its own: "a veces", or a whole sentence. */
+export function phraseSize(text: string): string {
+  if (text.length > 60) return "text-2xl phone:text-xl";
+  if (text.length > 24) return "text-4xl phone:text-3xl";
+  return "text-5xl phone:text-4xl";
+}
+
 /**
  * For the style of a `.fit-word` (app.css), which makes a line smaller when
  * its longest word would not fit: how many letters that word has. A phone's

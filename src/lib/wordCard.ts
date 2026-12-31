@@ -1,7 +1,7 @@
 /**
  * Which word's card Explorar shows. The player asks for a card by opening a
- * word, and again by marking or resetting the open one, whose card is read
- * afresh once the change is saved. The answers can come back in any order,
+ * word, and again by marking, resetting or adding the open one, whose card is
+ * read afresh once the change is saved. The answers can come back in any order,
  * so each request takes a number as it is made, and its answer counts only
  * while no later request has been made.
  *
@@ -14,6 +14,8 @@ export interface WordCardApi {
   wordDetail(wordId: number): Promise<WordDetail | null>;
   markWordKnown(wordId: number): Promise<void>;
   resetWord(wordId: number): Promise<void>;
+  /** puts it on the player's list */
+  addOwnWord(wordId: number): Promise<unknown>;
 }
 
 /**
@@ -47,6 +49,12 @@ export function createWordCard(api: WordCardApi) {
     async markKnown(wordId: number) {
       const mine = ++asked;
       await api.markWordKnown(wordId);
+      return read(wordId, mine);
+    },
+
+    async addOwn(wordId: number) {
+      const mine = ++asked;
+      await api.addOwnWord(wordId);
       return read(wordId, mine);
     },
 

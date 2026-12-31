@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from "$lib/api";
+  import { celebrate } from "$lib/celebrate.svelte";
   import type { StoryPiece, WordHit } from "$lib/contract";
   import { articleNote, glossText, posLabel } from "$lib/defs";
   import { sfx } from "$lib/sfx";
@@ -30,9 +31,24 @@
   // Only a word that had no card before gets "Deshacer": taking the card
   // away would throw out the progress of any other.
   let changed = $state<number[]>([]);
+  // where those that were added are on the player's list, by their word
+  const added = new Map<number, number>();
 
   const form = $derived(piece.text.toLowerCase());
   const note = $derived(articleNote(word));
+
+  async function add(wordId: number) {
+    const { word: own, newBadges } = await api.addOwnWord(wordId);
+    added.set(wordId, own.id);
+    celebrate(newBadges);
+  }
+
+  async function undo(wordId: number) {
+    await api.resetWord(wordId);
+    const own = added.get(wordId);
+    if (own !== undefined) await api.removeOwn(own);
+    added.delete(wordId);
+  }
 
   async function change(call: (wordId: number) => Promise<void>, to: Pick<WordHit, "known" | "inDeck">) {
     if (busy) return;
@@ -113,7 +129,7 @@
           <button
             class="pressable flex-1 basis-36 rounded-2xl bg-lime-500 px-3 py-2 text-base font-extrabold text-night-900 hover:brightness-110 disabled:opacity-40"
             disabled={busy}
-            onclick={() => change(api.addWord, { known: false, inDeck: true })}
+            onclick={() => change(add, { known: false, inDeck: true })}
           >
             + Añadir a mis palabras
           </button>
@@ -131,7 +147,7 @@
           <button
             class="pressable rounded-2xl bg-white/5 px-4 py-2 text-base font-bold text-white/70 hover:bg-white/15 disabled:opacity-40"
             disabled={busy}
-            onclick={() => change(api.resetWord, { known: false, inDeck: false })}
+            onclick={() => change(undo, { known: false, inDeck: false })}
           >
             ↺ Deshacer
           </button>

@@ -102,6 +102,19 @@ const MIGRATIONS: &[&str] = &[
        given TEXT
      );
      ALTER TABLE reviews ADD COLUMN given TEXT;",
+    // What the player heard somewhere and typed in: a word of the dictionary,
+    // by its id, or a text of their own, with the meaning they gave it. When
+    // to ask about it isn't kept here: a word has its row in `cards`, and a
+    // text one in `items`, as the set phrases do. `added_ts` has parts of a
+    // second, to compare with `last_review_ts`.
+    "CREATE TABLE own(
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       word_id INTEGER UNIQUE,
+       es TEXT NOT NULL,
+       en TEXT,
+       added_ts REAL NOT NULL
+     );
+     CREATE UNIQUE INDEX idx_own_text ON own(es) WHERE word_id IS NULL;",
 ];
 
 pub const SCHEMA_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -120,6 +133,7 @@ pub const TABLES: &[(&str, i64)] = &[
     ("items", 3),
     ("finished", 3),
     ("disputed", 3),
+    ("own", 4),
 ];
 
 /// The tables a database of this schema version must have: a restore refuses

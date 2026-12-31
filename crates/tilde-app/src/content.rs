@@ -1,5 +1,6 @@
 //! Read-only access to the bundled content database.
 
+use crate::ear;
 use crate::reading::ReadingIndex;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
@@ -123,6 +124,11 @@ impl ContentDb {
     /// "vas" is "ir" before it is "vaso". A negative `limit` is none, as in
     /// SQL.
     pub fn search(&self, query: &str, limit: i64) -> Vec<WordCard> {
+        self.search_by_tier(query, limit).into_iter().map(|(_, word)| word).collect()
+    }
+
+    /// `search`, with the tier each word was found in.
+    pub(crate) fn search_by_tier(&self, query: &str, limit: i64) -> Vec<(u8, WordCard)> {
         let most = usize::try_from(limit).unwrap_or(usize::MAX);
         let raw = query.trim().to_lowercase();
         let q = tilde_core::search_key(&raw);
@@ -135,7 +141,7 @@ impl ContentDb {
                 .prepare(&format!("SELECT {WORD} FROM words ORDER BY rank LIMIT ?1"))
                 .unwrap();
             return stmt
-                .query_map([limit], word_from_row)
+                .query_map([limit], |r| Ok((STARTS_SO, word_from_row(r)?)))
                 .map(|rows| rows.filter_map(|r| r.ok()).collect())
                 .unwrap_or_default();
         }
@@ -173,20 +179,20 @@ impl ContentDb {
             } else if lemma_key == q {
                 1
             } else if as_form.is_some() {
-                2
+                FORM_OF
             } else if enye.as_ref().is_some_and(|qe| !enye_key(lemma).contains(qe.as_str())) {
                 NOT_FOUND
             } else if match &enye {
                 Some(qe) => enye_key(lemma).starts_with(qe.as_str()),
                 None => lemma_key.starts_with(&q),
             } {
-                3
+                STARTS_SO
             } else if has_words(r.get_ref(3)?.as_str_or_null()?.unwrap_or(""), &wanted) {
-                4
+                MEANS_SO
             } else {
                 5
             };
-            Ok((tier, tier == 2 && as_form == Some(&false), r.get(2)?, id))
+            Ok((tier, tier == FORM_OF && as_form == Some(&false), r.get(2)?, id))
         };
         let mut ranked: Vec<(u8, bool, i64, i64)> = {
             let mut stmt = self
@@ -205,7 +211,48 @@ impl ContentDb {
         }
         ranked.retain(|row| row.0 != NOT_FOUND);
         ranked.sort_unstable();
-        ranked.into_iter().take(most).filter_map(|(.., id)| self.word(id)).collect()
+        ranked.into_iter().take(most).filter_map(|(tier, .., id)| Some((tier, self.word(id)?))).collect()
+    }
+
+    /// The words that sound like this one, or nearly, to somebody who writes
+    /// it down by ear (see `ear`): those that sound the most like it first,
+    /// then those that are spelled the most like it, then the commonest. Each
+    /// comes with how far off it sounds, 0 for one that sounds the same. It
+    /// goes through every form there is, which takes some 100 ms.
+    pub fn sounds_like(&self, heard: &str, limit: usize) -> Vec<(usize, WordCard)> {
+        let spelled = tilde_core::srt::strip_accents(&heard.to_lowercase());
+        let heard = ear::key(heard);
+        let most = ear::slips(&heard);
+        let mut off: HashMap<i64, (usize, usize)> = HashMap::new();
+        let mut stmt = self.conn.prepare("SELECT DISTINCT form, word_id FROM forms").unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        while let Ok(Some(r)) = rows.next() {
+            let (Ok(form), Ok(word_id)) = (r.get_ref(0).and_then(|form| Ok(form.as_str()?)), r.get::<_, i64>(1)) else { continue };
+            if form.len().abs_diff(heard.len()) > most + 4 {
+                continue;
+            }
+            if let Some(sound) = ear::distance(&ear::key(form), &heard, most) {
+                let spelling = ear::distance(&tilde_core::srt::strip_accents(form), &spelled, usize::MAX).unwrap_or(usize::MAX);
+                off.entry(word_id).and_modify(|best| *best = (sound, spelling).min(*best)).or_insert((sound, spelling));
+            }
+        }
+        let mut found: Vec<_> = off.into_iter().filter_map(|(id, off)| Some((off, self.word(id)?))).collect();
+        found.sort_by_key(|(off, word)| (*off, word.rank));
+        found.into_iter().take(limit).map(|((sound, _), word)| (sound, word)).collect()
+    }
+
+    /// The example sentence that says exactly this, however its accents and
+    /// its punctuation were typed, if it has its English.
+    pub fn sentence_that_says(&self, text: &str) -> Option<(String, String)> {
+        let key = tilde_core::srt::sentence_key(text);
+        let length = text.chars().count() as i64;
+        // what was typed may lack a "¿", a comma or a full stop here and there
+        let mut stmt = self
+            .conn
+            .prepare("SELECT es, en FROM sentences WHERE LENGTH(es) BETWEEN ?1 - 3 AND ?1 + 6 AND en != '' ORDER BY id")
+            .unwrap();
+        let mut rows = stmt.query_map([length], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).ok()?.flatten();
+        rows.find(|(es, _)| tilde_core::srt::sentence_key(es) == key)
     }
 
     /// The `limit` most frequent teachable words not in `skip` (every word
@@ -525,7 +572,7 @@ impl ContentDb {
             let Some((lemma, rank, teachable)) = words.get(&word_id) else {
                 continue;
             };
-            let fit = (form != *lemma, !teachable, !tagged, tagged && !not_just_imperative, *rank, word_id);
+            let fit = fit(form != *lemma, *teachable, tagged, not_just_imperative, *rank, word_id);
             // A form without accents is found as it is spelled, so only the
             // others need an entry to be found without theirs.
             let unaccented = tilde_core::srt::strip_accents(&form);
@@ -696,10 +743,18 @@ pub(crate) fn gloss_parts(gloss: Option<&str>) -> HashSet<String> {
         .collect()
 }
 
-/// The words of `text` as a search compares them: its search key, cut at
-/// everything that is not a letter or a digit.
 /// The tier of a row that a search turns out not to have found after all.
 const NOT_FOUND: u8 = u8::MAX;
+
+/// The tier of the words that what was typed is a form of. In those before it
+/// the word itself was typed.
+pub(crate) const FORM_OF: u8 = 2;
+
+/// The tier of the words that only start with what was typed.
+pub(crate) const STARTS_SO: u8 = 3;
+
+/// The tier of the words that mean what was typed, in English.
+pub(crate) const MEANS_SO: u8 = 4;
 
 /// `tilde_core::search_key`, but keeping "ñ" a letter of its own: what a
 /// query typed with "ñ" is matched against.
@@ -707,6 +762,8 @@ fn enye_key(text: &str) -> String {
     text.to_lowercase().split('ñ').map(tilde_core::search_key).collect::<Vec<_>>().join("ñ")
 }
 
+/// The words of `text` as a search compares them: its search key, cut at
+/// everything that is not a letter or a digit.
 fn key_words(text: &str) -> Vec<String> {
     let key = tilde_core::search_key(text);
     words_of(&key).map(String::from).collect()
@@ -763,6 +820,41 @@ impl tilde_core::srt::WordMatcher for FormIndex {
 /// form, not teachable, only listed with it, only an imperative, rank, word id).
 /// The id is last: it settles a tie, and it is what a lookup answers with.
 type Fit = (bool, bool, bool, bool, i64, i64);
+
+fn fit(inflected: bool, teachable: bool, tagged: bool, not_just_imperative: bool, rank: i64, word_id: i64) -> Fit {
+    (inflected, !teachable, !tagged, tagged && !not_just_imperative, rank, word_id)
+}
+
+/// The same answers as a `FormIndex` gives, looked up one at a time: for a
+/// sentence or two, where building the index would take longer.
+impl tilde_core::srt::WordMatcher for ContentDb {
+    fn lookup(&self, form: &str) -> Vec<i64> {
+        let best = |which: &str, key: &str, unaccented: bool| -> Option<i64> {
+            let mut stmt = self
+                .conn
+                .prepare_cached(&format!(
+                    "SELECT f.form, w.id, w.lemma, w.rank, {TEACHABLE}, MAX(f.tag != ''), MAX(f.tag != '' AND f.tag NOT LIKE 'imperativo|%')
+                     FROM forms f JOIN words w ON w.id = f.word_id WHERE {which} GROUP BY f.form, w.id"
+                ))
+                .ok()?;
+            let rows = stmt.query_map([key], |r| {
+                let (written, lemma): (String, String) = (r.get(0)?, r.get(2)?);
+                let fits = !unaccented || (written != form && tilde_core::srt::strip_accents(&written) == form);
+                Ok(fits.then_some(fit(written != lemma, r.get(4)?, r.get(5)?, r.get(6)?, r.get(3)?, r.get(1)?)))
+            });
+            let fits: Vec<Fit> = rows.ok()?.filter_map(|r| r.ok().flatten()).collect();
+            fits.into_iter().min().map(|fit| fit.5)
+        };
+        best("f.form = ?1", form, false)
+            .or_else(|| best("f.word_id IN (SELECT word_id FROM form_keys WHERE key = ?1)", &tilde_core::search_key(form), true))
+            .into_iter()
+            .collect()
+    }
+
+    fn knows(&self, form: &str) -> bool {
+        self.conn.query_row("SELECT EXISTS(SELECT 1 FROM forms WHERE form = ?1)", [form], |r| r.get(0)).unwrap_or(false)
+    }
+}
 
 /// Keeps under `form` whichever word fits it better.
 fn keep_better(map: &mut HashMap<String, Fit>, form: String, fit: Fit) {
@@ -1103,5 +1195,22 @@ mod tests {
         let junk = dir.join("junk.db");
         std::fs::write(&junk, b"this is not a database at all, just bytes").unwrap();
         assert!(ContentDb::open(&junk).is_err());
+    }
+
+    #[test]
+    fn a_form_is_looked_up_alone_as_in_the_index_of_them_all() {
+        use tilde_core::srt::WordMatcher;
+        let content = bundled();
+        let index = content.form_index();
+        let known = [
+            "fui", "sé", "creo", "para", "niños", "vino", "como", "dame", "sobre", "casa", "té", "está", "nada", "vi",
+            // without their accents, and with an "ñ" among them
+            "murcielago", "añadio", "jamon", "cancion", "dimelo", "manana", "mañana", "nino", "salio", "avion",
+        ];
+        for form in known {
+            assert_eq!(content.lookup(form), index.lookup(form), "{form}");
+            assert_eq!(content.knows(form), index.knows(form), "{form}");
+        }
+        assert!(content.lookup("xyz").is_empty() && content.lookup("").is_empty());
     }
 }

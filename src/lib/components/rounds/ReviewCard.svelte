@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
-  import { articleNote, fitWord } from "$lib/defs";
+  import { articleNote, fitWord, phraseSize, textSize } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
@@ -68,11 +68,11 @@
   >
     {#if !flipped}
       <p class="text-sm font-bold uppercase tracking-widest text-white/40">Toca para revelar</p>
-      <p class="anim-pop mt-4 text-6xl font-black"><span class="fit-word" style={fitWord(round.es)}>{round.es}</span></p>
+      <p class="anim-pop mt-4 font-black {round.phrase ? phraseSize(round.es) : 'text-6xl'}"><span class="fit-word" style={fitWord(round.es)}>{round.es}</span></p>
       <p class="mt-4 text-lg text-white/40">🔊 Escucha <span class="key-hint">· Espacio o Enter para girar</span></p>
     {:else}
       <!-- the article only now: which one it takes is worth recalling too -->
-      <p class="anim-pop text-5xl font-black text-balance text-grape-400">
+      <p class="anim-pop font-black text-balance text-grape-400 {round.phrase ? phraseSize(round.es) : 'text-5xl'}">
         <span class="fit-word" style={fitWord(round.es)}>
           {#if round.article}<span class="opacity-60">{round.article}</span>{" "}{/if}{round.es}
         </span>
@@ -80,7 +80,7 @@
       {#if articleNote(round)}
         <p class="mt-1 text-base font-semibold text-tubo-500">{articleNote(round)}</p>
       {/if}
-      <p class="anim-pop mt-3 text-3xl font-bold text-lime-500 [overflow-wrap:anywhere] phone:text-2xl">{round.en}</p>
+      <p class="anim-pop mt-3 font-bold text-lime-500 [overflow-wrap:anywhere] {round.phrase ? textSize(round.en) : 'text-3xl phone:text-2xl'}">{round.en}</p>
       {#if round.exampleEs}
         <p class="mt-4 text-lg italic text-white/60 [overflow-wrap:anywhere]">"{round.exampleEs}"</p>
         {#if round.exampleEn}

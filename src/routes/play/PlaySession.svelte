@@ -337,8 +337,11 @@
       {#key view.idx}
         <div class="anim-rise">
           {#if round}
-            {#if (round.type === "choice" || round.type === "cloze") && round.phrase}
-              <p class="mb-2 text-center text-base font-bold uppercase tracking-widest text-tubo-500">💬 Frase hecha</p>
+            {#if "phrase" in round && round.phrase && round.type !== "new_phrase"}
+              <!-- one of no word: the player typed it in -->
+              <p class="mb-2 text-center text-base font-bold uppercase tracking-widest text-tubo-500">
+                {round.wordId === 0 ? "⭐ De tus palabras" : "💬 Frase hecha"}
+              </p>
             {/if}
             {#if round.type === "new_word"}
               <NewWord round={round} definitionLang={view.definitionLang} onAnswered={flow.answer} />

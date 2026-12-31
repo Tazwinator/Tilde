@@ -10,7 +10,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, Disputed, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
+    BackupFolder, Badge, Disputed, ImportReport, LessonInfo, LessonText, OwnAdded, OwnLookup, OwnWord, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
     Profile, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone,
     StoryInfo, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
 };
@@ -135,11 +135,6 @@ fn word_detail(state: State<AppState>, word_id: i64) -> Option<WordDetail> {
 }
 
 #[tauri::command(async)]
-fn word_add(state: State<AppState>, word_id: i64) -> Result<(), String> {
-    tilde_app::word_add(&state, word_id)
-}
-
-#[tauri::command(async)]
 fn word_mark_known(state: State<AppState>, word_id: i64) -> Result<(), String> {
     tilde_app::word_mark_known(&state, word_id)
 }
@@ -147,6 +142,36 @@ fn word_mark_known(state: State<AppState>, word_id: i64) -> Result<(), String> {
 #[tauri::command(async)]
 fn word_reset(state: State<AppState>, word_id: i64) -> Result<(), String> {
     tilde_app::word_reset(&state, word_id)
+}
+
+#[tauri::command(async)]
+fn own_list(state: State<AppState>) -> Vec<OwnWord> {
+    tilde_app::own_list(&state)
+}
+
+#[tauri::command(async)]
+fn own_lookup(state: State<AppState>, text: String) -> OwnLookup {
+    tilde_app::own_lookup(&state, text)
+}
+
+#[tauri::command(async)]
+fn own_add_word(state: State<AppState>, word_id: i64, heard: Option<String>) -> Result<OwnAdded, String> {
+    tilde_app::own_add_word(&state, word_id, heard)
+}
+
+#[tauri::command(async)]
+fn own_add_text(state: State<AppState>, es: String, en: Option<String>) -> Result<OwnAdded, String> {
+    tilde_app::own_add_text(&state, es, en)
+}
+
+#[tauri::command(async)]
+fn own_edit_text(state: State<AppState>, id: i64, es: String, en: Option<String>) -> Result<OwnWord, String> {
+    tilde_app::own_edit_text(&state, id, es, en)
+}
+
+#[tauri::command(async)]
+fn own_remove(state: State<AppState>, id: i64) -> Result<(), String> {
+    tilde_app::own_remove(&state, id)
 }
 
 #[tauri::command(async)]
@@ -372,9 +397,14 @@ pub fn run() {
             word_search,
             phrase_search,
             word_detail,
-            word_add,
             word_mark_known,
             word_reset,
+            own_list,
+            own_lookup,
+            own_add_word,
+            own_add_text,
+            own_edit_text,
+            own_remove,
             tts_speak,
             tts_info,
             content_credits,

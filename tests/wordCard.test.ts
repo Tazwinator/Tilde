@@ -19,6 +19,7 @@ function fakeApi() {
     wordDetail: call("wordDetail"),
     markWordKnown: call("markWordKnown"),
     resetWord: call("resetWord"),
+    addOwnWord: call("addOwnWord"),
     /** every call so far, as "name wordId" */
     asked: () => calls.map((c) => `${c.name} ${c.wordId}`),
     /** The open call of that name for that word. */
@@ -41,6 +42,7 @@ const STALE = { current: false };
 const CHANGES = [
   ["markKnown", "markWordKnown"],
   ["reset", "resetWord"],
+  ["addOwn", "addOwnWord"],
 ];
 
 test("a card is read again only once the change to its word is saved", async () => {
