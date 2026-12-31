@@ -58,6 +58,10 @@ on two evidence-based ideas:
 - **Tricky words** — up to ten words you keep missing, shown again and then
   asked in two ways. If you take one word for another, you see the two side
   by side.
+- **Swear words** — sessions of their own ("Tacos y palabrotas") for the
+  words that are only for adults, and for rude sentences. Every word comes
+  with how strong it is and what it is used for. Slurs are explained, with who
+  they hurt, and not practised. None of it comes up anywhere else.
 - **Mini stories** — short stories written with the first words you learn.
   Each says how many of its words you know. Tap a word for its meaning, or
   to add it to your words; see any sentence in English; have it read aloud;

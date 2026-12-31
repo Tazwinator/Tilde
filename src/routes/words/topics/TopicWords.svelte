@@ -123,7 +123,7 @@
       <span class="fit-word text-lg font-extrabold" style={fitWord(word.lemma)}>
         {#if word.article}<span class="text-white/45">{word.article}</span>{" "}{/if}{word.lemma}
       </span>
-      <span class="block truncate text-base text-white/60">{glossText(word, definitionLang)}</span>
+      <span class="block truncate text-base text-white/60">{#if word.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(word, definitionLang)}</span>
     </button>
     {#if belongs}
       <button

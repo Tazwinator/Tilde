@@ -1,5 +1,6 @@
 //! Read-only access to the bundled content database.
 
+use crate::adults;
 use crate::ear;
 use crate::reading::ReadingIndex;
 use rusqlite::Connection;
@@ -10,15 +11,22 @@ use tilde_core::types::{ConjRow, Phrase, SynonymGroup, WordCard, WordLink};
 pub struct ContentDb {
     pub conn: Connection,
     ids: HashSet<i64>,
+    /// The words that are only for adults: in no list but theirs.
+    adult_ids: HashSet<i64>,
+    /// The sentences and the set phrases that are, read when first asked for.
+    adult_texts: OnceLock<[HashSet<i64>; 2]>,
     /// Shared with the thread that `warm_up` starts.
     reading: Arc<OnceLock<Arc<ReadingIndex>>>,
 }
 
-/// A word that may be taught: it has a meaning to show, and is neither vulgar
-/// nor used only outside Spain. Every query that picks words to introduce, to
-/// place by or to offer as a wrong answer goes through this, so they can't
-/// disagree about which words those are.
+/// A word that may be taught in any session: it has a meaning to show, and is
+/// neither for adults only nor used only outside Spain. Every query that picks
+/// words to introduce, to place by or to offer as a wrong answer goes through
+/// this, so they can't disagree about which words those are.
 const TEACHABLE: &str = "(gloss_en IS NOT NULL AND register IS NULL AND region IS NULL)";
+
+/// The same of the words that only the sessions for adults teach.
+const TEACHABLE_TO_ADULTS: &str = "(gloss_en IS NOT NULL AND register IS NOT NULL AND region IS NULL)";
 
 /// What `word_from_row` reads, in its order. Opening a database reads these
 /// too, so one built before a column existed is refused there, not in the
@@ -48,19 +56,54 @@ impl ContentDb {
         // in the middle of a session
         conn.query_row(&format!("SELECT {WORD} FROM words LIMIT 1"), [], |_| Ok(()))
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        let ids = conn
-            .prepare("SELECT id FROM words")
-            .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>())
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(ContentDb { conn, ids, reading: Arc::default() })
+        ContentDb::over(conn).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// The id of every word there is. The file never changes while it is
-    /// open, so this is read once. A card whose word isn't here (the word
-    /// left the list in a later build) is kept, but must not be served or
-    /// counted: see `deck`.
+    fn over(conn: Connection) -> rusqlite::Result<ContentDb> {
+        let mut stmt = conn.prepare("SELECT id, register IS NOT NULL FROM words")?;
+        let words: Vec<(i64, bool)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        drop(stmt);
+        let these = |adult: bool| words.iter().filter(|word| word.1 == adult).map(|word| word.0).collect();
+        Ok(ContentDb { ids: these(false), adult_ids: these(true), conn, adult_texts: OnceLock::new(), reading: Arc::default() })
+    }
+
+    /// The id of every word but those for adults only: what sessions are made
+    /// of and what is counted. The file never changes while it is open, so
+    /// this is read once. A card whose word isn't here (the word left the list
+    /// in a later build) is kept, but must not be served or counted: see
+    /// `deck`.
     pub fn word_ids(&self) -> &HashSet<i64> {
         &self.ids
+    }
+
+    /// The id of every word that is for adults only: see `adults`. None of
+    /// them is among `word_ids`.
+    pub fn adult_ids(&self) -> &HashSet<i64> {
+        &self.adult_ids
+    }
+
+    pub fn is_adult(&self, word_id: i64) -> bool {
+        self.adult_ids.contains(&word_id)
+    }
+
+    /// Whether the dictionary has this word, for adults or not.
+    pub fn has_word(&self, word_id: i64) -> bool {
+        self.ids.contains(&word_id) || self.is_adult(word_id)
+    }
+
+    fn adult_texts(&self) -> &[HashSet<i64>; 2] {
+        self.adult_texts.get_or_init(|| {
+            let read = |ids: rusqlite::Result<HashSet<i64>>| ids.expect("the dictionary's marks can be read");
+            [read(adults::sentences(&self.conn)), read(adults::phrases(&self.conn))]
+        })
+    }
+
+    fn is_adult_sentence(&self, sentence_id: i64) -> bool {
+        self.adult_texts()[0].contains(&sentence_id)
+    }
+
+    pub fn is_adult_phrase(&self, phrase_id: i64) -> bool {
+        self.adult_texts()[1].contains(&phrase_id)
     }
 
     /// What each example sentence asks of its reader. Worked out on first use
@@ -135,10 +178,11 @@ impl ContentDb {
         // the query folded like `q`, but keeping its "ñ", when it has one
         let enye = raw.contains('ñ').then(|| enye_key(&raw));
         if q.is_empty() {
-            // nothing typed yet: the commonest words, to browse
+            // nothing typed yet: the commonest words, to browse. Not the ones
+            // for adults, which are here for whoever looks for them
             let mut stmt = self
                 .conn
-                .prepare(&format!("SELECT {WORD} FROM words ORDER BY rank LIMIT ?1"))
+                .prepare(&format!("SELECT {WORD} FROM words WHERE register IS NULL ORDER BY rank LIMIT ?1"))
                 .unwrap();
             return stmt
                 .query_map([limit], |r| Ok((STARTS_SO, word_from_row(r)?)))
@@ -285,6 +329,14 @@ impl ContentDb {
             .unwrap_or_default()
     }
 
+    /// The words that the sessions for adults teach, commonest first.
+    pub fn adult_words(&self) -> Vec<WordCard> {
+        self.conn
+            .prepare(&format!("SELECT {WORD} FROM words WHERE {TEACHABLE_TO_ADULTS} ORDER BY rank"))
+            .and_then(|mut stmt| stmt.query_map([], word_from_row)?.collect())
+            .unwrap_or_default()
+    }
+
     /// The teachable words among these.
     pub fn teachable_called(&self, lemmas: &HashSet<&str>) -> Vec<WordCard> {
         if lemmas.is_empty() {
@@ -382,7 +434,8 @@ impl ContentDb {
 
     /// Whether another word has a meaning of this one, the same first letter
     /// and the same length: "los" and "las", "allí" and "allá". A verb and
-    /// another word don't count, since "to love" isn't "love".
+    /// another word don't count, since "to love" isn't "love". A rude word
+    /// does: whoever knows it may well write it.
     pub fn has_a_double(&self, word: &WordCard) -> bool {
         let meanings = gloss_parts(word.gloss_en.as_deref());
         let is_verb = |w: &WordCard| w.pos.as_deref() == Some("verb");
@@ -390,7 +443,7 @@ impl ContentDb {
             .prepare(&format!(
                 "SELECT {WORD} FROM words
                  WHERE id != ?1 AND lemma != ?2 AND LENGTH(lemma) = LENGTH(?2)
-                   AND SUBSTR(lemma, 1, 1) = SUBSTR(?2, 1, 1) AND {TEACHABLE}"
+                   AND SUBSTR(lemma, 1, 1) = SUBSTR(?2, 1, 1) AND ({TEACHABLE} OR {TEACHABLE_TO_ADULTS})"
             ))
             .and_then(|mut stmt| {
                 let mut others = stmt.query_map(rusqlite::params![word.word_id, word.lemma], word_from_row)?.filter_map(Result::ok);
@@ -402,19 +455,21 @@ impl ContentDb {
     /// Example sentences for a word, those whose translation shows the
     /// meaning on the word's card first. Within each kind they come as the
     /// pipeline numbered them: the more of a sentence's words the dictionary
-    /// has the earlier, and the shorter first among those.
-    pub fn sentences_for_word(&self, word_id: i64, limit: i64) -> Vec<Example> {
+    /// has the earlier, and the shorter first among those. One that is only
+    /// for adults is there for a word that is, and for no other.
+    pub fn sentences_for_word(&self, word_id: i64, limit: usize) -> Vec<Example> {
         let mut stmt = self
             .conn
             .prepare(
                 "SELECT s.id, s.es, s.en, l.form, s.author FROM sentences s
                  JOIN sentence_links l ON l.sentence_id = s.id
                  WHERE l.word_id = ?1 AND LENGTH(s.es) BETWEEN 15 AND 140
-                 ORDER BY l.quality, l.sentence_id LIMIT ?2",
+                 ORDER BY l.quality, l.sentence_id",
             )
             .unwrap();
-        stmt.query_map(rusqlite::params![word_id, limit], example_from_row)
-            .map(|rows| rows.filter_map(|r| r.ok()).collect())
+        let fits = |s: &Example| self.is_adult(word_id) || !self.is_adult_sentence(s.id);
+        stmt.query_map([word_id], example_from_row)
+            .map(|rows| rows.filter_map(|r| r.ok()).filter(fits).take(limit).collect())
             .unwrap_or_default()
     }
 
@@ -478,12 +533,12 @@ impl ContentDb {
     }
 
     /// Set phrases a word is in ("echar de menos" for "echar"), commonest
-    /// first.
-    pub fn phrases_of(&self, word_id: i64, limit: i64) -> Vec<Phrase> {
-        self.phrases(
-            "JOIN phrase_words w ON w.phrase_id = p.id WHERE w.word_id = ?1 ORDER BY p.id LIMIT ?2",
-            rusqlite::params![word_id, limit],
-        )
+    /// first. Those for adults only as with `sentences_for_word`.
+    pub fn phrases_of(&self, word_id: i64, limit: usize) -> Vec<Phrase> {
+        let mut phrases = self.phrases("JOIN phrase_words w ON w.phrase_id = p.id WHERE w.word_id = ?1 ORDER BY p.id", [word_id]);
+        phrases.retain(|phrase| self.is_adult(word_id) || !self.is_adult_phrase(phrase.id));
+        phrases.truncate(limit);
+        phrases
     }
 
     /// The set phrases a search finds, matched as words are (see `search`):
@@ -512,6 +567,11 @@ impl ContentDb {
             self.every_phrase().into_iter().filter_map(|p| Some((tier(&p)?, p))).collect();
         found.sort_by_key(|(tier, _)| *tier);
         found.into_iter().take(limit).map(|(_, phrase)| phrase).collect()
+    }
+
+    /// The id of the set phrase that is exactly this.
+    pub fn phrase_that_is(&self, es: &str) -> Option<i64> {
+        self.conn.query_row("SELECT id FROM phrases WHERE es = ?1", [es], |r| r.get(0)).ok()
     }
 
     /// Every set phrase there is, commonest first.
@@ -890,8 +950,7 @@ impl ContentDb {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(&schema.join(";\n")).unwrap();
         conn.execute_batch(rows).unwrap();
-        let ids = conn.prepare("SELECT id FROM words").and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect()).unwrap();
-        ContentDb { conn, ids, reading: Arc::default() }
+        ContentDb::over(conn).unwrap()
     }
 }
 
@@ -949,8 +1008,8 @@ mod tests {
             conn.execute_batch(
                 "PRAGMA journal_mode=WAL;
                  CREATE TABLE words(id INTEGER PRIMARY KEY, lemma TEXT, pos TEXT, rank INTEGER,
-                                    gloss_en TEXT, gloss_es TEXT, article TEXT, gender TEXT, ipa TEXT);
-                 INSERT INTO words VALUES (1, 'hablar', 'verb', 1, 'to speak', NULL, NULL, NULL, NULL);",
+                                    gloss_en TEXT, gloss_es TEXT, article TEXT, gender TEXT, ipa TEXT, register TEXT);
+                 INSERT INTO words VALUES (1, 'hablar', 'verb', 1, 'to speak', NULL, NULL, NULL, NULL, NULL);",
             )
             .unwrap();
         }
@@ -964,14 +1023,15 @@ mod tests {
     }
 
     #[test]
-    fn the_word_id_set_holds_every_word() {
+    fn every_word_is_in_one_of_the_two_id_sets() {
         let content = bundled();
         let words: i64 = content.conn.query_row("SELECT COUNT(*) FROM words", [], |r| r.get(0)).unwrap();
-        assert!(words > 0);
-        assert_eq!(content.word_ids().len() as i64, words);
+        assert!(!content.adult_ids().is_empty() && content.adult_ids().is_disjoint(content.word_ids()));
+        assert_eq!((content.word_ids().len() + content.adult_ids().len()) as i64, words);
         let (lowest, highest): (i64, i64) = content.conn.query_row("SELECT MIN(id), MAX(id) FROM words", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
-        assert!(content.word_ids().contains(&lowest) && content.word_ids().contains(&highest));
-        assert!(!content.word_ids().contains(&(highest + 1)));
+        assert!(content.has_word(lowest) && content.has_word(highest) && !content.has_word(highest + 1));
+        let rude = content.word_ids_by_lemma("mierda")[0];
+        assert!(content.is_adult(rude) && content.has_word(rude) && !content.word_ids().contains(&rude));
     }
 
     fn bundled() -> ContentDb {
@@ -1098,7 +1158,7 @@ mod tests {
              INSERT INTO sentence_links(sentence_id, word_id, form, quality) VALUES
                (1, 7, 'vino', 1), (2, 7, 'vino', 0), (3, 8, 'vino', 0), (4, 7, 'vinos', 0), (5, 7, 'vino', 0);",
         );
-        let served = |word_id: i64, limit: i64| -> Vec<(i64, String)> {
+        let served = |word_id: i64, limit: usize| -> Vec<(i64, String)> {
             content.sentences_for_word(word_id, limit).into_iter().map(|s| (s.id, s.form)).collect()
         };
         let these = |rows: &[(i64, &str)]| -> Vec<(i64, String)> { rows.iter().map(|(id, form)| (*id, form.to_string())).collect() };

@@ -6,6 +6,7 @@
 //! held against what this one knows (`Reader`, one for each session). So it is
 //! with the set phrases ("echar de menos") and the sentences that use them.
 
+use crate::adults;
 use crate::phrases::{self, Finder, Shape};
 use crate::tenses::TenseSet;
 use rusqlite::Connection;
@@ -108,6 +109,8 @@ pub struct SetPhrase {
     pub shape: Shape,
     /// "echar", for "echar de menos": it starts with this verb, in any form.
     pub verb: Option<String>,
+    /// It is for adults only.
+    pub adult: bool,
     /// Its own text, as a sentence: a player who can read that has met it.
     text: u32,
     /// The sentences that have it: its own example, then the dictionary's,
@@ -124,6 +127,15 @@ struct Use {
     at: Option<Range<usize>>,
 }
 
+/// Who a sentence is for (see `crate::adults`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum For {
+    Everybody,
+    Adults,
+    /// It has a slur in it: nothing to practise with.
+    Nobody,
+}
+
 /// What every example sentence asks of its reader.
 pub struct ReadingIndex {
     /// The sentences, easiest first, as the dictionary numbers them. After
@@ -135,6 +147,9 @@ pub struct ReadingIndex {
     /// once, and names left out: there is nothing to know about "Tom".
     made_of: Lists,
     found_in: Lists,
+    whose: Vec<For>,
+    /// The words that are only for adults.
+    adult_words: HashSet<i64>,
     /// The ways to understand each kind. None at all for a token that nobody
     /// can explain (a misspelling, a word that isn't in the dictionary).
     kinds: Vec<Vec<Reading>>,
@@ -180,6 +195,8 @@ struct Words {
     verbs: HashSet<i64>,
     /// The verbs the English glosses are written with: "to look at" → "look".
     english_verbs: HashSet<String>,
+    /// Those for adults only.
+    adult: HashSet<i64>,
 }
 
 impl Words {
@@ -189,8 +206,9 @@ impl Words {
             by_lemma: HashMap::new(),
             verbs: HashSet::new(),
             english_verbs: HashSet::new(),
+            adult: HashSet::new(),
         };
-        let mut stmt = conn.prepare("SELECT id, lemma, pos IS 'verb', gloss_en FROM words")?;
+        let mut stmt = conn.prepare("SELECT id, lemma, pos IS 'verb', gloss_en, register IS NOT NULL FROM words")?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
             let (id, lemma): (i64, String) = (r.get(0)?, r.get(1)?);
@@ -200,6 +218,9 @@ impl Words {
                 let heads = gloss.iter().flat_map(|g| g.split([';', ','])).filter_map(|part| part.trim().strip_prefix("to "));
                 let heads = heads.filter_map(|part| part.split_whitespace().next()).filter(|head| !AUXILIARIES.contains(head));
                 words.english_verbs.extend(heads.map(String::from));
+            }
+            if r.get(4)? {
+                words.adult.insert(id);
             }
             words.by_lemma.insert(lemma.to_lowercase(), id);
             words.lemma.insert(id, lemma.to_lowercase());
@@ -326,11 +347,18 @@ impl ReadingIndex {
             }
         }
         links.sort_unstable_by_key(|link| (link.sentence, link.word));
+        let mut for_adults = adults::sentences(conn)?;
+        for phrase in phrases.iter().filter(|phrase| phrase.adult) {
+            let rows = phrase.uses.iter().map(|u| u.row).chain([phrase.text]);
+            for_adults.extend(rows.map(|row| texts[row as usize].0));
+        }
 
         let mut index = ReadingIndex {
             sentences: Vec::with_capacity(texts.len()),
             made_of: Lists::default(),
             found_in: Lists::default(),
+            whose: Vec::with_capacity(texts.len()),
+            adult_words: words.adult.clone(),
             kinds: Vec::new(),
             kinds_of: HashMap::new(),
             examples_of: HashMap::new(),
@@ -360,8 +388,25 @@ impl ReadingIndex {
                     index.examples_of.entry(link.word).or_default()[usize::from(link.quality != 0)].push(at);
                 }
             }
+            let only_so = |is_so: &dyn Fn(&i64) -> bool| {
+                let so = |kind: &u32| {
+                    let readings = &index.kinds[*kind as usize];
+                    !readings.is_empty() && readings.iter().all(|r| r.words.iter().any(is_so))
+                };
+                kinds.iter().any(so) || linked.iter().any(|link| is_so(&link.word))
+            };
+            index.whose.push(if only_so(&|word| words.adult.contains(word) && adults::is_slur(&words.lemma[word])) {
+                For::Nobody
+            } else if for_adults.contains(id) || only_so(&|word| words.adult.contains(word)) {
+                For::Adults
+            } else {
+                For::Everybody
+            });
             index.sentences.push(Candidate { sentence_id: *id, words: tokens.len(), chars: es.chars().count() });
             index.made_of.push(kinds);
+        }
+        for phrase in &mut phrases {
+            phrase.adult |= index.whose[phrase.text as usize] != For::Everybody;
         }
         find_uses(&mut phrases, &texts, &tokens, &words, &vocabulary);
         index.phrases = phrases;
@@ -425,6 +470,7 @@ fn read_phrases(conn: &Connection, texts: &mut Vec<(i64, String, String)>) -> ru
     let all = stmt.query_map([], |r| {
         Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)? })
     })?;
+    let for_adults = adults::phrases(conn)?;
     let mut sentences: HashMap<String, u32> = texts.iter().zip(0..).map(|((_, es, _), at)| (es.clone(), at)).collect();
     let mut found = Vec::new();
     for phrase in all {
@@ -450,6 +496,7 @@ fn read_phrases(conn: &Connection, texts: &mut Vec<(i64, String, String)>) -> ru
         let shape = phrases::shape_of(&phrase.es, verb, is("noun"));
         found.push(SetPhrase {
             verb: verb.map(String::from),
+            adult: for_adults.contains(&phrase.id),
             shape,
             words: words.iter().map(|(_, id, _)| *id).collect(),
             text,
@@ -675,6 +722,8 @@ impl Forms<'_> {
 /// What one player can read. Kept up to date as they meet more words.
 pub struct Reader<'a> {
     index: &'a ReadingIndex,
+    /// Whether that goes for what is only for adults too.
+    adults: bool,
     open: TenseSet,
     met: HashSet<i64>,
     /// Whether they understand each kind of token.
@@ -684,16 +733,37 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub fn new(index: &'a ReadingIndex, met: HashSet<i64>, open: TenseSet) -> Reader<'a> {
-        let mut reader = Reader { index, open, met, understood: Vec::new(), in_the_way: Vec::new() };
+    /// For everything but the sessions for adults: whatever is only for
+    /// those, words that the player has met there among it, is as if it
+    /// weren't in the dictionary.
+    pub fn new(index: &'a ReadingIndex, mut met: HashSet<i64>, open: TenseSet) -> Reader<'a> {
+        met.retain(|word| !index.adult_words.contains(word));
+        Reader::reading(index, met, open, false)
+    }
+
+    /// For the sessions for adults, who read everything but slurs.
+    pub fn for_adults(index: &'a ReadingIndex, met: HashSet<i64>, open: TenseSet) -> Reader<'a> {
+        Reader::reading(index, met, open, true)
+    }
+
+    fn reading(index: &'a ReadingIndex, met: HashSet<i64>, open: TenseSet, adults: bool) -> Reader<'a> {
+        let mut reader = Reader { index, adults, open, met, understood: Vec::new(), in_the_way: Vec::new() };
         reader.understood = index.kinds.iter().map(|readings| reader.understands(readings, None)).collect();
-        let count = |i: usize| index.made_of.get(i).iter().filter(|kind| !reader.understood[**kind as usize]).count() as u16;
+        // one more that nothing takes away, for a sentence that isn't for them
+        let count = |i: usize| {
+            let strange = index.made_of.get(i).iter().filter(|kind| !reader.understood[**kind as usize]).count();
+            (strange + usize::from(!reader.is_for_them(i))) as u16
+        };
         reader.in_the_way = (0..index.sentences.len()).map(count).collect();
         reader
     }
 
     pub fn index(&self) -> &'a ReadingIndex {
         self.index
+    }
+
+    fn is_for_them(&self, row: usize) -> bool {
+        self.index.whose[row] <= if self.adults { For::Adults } else { For::Everybody }
     }
 
     /// The tenses the player has open.
@@ -750,6 +820,20 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The dictionary's sentences that are only for adults, or those of them
+    /// that are examples of a word. Each comes with how much in it the player
+    /// doesn't understand: the least first, and the shorter.
+    pub fn rude_sentences(&self, of: Option<i64>) -> Vec<(Candidate, usize)> {
+        let rows: Vec<usize> = match of {
+            Some(word) => self.index.examples_of.get(&word).into_iter().flatten().flatten().map(|row| *row as usize).collect(),
+            None => (0..self.index.sentences.len()).filter(|row| self.index.sentences[*row].sentence_id >= 0).collect(),
+        };
+        let rude = rows.into_iter().filter(|row| self.index.whose[*row] == For::Adults);
+        let mut found: Vec<_> = rude.map(|row| (self.index.sentences[row], usize::from(self.in_the_way[row]))).collect();
+        found.sort_by_key(|(sentence, strange)| (*strange, sentence.words));
+        found
+    }
+
     /// The set phrases that the player can read, and at least one sentence
     /// that has them, commonest first.
     pub fn phrases(&self) -> impl Iterator<Item = &'a SetPhrase> + '_ {
@@ -776,7 +860,7 @@ impl<'a> Reader<'a> {
     /// understand but for the word itself.
     pub fn could_meet(&self, word: i64) -> bool {
         let Some([shown, _]) = self.index.examples_of.get(&word) else { return false };
-        shown.iter().any(|sentence| {
+        shown.iter().filter(|sentence| self.is_for_them(**sentence as usize)).any(|sentence| {
             self.index.made_of.get(*sentence as usize).iter().all(|kind| {
                 let kind = *kind as usize;
                 self.understood[kind] || self.understands(&self.index.kinds[kind], Some(word))
@@ -939,7 +1023,7 @@ mod tests {
         let everything: HashSet<i64> = b.content.word_ids().clone();
         let reader = Reader::new(&b.index, everything, TenseSet::ALL);
         for w in b.content.new_candidates(300, &HashSet::new()) {
-            let listed = b.content.sentences_for_word(w.word_id, i64::MAX);
+            let listed = b.content.sentences_for_word(w.word_id, usize::MAX);
             let place = |id: i64| listed.iter().position(|s| s.id == id).expect("a sentence of the word");
             let places: Vec<usize> = reader.examples(w.word_id).iter().map(|s| place(s.sentence_id)).collect();
             assert!(places.windows(2).all(|p| p[0] < p[1]), "{}: not in the dictionary's order", w.lemma);

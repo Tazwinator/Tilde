@@ -4,6 +4,7 @@
   import { pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { api } from "$lib/api";
+  import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -275,7 +276,7 @@
             <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">
               {#if w.article}<span class="text-white/45">{w.article}</span>{" "}{/if}{w.lemma}
             </span>
-            <span class="min-w-24 flex-1 truncate text-base text-white/55">{glossText(w, defLang)}</span>
+            <span class="min-w-24 flex-1 truncate text-base text-white/55">{#if w.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(w, defLang)}</span>
           </span>
           <span class="rounded-full bg-tubo-500/15 px-2.5 py-0.5 text-sm font-bold text-tubo-500">{w.level}</span>
           <span
@@ -335,6 +336,10 @@
                 <dd class="font-semibold">{detail.word.glossEs ?? "—"}</dd>
               </div>
             </dl>
+
+            {#if detail.adultNote}
+              <AdultNoteCard note={detail.adultNote} away class="mt-4" />
+            {/if}
 
             <p class="mt-3 inline-block rounded-3xl bg-white/10 px-4 py-1.5 text-base font-bold">{cardLine.es}<En text={cardLine.en} small /></p>
             {#if detail.word.own}

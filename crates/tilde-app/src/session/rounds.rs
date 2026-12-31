@@ -2,8 +2,9 @@
 
 use super::conjugation::hint;
 use super::ladder::Game;
-use super::options::{gloss_of, options_for, Shown};
+use super::options::{adults_like, gloss_of, options_for, Shown};
 use super::{shuffle, GenCtx};
+use crate::adults;
 use crate::content::{gloss_parts, Example};
 use crate::reading::words_in;
 use std::collections::HashSet;
@@ -212,7 +213,10 @@ pub(super) fn cloze_round(ctx: &GenCtx, id: i64, w: &WordCard, example: &Example
     };
     let said = spaced_words(en);
     let mut options = vec![target.to_string()];
-    for d in ctx.content.similar_words(w, 12) {
+    let mut similar = adults_like(ctx.content, w);
+    similar.retain(|other| other.pos == w.pos);
+    similar.extend(ctx.content.similar_words(w, 12));
+    for d in similar {
         if options.len() == 4 {
             break;
         }
@@ -309,7 +313,8 @@ pub(super) fn build_tiles(es: &str) -> Option<Vec<String>> {
 /// random from `pool`, each word in one group at most. Two words share a
 /// group only if no tile of one could be paired with a tile of the other and
 /// be right: they have no meaning in common ("ahí" and "allí" are both
-/// "there"), and in Spanish, not the same definition either. A word without
+/// "there"), and in Spanish, not the same definition either, and are no two
+/// swear words that say much the same (`adults::alike`). A word without
 /// a meaning in the round's language is left out, since its tile in the
 /// other language would give its pair away.
 pub(super) fn match_chunks(pool: &[WordCard], lang: &str, chunks: usize) -> Vec<Vec<WordCard>> {
@@ -346,6 +351,7 @@ pub(super) fn match_chunks(pool: &[WordCard], lang: &str, chunks: usize) -> Vec<
             other.lemma != entry.lemma
                 && other.shown != entry.shown
                 && other.en.is_disjoint(&entry.en)
+                && !adults::alike(&other.lemma, &entry.lemma)
                 && (!spanish || other.es.is_disjoint(&entry.es))
         };
         match open.iter_mut().find(|chunk| chunk.len() < 4 && chunk.iter().all(apart)) {

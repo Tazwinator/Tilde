@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import type { Round } from "$lib/contract";
@@ -74,8 +75,12 @@
     {#if gloss !== round.word.glossEn}<En text={round.word.glossEn} />{/if}
   </p>
 
+  {#if round.adultNote}
+    <AdultNoteCard note={round.adultNote} class="mt-5 short:mt-3" />
+  {/if}
+
   {#if round.exampleEs}
-    <div class="mt-6 rounded-2xl bg-white/5 p-4 phone:mt-4 phone:p-3">
+    <div class="mt-6 rounded-2xl bg-white/5 p-4 phone:mt-4 phone:p-3 {round.adultNote ? 'short:mt-3 short:p-2.5' : ''}">
       <div class="flex items-center justify-center gap-2">
         <button
           class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"

@@ -193,13 +193,16 @@ pub fn read(content: &ContentDb, choice: &Choice, wanted: impl Fn(&str) -> bool)
     built_in.chain(own).collect()
 }
 
-/// The topics that are on.
+/// The topics that are on, without the words that are only for adults: those
+/// are new in the sessions for adults, and a topic brings none forward there.
 pub fn on(conn: &Connection, content: &ContentDb) -> (Vec<Topic>, TopicShare) {
     let choice = Choice::read(conn);
     if choice.on.is_empty() {
         return (Vec::new(), choice.share);
     }
-    (read(content, &choice, |key| choice.on.iter().any(|on| on == key)), choice.share)
+    let mut topics = read(content, &choice, |key| choice.on.iter().any(|on| on == key));
+    topics.iter_mut().for_each(|topic| topic.words.retain(|word| !content.is_adult(word.word_id)));
+    (topics, choice.share)
 }
 
 /// The words of a file: whatever is below its head and isn't a comment.

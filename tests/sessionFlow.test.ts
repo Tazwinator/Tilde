@@ -1280,6 +1280,9 @@ test("a skip under the exit dialog waits for it to close", async () => {
 test("a sentence said aloud moves on at once, and can be a session of its own", async () => {
   assert.equal(PLAY_REVEAL_MS.speak, 0);
   assert.equal(resolveKind("speaking", "quick"), "speaking");
+  assert.equal(resolveKind("adults", "quick"), "adults");
+  // it is never what a player gets without asking for it
+  assert.equal(resolveKind(null, "adults"), "standard");
   // but not the default one
   assert.equal(resolveKind(null, "speaking"), "standard");
 });

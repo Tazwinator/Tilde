@@ -6,6 +6,7 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
 use std::time::Duration;
 
+mod adults;
 mod articles_phrases;
 mod lessons;
 mod life;
@@ -150,7 +151,7 @@ fn round_wire_format_matches_contract_ts() {
         ipa: None,
     };
     let samples = vec![
-        Round::NewWord { id: 0, word: word.clone(), own: false, topic: None, example_es: None, example_en: None, audio_base64: None },
+        Round::NewWord { id: 0, word: word.clone(), own: false, topic: None, adult_note: None, example_es: None, example_en: None, audio_base64: None },
         Round::Choice {
             id: 0,
             word_id: 1,
@@ -254,6 +255,7 @@ fn round_wire_format_matches_contract_ts() {
             example_en: None,
             audio_base64: None,
             phrase: None,
+            adult_note: None,
         },
     ];
 
