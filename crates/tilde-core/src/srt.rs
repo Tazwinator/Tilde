@@ -134,7 +134,7 @@ fn starts_with_dash(line: &str) -> bool {
 
 /// Subtitle files from macOS tools can be decomposed (NFD: "a" + U+0301),
 /// which the letter classes here don't match.
-fn nfc(s: &str) -> std::borrow::Cow<'_, str> {
+pub fn nfc(s: &str) -> std::borrow::Cow<'_, str> {
     icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(s)
 }
 

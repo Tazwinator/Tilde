@@ -43,16 +43,18 @@
     href: string;
     emoji: string;
     label: string;
+    /** in the bar of a phone, which has room for one word */
+    inBar?: string;
   }
 
   const NAV: NavItem[] = [
     { href: "/", emoji: "🏠", label: "Inicio" },
     { href: "/play", emoji: "🎮", label: "Jugar" },
     { href: "/explore", emoji: "🔍", label: "Explorar" },
+    { href: "/words", emoji: "⭐", label: "Mis palabras", inBar: "Palabras" },
     { href: "/grammar", emoji: "🧩", label: "Gramática" },
     { href: "/stories", emoji: "📖", label: "Historias" },
     { href: "/life", emoji: "🗣️", label: "Vida real" },
-    { href: "/sentences", emoji: "💬", label: "Frases" },
     { href: "/stats", emoji: "📈", label: "Estadísticas" },
     { href: "/settings", emoji: "⚙️", label: "Ajustes" },
   ];
@@ -70,6 +72,8 @@
   const activeIdx = $derived.by(() => {
     const p = page.url.pathname;
     if (p.startsWith("/play")) return 1;
+    // the sentences from subtitles are reached from there
+    if (p.startsWith("/sentences")) return NAV.findIndex((n) => n.href === "/words");
     const idx = NAV.findIndex((n) => p === n.href || p.startsWith(`${n.href}/`));
     return idx === -1 ? 0 : idx;
   });
@@ -189,7 +193,7 @@
             aria-current={i === activeIdx ? "page" : undefined}
             onclick={() => sfx.click()}
           >
-            {@render tab(item.emoji, item.label, i === activeIdx)}
+            {@render tab(item.emoji, item.inBar ?? item.label, i === activeIdx)}
           </a>
         {/each}
         <button

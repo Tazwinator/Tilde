@@ -3,7 +3,7 @@
 use super::*;
 
 /// A voice that is there and says nothing.
-fn silent_voice(app_dir: &Path) -> tts::Tts {
+pub(super) fn silent_voice(app_dir: &Path) -> tts::Tts {
     tts::Tts::with_espeak(app_dir, "/bin/true".into())
 }
 

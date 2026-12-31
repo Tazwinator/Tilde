@@ -41,6 +41,7 @@ pub(super) fn game_round(ctx: &mut GenCtx, game: Game, id: i64, w: &WordCard) ->
                     tiles,
                     answer: s.es.clone(),
                     sentence_es: s.es,
+                    phrase: None,
                 },
                 "build",
             ))
@@ -105,6 +106,7 @@ pub(super) fn write_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option<(Ro
             hint: if lemma.chars().count() == 1 { "_".into() } else { hint(&w.lemma) },
             audio_base64: ctx.audio(&w.lemma),
             answer: w.lemma.clone(),
+            phrase: None,
         },
         "write",
     ))

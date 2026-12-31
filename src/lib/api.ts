@@ -9,6 +9,9 @@ import type {
   LessonText,
   LifeDone,
   Missions,
+  OwnAdded,
+  OwnLookup,
+  OwnWord,
   Phrase,
   Piece,
   PieceLine,
@@ -249,9 +252,32 @@ export const api = {
     return invoke<void>("word_reset", { wordId });
   },
 
-  /** Gives a word a card, so that the sessions bring it up. */
-  async addWord(wordId: number): Promise<void> {
-    return invoke<void>("word_add", { wordId });
+  /** What the player heard and typed in, the latest first. */
+  async ownWords(): Promise<OwnWord[]> {
+    return invoke<OwnWord[]>("own_list");
+  },
+
+  async lookUpOwn(text: string): Promise<OwnLookup> {
+    return invoke<OwnLookup>("own_lookup", { text });
+  },
+
+  /** Puts a word of the dictionary on their list and in their deck; one that
+   * is there already is shown to them again. `heard`: what they typed. */
+  async addOwnWord(wordId: number, heard: string | null = null): Promise<OwnAdded> {
+    return invoke<OwnAdded>("own_add_word", { wordId, heard });
+  },
+
+  /** A text the dictionary doesn't have. It is asked about once it has a meaning. */
+  async addOwnText(es: string, en: string | null): Promise<OwnAdded> {
+    return invoke<OwnAdded>("own_add_text", { es, en });
+  },
+
+  async editOwnText(id: number, es: string, en: string | null): Promise<OwnWord> {
+    return invoke<OwnWord>("own_edit_text", { id, es, en });
+  },
+
+  async removeOwn(id: number): Promise<void> {
+    return invoke<void>("own_remove", { id });
   },
 
   /** The spoken text as a base64 wav, or null with no speech engine. Playing

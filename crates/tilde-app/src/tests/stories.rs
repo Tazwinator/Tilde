@@ -218,7 +218,7 @@ fn a_story_is_ready_once_nearly_all_its_words_are_met() {
         let mut known = info().known;
         let new: Vec<i64> = story_get(state, story.id.into()).unwrap().words.iter().filter(|w| !w.in_deck).map(|w| w.word_id).collect();
         for id in new {
-            word_add(state, id).unwrap();
+            own_add_word(state, id, None).unwrap();
             assert!(info().known > known);
             known = info().known;
         }
@@ -298,14 +298,14 @@ fn a_word_added_from_a_story_joins_the_deck_once() {
     with_app(|app| {
         let state = app.state();
         let id = teachable(app)[0].word_id;
-        word_add(state, id).unwrap();
+        own_add_word(state, id, None).unwrap();
         assert!(word_detail(state, id).unwrap().word.in_deck);
         // it changes nothing about a word that is known
         word_mark_known(state, id).unwrap();
-        word_add(state, id).unwrap();
+        own_add_word(state, id, None).unwrap();
         assert!(word_detail(state, id).unwrap().word.known);
         // nor is there a card for a word the dictionary doesn't have
-        word_add(state, -1).unwrap();
+        assert!(own_add_word(state, -1, None).is_err());
         assert_eq!(count(app, "cards"), 1);
     });
 }

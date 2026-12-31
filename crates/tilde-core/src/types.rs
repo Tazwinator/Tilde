@@ -112,14 +112,18 @@ pub enum Round {
     NewWord {
         id: i64,
         word: WordCard,
+        /// The player heard it somewhere and typed it in.
+        own: bool,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
     },
-    /// Intro card shown the first time a set phrase comes up.
+    /// Intro card shown the first time a set phrase comes up, or something
+    /// the player typed in that the dictionary doesn't have.
     NewPhrase {
         id: i64,
         phrase: PhraseCard,
+        own: bool,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -206,6 +210,9 @@ pub enum Round {
         sentence_en: String,
         tiles: Vec<String>,
         answer: String,
+        /// Set when it is a phrase of the player's own, and not a sentence
+        /// for a word: `word_id` is 0 then.
+        phrase: Option<PhraseCard>,
     },
     /// Fill in the missing word in a sentence.
     Cloze {
@@ -234,6 +241,8 @@ pub enum Round {
         hint: String,
         /// The word, for when it has been answered.
         audio_base64: Option<String>,
+        /// As in `Build`.
+        phrase: Option<PhraseCard>,
     },
     /// Conjugate a verb: "tú ___ (hablar, presente)".
     Conjugation {
@@ -270,6 +279,8 @@ pub enum Round {
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
+        /// As in `Build`.
+        phrase: Option<PhraseCard>,
     },
 }
 
@@ -697,6 +708,62 @@ pub struct WordHit {
     pub known: bool,
     /// The player has a card for the word, known or still being learned.
     pub in_deck: bool,
+    /// It is among the words the player typed in ("Mis palabras").
+    pub own: bool,
+}
+
+/// Something the player heard and typed in: a word of the dictionary, or a
+/// text of their own.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnWord {
+    pub id: i64,
+    /// As they typed it.
+    pub es: String,
+    /// What they say it means. None for a word of the dictionary, which knows,
+    /// and for a text whose meaning they have still to find out.
+    pub en: Option<String>,
+    pub word: Option<WordHit>,
+    pub state: OwnState,
+    pub added_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnState {
+    /// Nobody has said what it means, so there is nothing to ask.
+    NoMeaning,
+    /// It comes up as something new in one of the next sessions.
+    Waiting,
+    Learning,
+    Known,
+}
+
+/// What Tilde makes of something the player has heard.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnLookup {
+    /// What was typed, tidied up: what is kept, if it is kept as it is.
+    pub text: String,
+    /// The dictionary's words it may be, the likeliest first.
+    pub words: Vec<WordHit>,
+    /// Those are what was typed, or its translation. Otherwise they only
+    /// start or sound like it.
+    pub exact: bool,
+    /// The set phrases it is, or is in.
+    pub phrases: Vec<Phrase>,
+    /// Of a text of several words, the words the player has no card for.
+    pub parts: Vec<WordHit>,
+    /// What it says in English, if a sentence that Tilde has says just that.
+    pub meaning: Option<String>,
+}
+
+/// What came of adding something.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnAdded {
+    pub word: OwnWord,
+    pub new_badges: Vec<Badge>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

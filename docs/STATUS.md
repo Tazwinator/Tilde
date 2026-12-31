@@ -11,7 +11,8 @@ Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. Multiple choice gives way to writing as a word sticks.
+keep being missed. What the player hears and types in joins the sessions
+("Mis palabras"). Multiple choice gives way to writing as a word sticks.
 There are grammar lessons and mini stories, and of each only the first is
 written: the plan has two stories for each of the three levels. "Vida real"
 has missions, small things to say to somebody, and party pieces to learn by
@@ -190,6 +191,22 @@ are as they are.
   anything, so it was put off until there are that many (the player's choice,
   2026-12-30). Nothing needs saving for it that isn't saved already. It needs
   days counted as `day.rs` does.
+- **What the player typed in goes before frequency.** Somebody said it to
+  them, so they have a use for it, and they may hear it again tomorrow. It
+  doesn't get every place for a new word, or a long list would hold up the
+  words that sentences are made of.
+- **Nothing asks for more words.** An empty list says that there is no hurry.
+  There is no goal, no count of days, and the one badge is for the first
+  word. Something can be on the list without a meaning for as long as they
+  like, and taking it off never costs what was learned.
+- **The player's meaning is believed.** A text of theirs is taught as they
+  wrote it, mistakes included. Tilde offers what the dictionary has, and
+  can't know what was meant.
+- **What sounds alike is offered, never chosen.** Tilde can't hear what they
+  heard: "caza" and "casa" are one to a learner. They pick.
+- **Frases gave its place in the nav to "Mis palabras"**, and is a link on
+  that page. Both are for words that come from outside Tilde, and nine
+  links are the most that fit at 940x620.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

@@ -2,13 +2,14 @@
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
+  import { phraseSize, textSize } from "$lib/defs";
   import { activates } from "$lib/keys";
   import { KNOWN_ALREADY, type OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
   // The card of a set phrase, the first time it comes up: NewWord's, with
   // less to say. Its words are all known; what is new is what they mean
-  // together.
+  // together. It is also the card of a text that the player typed in.
   type RoundT = Extract<Round, { type: "new_phrase" }>;
 
   let {
@@ -40,9 +41,9 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
-  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">✨ Frase hecha nueva</p>
-  <h1 class="anim-pop my-5 text-5xl font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3 phone:text-4xl">{round.phrase.es}</h1>
-  <p class="text-2xl font-bold text-grape-400">{round.phrase.en}</p>
+  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{round.own ? "⭐ De tus palabras" : "✨ Frase hecha nueva"}</p>
+  <h1 class="anim-pop my-5 font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3 {phraseSize(round.phrase.es)}">{round.phrase.es}</h1>
+  <p class="font-bold text-grape-400 [overflow-wrap:anywhere] {textSize(round.phrase.en)}">{round.phrase.en}</p>
 
   {#if round.exampleEs}
     <div class="mt-6 rounded-2xl bg-white/5 p-4 short:mt-4 phone:mt-4 phone:p-3">

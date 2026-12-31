@@ -86,6 +86,7 @@
 
 <div class="flex flex-col gap-6">
   <header>
+    <a href="/words" class="pressable mb-3 inline-block rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Mis palabras</a>
     <h1 class="text-4xl font-extrabold">Frases 💬</h1>
     <p class="mt-1 text-lg text-white/60">
       Mina frases de subtítulos y textos reales. El español de verdad, el que se habla en la calle.

@@ -9,6 +9,7 @@ use std::time::Duration;
 mod articles_phrases;
 mod lessons;
 mod life;
+mod own;
 mod progression;
 mod speaking;
 mod stories;
@@ -147,7 +148,7 @@ fn round_wire_format_matches_contract_ts() {
         ipa: None,
     };
     let samples = vec![
-        Round::NewWord { id: 0, word: word.clone(), example_es: None, example_en: None, audio_base64: None },
+        Round::NewWord { id: 0, word: word.clone(), own: false, example_es: None, example_en: None, audio_base64: None },
         Round::Choice {
             id: 0,
             word_id: 1,
@@ -171,6 +172,7 @@ fn round_wire_format_matches_contract_ts() {
         Round::NewPhrase {
             id: 0,
             phrase: tilde_core::types::PhraseCard { es: String::new(), en: String::new() },
+            own: false,
             example_es: None,
             example_en: None,
             audio_base64: None,
@@ -203,6 +205,7 @@ fn round_wire_format_matches_contract_ts() {
             sentence_en: String::new(),
             tiles: vec![],
             answer: String::new(),
+            phrase: None,
         },
         Round::Cloze {
             id: 0,
@@ -233,6 +236,7 @@ fn round_wire_format_matches_contract_ts() {
             answer: String::new(),
             hint: String::new(),
             audio_base64: None,
+            phrase: None,
         },
         Round::Speak { id: 0, word_id: 1, sentence_es: String::new(), sentence_en: None, audio_base64: None },
         Round::ReviewCard {
@@ -245,6 +249,7 @@ fn round_wire_format_matches_contract_ts() {
             example_es: None,
             example_en: None,
             audio_base64: None,
+            phrase: None,
         },
     ];
 
@@ -2753,7 +2758,11 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         let practice = lesson_start(app.state(), "ser-estar".into()).unwrap();
         (0..practice.rounds.len()).for_each(|i| drop(answer(app, &practice, i, true)));
         let practised = serde_json::to_value(session_finish(app.state(), practice.session_id)).unwrap();
+        let added = serde_json::to_value(own_add_word(app.state(), pasar, None).unwrap()).unwrap();
         let samples = [
+            ("OwnWord", added["word"].clone()),
+            ("OwnAdded", added),
+            ("OwnLookup", serde_json::to_value(own_lookup(app.state(), "pasar".into())).unwrap()),
             ("LessonInfo", serde_json::to_value(&lessons_list(app.state())[0]).unwrap()),
             ("Bilingual", lesson["title"].clone()),
             ("LessonPart", lesson["parts"][0].clone()),

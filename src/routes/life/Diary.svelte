@@ -4,6 +4,8 @@
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Bilingual, Said } from "$lib/contract";
   import { dayOf, howEmoji } from "$lib/life";
+  import { toAdd } from "$lib/own";
+  import { sfx } from "$lib/sfx";
 
   // What the player has said to somebody, with what they wrote down about it.
   let { said, onChange }: { said: Said[]; onChange: () => Promise<void> } = $props();
@@ -74,6 +76,10 @@
           </div>
         {:else if entry.note}
           <p class="mt-1 whitespace-pre-line text-base text-white/80 [overflow-wrap:anywhere]">{entry.note}</p>
+          <a href={toAdd(entry.note)} class="pressable mt-1 inline-block rounded-xl py-1.5 text-base font-bold text-white/50 hover:text-white phone:py-2.5" onclick={() => sfx.click()}>
+            ⭐ Llevar a mis palabras
+            {#if english}<span class="block text-sm font-normal text-tubo-500/90" lang="en">Take it to my words</span>{/if}
+          </a>
         {/if}
       </li>
     {/each}
