@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import type { Round } from "$lib/contract";
   import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
@@ -20,6 +22,10 @@
   } = $props();
 
   const gloss = $derived(glossText(round.word, definitionLang));
+  const tag = $derived(
+    round.own ? { es: "⭐ Palabra tuya", en: "A word of your own" } : (round.topic ?? { es: "✨ Palabra nueva", en: "A new word" }),
+  );
+  const note = $derived(articleNote(round.word));
 
   // the round's audio is the word itself; hear it as the card appears
   onMount(() => playRoundAudio(round.audioBase64, round.word.lemma));
@@ -45,7 +51,7 @@
 <!-- the `short:` spacing makes up for the second button's height: in the
   smallest window the card still ends above the bottom edge -->
 <div class="@container card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
-  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{round.own ? "⭐ Palabra tuya" : (round.topic ?? "✨ Palabra nueva")}</p>
+  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{tag.es}<En text={tag.en} /></p>
   <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance short:my-3">
     <span class="fit-word" style={fitWord(round.word.lemma)}>
       {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
@@ -55,12 +61,18 @@
     <p class="-mt-3 mb-3 text-lg text-white/45 short:-mt-2 short:mb-1">{round.word.ipa}</p>
   {/if}
   {#if round.word.pos}
-    <p class="mb-2 text-sm font-semibold uppercase text-white/40">{posLabel(round.word.pos, round.word.gender)} · {round.word.level}</p>
+    <p class="mb-2 text-sm font-semibold uppercase text-white/40">
+      {posLabel(round.word.pos, round.word.gender).es} · {round.word.level}<En text={posLabel(round.word.pos, round.word.gender).en} small />
+    </p>
   {/if}
-  {#if articleNote(round.word)}
-    <p class="mb-2 text-base font-semibold text-tubo-500">{articleNote(round.word)}</p>
+  {#if note}
+    <p class="mb-2 text-base font-semibold"><English text={note} class="text-tubo-500" /></p>
   {/if}
-  <p class="text-2xl font-bold text-grape-400">{gloss}</p>
+  <p class="text-2xl font-bold text-grape-400">
+    {gloss}
+    <!-- with "Español primero" the meaning above is a definition in Spanish -->
+    {#if gloss !== round.word.glossEn}<En text={round.word.glossEn} />{/if}
+  </p>
 
   {#if round.exampleEs}
     <div class="mt-6 rounded-2xl bg-white/5 p-4 phone:mt-4 phone:p-3">
@@ -84,7 +96,7 @@
     class="pressable mt-8 w-full rounded-3xl bg-gradient-to-r from-lime-500 to-emerald-500 py-4 text-2xl font-extrabold text-night-900 shadow-xl shadow-lime-500/30 hover:brightness-110 short:mt-5"
     onclick={() => answer()}
   >
-    ¡Lo tengo! 💪 <span class="key-hint ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span>
+    ¡Lo tengo! 💪 <span class="key-hint ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span><En text="Got it!" plain />
   </button>
   <!-- No key of its own: Enter and Space are the main button's, and a word
     is not marked as known by a slip of the hand. -->
@@ -92,6 +104,6 @@
     class="pressable mt-2.5 rounded-2xl bg-white/5 px-5 py-1.5 text-base font-bold text-white/60 hover:bg-white/15 hover:text-white phone:py-2.5"
     onclick={() => answer(KNOWN_ALREADY)}
   >
-    Ya me la sé
+    Ya me la sé<En text="I know it already" plain small />
   </button>
 </div>

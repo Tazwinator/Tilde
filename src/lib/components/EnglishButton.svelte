@@ -1,31 +1,42 @@
 <script lang="ts">
+  import { englishHere } from "$lib/english.svelte";
   import { sfx } from "$lib/sfx";
 
-  // The interface is in Spanish because reading it is practice too. Where a
-  // text explains something, this is the way to its English: one tap, and
-  // another to put it away.
+  // The interface is in Spanish because reading it is practice too. This is
+  // the way to its English: one tap, and another to put it away. It stands at
+  // the top right of what it answers for.
   let {
-    shown = $bindable(false),
+    shown = $bindable(),
     small = false,
   }: {
+    /** left out: it switches the English of the part of the screen it is in */
     shown?: boolean;
     /** for one at the end of a sentence, in the middle of a text */
     small?: boolean;
   } = $props();
+
+  const here = englishHere();
+  const on = $derived(shown ?? here.shown);
+
+  function toggle() {
+    sfx.click();
+    if (shown === undefined) here.shown = !here.shown;
+    else shown = !shown;
+  }
 </script>
 
+<!-- A click leaves the focus where it was: in a round the keys stay the
+  round's, and a phone's keyboard stays up. -->
 <button
   type="button"
   class="pressable shrink-0 rounded-full border font-extrabold tracking-wide transition-colors
-    {small ? 'relative px-1.5 align-middle text-[0.65rem] leading-5 after:absolute after:-inset-x-1 after:-inset-y-2' : 'px-3 py-1 text-sm'}
-    {shown ? 'border-tubo-500/60 bg-tubo-500/20 text-tubo-500' : 'border-white/15 bg-white/5 text-white/60 hover:bg-white/15 hover:text-white'}"
-  aria-pressed={shown}
+    {small ? 'relative px-1.5 align-middle text-[0.65rem] leading-5 after:absolute after:-inset-x-1 after:-inset-y-2' : 'relative px-3 py-1 text-sm after:absolute after:-inset-2'}
+    {on ? 'border-tubo-500/60 bg-tubo-500/20 text-tubo-500' : 'border-white/15 bg-white/5 text-white/60 hover:bg-white/15 hover:text-white'}"
+  aria-pressed={on}
   aria-label="En inglés"
-  title={shown ? "Ocultar el inglés" : "Ver en inglés"}
-  onclick={() => {
-    sfx.click();
-    shown = !shown;
-  }}
+  title={on ? "Ocultar el inglés" : "Ver en inglés"}
+  onmousedown={(e) => e.preventDefault()}
+  onclick={toggle}
 >
   EN
 </button>

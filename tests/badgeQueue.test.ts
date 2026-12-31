@@ -34,7 +34,7 @@ function setup() {
   return { queue, showing, tick, sounds: () => sounds, timers };
 }
 
-const badge = (id) => ({ id, name: id, description: "", earnedAt: 1 });
+const badge = (id) => ({ id, name: { es: id, en: id }, description: { es: "", en: "" }, earnedAt: 1 });
 const ids = (showing) => showing.map((t) => t.badge.id);
 
 test("a new badge shows for four seconds, with one sound", () => {

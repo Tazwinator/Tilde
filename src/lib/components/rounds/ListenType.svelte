@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
+  import { englishHere } from "$lib/english.svelte";
   import { grade, wroteWord } from "$lib/grading";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
@@ -20,6 +22,7 @@
   let checked = $state<null | boolean>(null);
   let accentSlip = $state(false);
   let input = $state<HTMLInputElement>();
+  const english = englishHere();
 
   const lenientOk = $derived(checked !== null && checked);
 
@@ -64,7 +67,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y escribe ✍️</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y escribe ✍️<En text="Listen and write" /></h1>
   <div class="mb-6 flex flex-col items-center gap-2 phone:mb-4">
     <button
       class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16"
@@ -73,7 +76,7 @@
     >
       🔊
     </button>
-    <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez</p>
+    <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez<En text="Ctrl+Space to hear it again" small /></p>
   </div>
   <form onsubmit={submit}>
     <!-- the box shakes, not the input: WebKit moves the text of an animated input down -->
@@ -94,14 +97,20 @@
           : lenientOk
             ? 'border-lime-500 bg-lime-500/15'
             : 'border-coral-500 bg-coral-500/15'}"
-        placeholder="Escribe lo que oyes…"
+        placeholder={english.shown ? "Type what you hear…" : "Escribe lo que oyes…"}
         aria-label="Tu respuesta"
       />
     </div>
     {#if checked === false}
-      <p class="mt-3 text-center text-lg text-white/70">Casi — era: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">
+        Era: <strong class="text-lime-500">{round.answer}</strong><En text={round.sentenceEn ?? "It was this."} />
+      </p>
     {:else if accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">¡Bien! Con sus tildes: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">
+        ¡Bien! Con sus tildes: <strong class="text-lime-500">{round.answer}</strong>
+        <En text="Good! This is how it is written, with its accents." />
+        {#if round.sentenceEn}<En text={`It means: ${round.sentenceEn}`} />{/if}
+      </p>
     {/if}
     {#if checked === null}
       <button
@@ -109,7 +118,7 @@
         class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
         disabled={typed.trim() === ""}
       >
-        Comprobar <span class="key-hint">(Enter)</span>
+        Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
       </button>
     {/if}
   </form>

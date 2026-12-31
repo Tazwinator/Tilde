@@ -7,6 +7,7 @@
   import { badgeSound, celebrate } from "$lib/celebrate.svelte";
   import { confetti } from "$lib/confetti";
   import { pillShape } from "$lib/defs";
+  import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { accuracyRing, plural, sessionMinutes } from "$lib/format";
   import { micWelcome } from "$lib/mic";
@@ -16,6 +17,8 @@
   import { lessonResult } from "$lib/lessons";
   import { checkResult, TENSE_TEXTS } from "$lib/tenses";
   import type { Bilingual, RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import GiftCard from "$lib/components/GiftCard.svelte";
   import Held from "$lib/components/Held.svelte";
@@ -57,23 +60,35 @@
 
   // What it says when there is nothing to ask, for the kinds that have more
   // to it than nothing being due.
-  const EMPTY: Partial<Record<SessionKind, { title: string } & Bilingual>> = {
+  const EMPTY: Partial<Record<SessionKind, { title: Bilingual; text: Bilingual }>> = {
     articles_phrases: {
-      title: "Aquí todavía no hay nada",
-      es: "«El», «la» y las frases hechas salen de las palabras que ya conoces. Juega una sesión normal y vuelve.",
-      en: "«El», «la» and the set phrases come from the words you already know. Play a normal session and come back.",
+      title: { es: "Aquí todavía no hay nada", en: "Nothing here yet" },
+      text: {
+        es: "«El», «la» y las frases hechas salen de las palabras que ya conoces. Juega una sesión normal y vuelve.",
+        en: "«El», «la» and the set phrases come from the words you already know. Play a normal session and come back.",
+      },
     },
     tricky_words: {
-      title: "¡Ninguna palabra difícil!",
-      es: "Aquí vuelven las palabras que fallas dos veces o más. Ahora mismo no tienes ninguna.",
-      en: "Words you miss twice or more come back here. Right now you have none.",
+      title: { es: "¡Ninguna palabra difícil!", en: "No difficult words!" },
+      text: {
+        es: "Aquí vuelven las palabras que fallas dos veces o más. Ahora mismo no tienes ninguna.",
+        en: "Words you miss twice or more come back here. Right now you have none.",
+      },
     },
     speaking: {
-      title: "Todavía no hay frases",
-      es: "Primero conoce algunas palabras. Después las dices en voz alta. Juega una sesión normal y vuelve.",
-      en: "Get to know some words first. Then you say them aloud. Play a normal session and come back.",
+      title: { es: "Todavía no hay frases", en: "No sentences yet" },
+      text: {
+        es: "Primero conoce algunas palabras. Después las dices en voz alta. Juega una sesión normal y vuelve.",
+        en: "Get to know some words first. Then you say them aloud. Play a normal session and come back.",
+      },
     },
   };
+  const NOTHING_DUE = { es: "Nada que repasar ahora mismo", en: "Nothing to review right now" };
+  const TRY_NORMAL = {
+    es: "Tus palabras están frescas. ¿Una sesión normal con alguna nueva?",
+    en: "Your words are fresh. A normal session with a few new ones?",
+  };
+  const COME_BACK = { es: "Tus palabras están frescas. Vuelve dentro de un rato.", en: "Your words are fresh. Come back in a while." };
 
   const PRAISE = ["¡Bien!", "¡Perfecto!", "¡Excelente!", "¡Genial!", "¡Muy bien!", "¡Brutal!"];
 
@@ -105,10 +120,10 @@
     { requested: asked, fixedKind: start ? "quick" : undefined },
   );
   /** where the session was started from, and where leaving it goes */
-  const home = start ? { href: "/grammar", label: "🧩 Gramática" } : { href: "/", label: "🏠 Inicio" };
+  const home = start ? { href: "/grammar", label: "🧩 Gramática", en: "Grammar" } : { href: "/", label: "🏠 Inicio", en: "Home" };
 
   function flashText(fb: RoundFeedback): string {
-    if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name}`;
+    if (fb.levelUp) return `¡NIVEL ${fb.levelUp.level}! ${fb.levelUp.name.es}`;
     // nobody but the player knows how it sounded
     if (round?.type === "speak") return "¡Dicho!";
     return PRAISE[(Math.random() * PRAISE.length) | 0];
@@ -161,6 +176,14 @@
   const nothing = $derived(view.kind ? EMPTY[view.kind] : undefined);
   const badges = $derived(mergeBadges(view.roundBadges, view.summary?.newBadges ?? []));
 
+  // One "EN" for the screen, in the bar above the rounds. It is put away for
+  // every new round, so that its Spanish is read first.
+  const english = ownEnglish();
+  $effect.pre(() => {
+    void [view.idx, view.phase];
+    english.shown = false;
+  });
+
   // A round starts at its top, wherever the one before was scrolled to: on a
   // phone a miss can take the page down to "Seguir".
   $effect(() => {
@@ -169,9 +192,6 @@
   });
 
   let showExit = $state(false);
-  let english = $state(false);
-  /** of what has stuck */
-  let stuckEnglish = $state(false);
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -245,12 +265,16 @@
   <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">😕</p>
     {#if view.session}
-      <h1 class="text-3xl font-extrabold">No se ha podido cerrar la sesión</h1>
-      <p class="text-lg text-white/60">Tus respuestas ya estaban guardadas. Puedes empezar otra cuando quieras.</p>
+      <h1 class="text-3xl font-extrabold">No se ha podido cerrar la sesión<En text="The session could not be closed" /></h1>
+      <p class="text-lg text-white/60">
+        Tus respuestas ya estaban guardadas. Puedes empezar otra cuando quieras.
+        <En text="Your answers were saved already. You can start another one whenever you like." />
+      </p>
     {:else}
-      <h1 class="text-3xl font-extrabold">No se ha podido preparar la sesión</h1>
-      <p class="text-lg text-white/60">Prueba otra vez. Tu progreso está a salvo.</p>
+      <h1 class="text-3xl font-extrabold">No se ha podido preparar la sesión<En text="The session could not be made" /></h1>
+      <p class="text-lg text-white/60">Prueba otra vez. Tu progreso está a salvo.<En text="Try again. Your progress is safe." /></p>
     {/if}
+    <EnglishButton />
     <div class="mt-2 flex w-full gap-3">
       <button
         class="pressable flex-1 rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3 text-lg font-extrabold hover:brightness-110"
@@ -259,32 +283,19 @@
           onAgain();
         }}
       >
-        {view.session ? "🔁 Otra" : "🔁 Reintentar"}
+        {view.session ? "🔁 Otra" : "🔁 Reintentar"}<En text={view.session ? "Another one" : "Try again"} plain small />
       </button>
       <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
-        {home.label}
+        {home.label}<En text={home.en} plain small />
       </button>
     </div>
   </div>
 {:else if view.phase === "empty"}
   <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">🌿</p>
-    <h1 class="text-3xl font-extrabold">{nothing?.title ?? "Nada que repasar ahora mismo"}</h1>
-    {#if nothing}
-      <div class="flex items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <p class="text-lg text-white/60">{nothing.es}</p>
-          {#if english}
-            <p class="mt-1 text-base text-tubo-500/90" lang="en">{nothing.en}</p>
-          {/if}
-        </div>
-        <EnglishButton bind:shown={english} />
-      </div>
-    {:else if view.kind !== "standard"}
-      <p class="text-lg text-white/60">Tus palabras están frescas. ¿Una sesión normal con alguna nueva?</p>
-    {:else}
-      <p class="text-lg text-white/60">Tus palabras están frescas. Vuelve dentro de un rato.</p>
-    {/if}
+    <h1 class="text-3xl font-extrabold"><English text={nothing?.title ?? NOTHING_DUE} /></h1>
+    <p class="text-lg"><English text={nothing?.text ?? (view.kind === "standard" ? COME_BACK : TRY_NORMAL)} class="text-white/60" /></p>
+    <EnglishButton />
     <div class="mt-2 flex w-full gap-3">
       <!-- from a normal session this would be a link to the page we are on -->
       {#if view.kind !== "standard"}
@@ -292,11 +303,11 @@
           class="pressable flex-1 rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3 text-lg font-extrabold hover:brightness-110"
           onclick={() => void goto("/play?kind=standard")}
         >
-          🎯 Sesión normal
+          🎯 Sesión normal<En text="Normal session" plain small />
         </button>
       {/if}
       <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto("/")}>
-        🏠 Inicio
+        🏠 Inicio<En text="Home" plain small />
       </button>
     </div>
   </div>
@@ -331,7 +342,8 @@
           🔥 x{view.combo}
         </span>
       {/if}
-      <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400 phone:px-2.5 phone:py-1 phone:text-base">⚡ {view.xp} XP</span>
+      <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400 phone:px-2.5 phone:py-1 phone:text-base">⚡ {view.xp}<span class="phone:hidden"> XP</span></span>
+      <EnglishButton />
     </div>
 
     <!-- Round. The box can take focus (by script only) so that the keys go
@@ -343,7 +355,7 @@
             {#if "phrase" in round && round.phrase && round.type !== "new_phrase"}
               <!-- one of no word: the player typed it in -->
               <p class="mb-2 text-center text-base font-bold uppercase tracking-widest text-tubo-500">
-                {round.wordId === 0 ? "⭐ De tus palabras" : "💬 Frase hecha"}
+                {round.wordId === 0 ? "⭐ De tus palabras" : "💬 Frase hecha"}<En text={round.wordId === 0 ? "One of your own" : "A set phrase"} />
               </p>
             {/if}
             {#if round.type === "new_word"}
@@ -392,19 +404,20 @@
     <!-- Exit confirm -->
     <Modal
       open={showExit}
-      title="¿Salir de la sesión?"
+      title={{ es: "¿Salir de la sesión?", en: "Leave the session?" }}
       onclose={closeExit}
       returnFocus={() => roundBox?.querySelector<HTMLElement>("input:not([disabled])") ?? roundBox}
     >
       <p class="text-lg text-white/70">
-        Tu progreso hasta ahora queda guardado. Aquí no se pierde nada — vuelve cuando quieras.
+        Tu progreso hasta ahora queda guardado. Aquí no se pierde nada: vuelve cuando quieras.
+        <En text="Your progress so far is saved. Nothing is lost here: come back whenever you like." />
       </p>
       <div class="mt-6 flex gap-3">
         <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={closeExit}>
-          Seguir jugando
+          Seguir jugando<En text="Keep playing" plain small />
         </button>
         <button class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110" onclick={exitSession}>
-          Salir
+          Salir<En text="Leave" plain small />
         </button>
       </div>
     </Modal>
@@ -430,7 +443,14 @@
     class="mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
-    <h1 class="anim-pop shrink-0 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">{said?.title ?? "¡Sesión completada! 🎊"}</h1>
+    <!-- the empty one keeps the title in the middle -->
+    <div class="flex w-full shrink-0 items-start gap-3">
+      <span class="w-11 shrink-0"></span>
+      <h1 class="anim-pop min-w-0 flex-1 text-center text-4xl font-extrabold short:text-3xl max-sm:text-2xl">
+        {said?.title.es ?? "¡Sesión completada! 🎊"}<En text={said?.title.en ?? "Session complete!"} />
+      </h1>
+      <EnglishButton />
+    </div>
 
     <!-- A box that scrolls must take the keyboard's focus, or only a mouse
       wheel reaches what is below: the arrow keys scroll what has the focus. -->
@@ -472,43 +492,40 @@
           {/if}
           <text x="60" y="66" text-anchor="middle" font-size="28" font-weight="800" fill="#fff">{spokenOnly ? summary.spoken : ring.label}</text>
           <text x="60" y="84" text-anchor="middle" font-size="10" fill="rgba(255,255,255,0.5)">{spokenOnly ? "en voz alta" : "precisión"}</text>
+          {#if english.shown}
+            <text class="fill-tubo-500" x="60" y="95" text-anchor="middle" font-size="9" lang="en">{spokenOnly ? "aloud" : "accuracy"}</text>
+          {/if}
         </svg>
 
         <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center sm:tight:w-auto sm:tight:min-w-0 sm:tight:flex-1 phone:gap-2">
           <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
             <p class="whitespace-nowrap text-3xl font-black text-grape-400 phone:text-xl">⚡ {summary.xp}</p>
-            <p class="text-sm text-white/50">XP ganada</p>
+            <p class="text-sm text-white/50">XP ganada<En text="XP earned" small /></p>
           </div>
           <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
             <p class="whitespace-nowrap text-3xl font-black text-orange-400 phone:text-xl">🔥 {summary.bestCombo}</p>
-            <p class="text-sm text-white/50">mejor combo</p>
+            <p class="text-sm text-white/50">mejor combo<En text="most in a row" small /></p>
           </div>
           <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
             <p class="whitespace-nowrap text-3xl font-black text-tubo-500 phone:text-xl">⏱ {time.count}</p>
-            <p class="text-sm text-white/50">{time.unit}</p>
+            <p class="text-sm text-white/50">{time.unit.es}<En text={time.unit.en} small /></p>
           </div>
         </div>
       </div>
 
       {#if said}
-        <div class="flex w-full shrink-0 items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <p class="text-lg text-white/80">{said.text.es}</p>
-            {#if english}
-              <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{said.text.en}</p>
-            {/if}
-          </div>
-          <EnglishButton bind:shown={english} />
-        </div>
+        <p class="w-full shrink-0 text-lg"><English text={said.text} class="text-white/80" /></p>
       {/if}
 
       {#if summary.spoken > 0}
-        <p class="shrink-0 text-center text-lg font-bold text-white/70">🎙️ {aloud}</p>
+        <p class="shrink-0 text-center text-lg font-bold text-white/70">
+          🎙️ {aloud}<En text={`You have said ${plural(summary.spoken, "sentence", "sentences")} aloud`} />
+        </p>
       {/if}
 
       {#if summary.newWords.length > 0}
         <div class="w-full shrink-0">
-          <p class="mb-2 text-center text-lg font-bold text-white/70">Nuevas en tu colección ✨</p>
+          <p class="mb-2 text-center text-lg font-bold text-white/70">Nuevas en tu colección ✨<En text="New in your collection" /></p>
           <div class="flex flex-wrap justify-center gap-2">
             {#each summary.newWords as w (w)}
               <span class="anim-pop rounded-full bg-tubo-500/20 px-4 py-1.5 text-lg font-bold text-tubo-500">{w}</span>
@@ -521,28 +538,24 @@
       {#if summary.stuck.length > 0}
         <div class="w-full shrink-0 text-center">
           <p class="mb-2 text-lg font-bold text-white/70">
-            {summary.stuck.length === 1 ? "Se te ha quedado" : "Se te han quedado"} 🧠 <EnglishButton small bind:shown={stuckEnglish} />
+            {summary.stuck.length === 1 ? "Se te ha quedado" : "Se te han quedado"} 🧠
+            <En
+              text={summary.stuck.length === 1
+                ? "This has stuck: you got it right again on another day."
+                : "These have stuck: you got them right again on another day."}
+            />
           </p>
-          {#if stuckEnglish}
-            <p class="mb-2 text-base text-tubo-500/90" lang="en">
-              {summary.stuck.length === 1 ? "This has stuck: you got it right again on another day." : "These have stuck: you got them right again on another day."}
-            </p>
-          {/if}
           <div class="flex flex-wrap justify-center gap-2">
             {#each summary.stuck as w (w)}
               <span class="anim-pop rounded-full bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500 short:px-3 short:py-1 short:text-base">{w}</span>
             {/each}
           </div>
           {#if summary.situations.length > 0}
-            <p class="mt-4 text-lg font-bold text-white/70 short:mt-2">Ahora tienes las palabras para…</p>
-            {#if stuckEnglish}
-              <p class="text-base text-tubo-500/90" lang="en">You now have the words to…</p>
-            {/if}
+            <p class="mt-4 text-lg font-bold text-white/70 short:mt-2">Ahora tienes las palabras para…<En text="You now have the words to…" /></p>
             <ul class="mt-2 flex flex-wrap justify-center gap-2">
               {#each summary.situations as situation (situation.es)}
                 <li class="anim-pop rounded-2xl bg-lime-500/20 px-4 py-1.5 text-lg font-bold text-lime-500 short:px-3 short:py-1 short:text-base">
-                  ✓ {situation.es}
-                  {#if stuckEnglish}<span class="block text-sm font-semibold text-tubo-500/90" lang="en">{situation.en}</span>{/if}
+                  ✓ {situation.es}<En text={situation.en} small />
                 </li>
               {/each}
             </ul>
@@ -553,7 +566,7 @@
       {#if summary.levelUp}
         <div class="anim-pop shrink-0 rounded-3xl bg-gradient-to-r from-mango-500 to-amber-500 px-8 py-4 text-center text-night-900 shadow-xl shadow-mango-500/30 short:py-2.5">
           <p class="text-2xl font-black">🎉 ¡Nivel {summary.levelUp.level}!</p>
-          <p class="text-lg font-bold">{summary.levelUp.name}</p>
+          <p class="text-lg font-bold">{summary.levelUp.name.es}<En text={`Level ${summary.levelUp.level}: ${summary.levelUp.name.en}`} plain /></p>
         </div>
         {#if summary.levelUp.gift}
           <div class="w-full shrink-0">
@@ -570,8 +583,9 @@
             <li class="anim-pop flex max-w-full items-center gap-2.5 rounded-2xl border border-mango-500/50 bg-mango-500/10 px-5 py-2 leading-6 short:py-1.5">
               <span class="anim-sparkle text-xl leading-6" aria-hidden="true">🏅</span>
               <p class="min-w-0">
-                <span class="font-extrabold text-mango-500">{b.name}</span>
-                <span class="text-sm text-white/60">· {b.description}</span>
+                <span class="font-extrabold text-mango-500">{b.name.es}</span>
+                <span class="text-sm text-white/60">· {b.description.es}</span>
+                <En text={`${b.name.en} · ${b.description.en}`} small />
               </p>
             </li>
           {/each}
@@ -592,6 +606,7 @@
         }}
       >
         {taught?.readAgain ? "📖 Leer otra vez" : taught || check?.passed ? "🎮 Jugar" : check ? "🔁 Probar otra vez" : "🔁 Otra"}
+        <En text={taught?.readAgain ? "Read it again" : taught || check?.passed ? "Play" : check ? "Try again" : "Another one"} plain small />
       </button>
       <button
         class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
@@ -600,7 +615,7 @@
           goto(home.href);
         }}
       >
-        {home.label}
+        {home.label}<En text={home.en} plain small />
       </button>
     </div>
   </div>

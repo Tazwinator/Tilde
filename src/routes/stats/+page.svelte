@@ -1,10 +1,15 @@
 <script lang="ts">
   import { api } from "$lib/api";
+  import En from "$lib/components/En.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { areaPath, columnXs, linePath, scaleYs, wordsChart } from "$lib/chart";
   import type { Profile, SeriesPoint, StatsData } from "$lib/contract";
-  import { GAME_LABELS } from "$lib/defs";
+  import { gameLabel } from "$lib/defs";
+  import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { plural } from "$lib/format";
+
+  ownEnglish();
 
   // null while loading: nothing is shown under the title until the numbers
   // are in, so "no stats yet" can only mean that
@@ -45,12 +50,15 @@
 
 <div class="flex flex-col gap-6">
   <header>
-    <h1 class="text-4xl font-extrabold">Estadísticas 📈</h1>
-    <p class="mt-1 text-lg text-white/60">Todo lo que has construido, semana a semana.</p>
+    <div class="flex items-start gap-3">
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Estadísticas 📈<En text="Statistics" /></h1>
+      <span class="mt-1.5"><EnglishButton /></span>
+    </div>
+    <p class="mt-1 text-lg text-white/60">Todo lo que has construido, semana a semana.<En text="All that you have built, week by week." /></p>
     {#if profile && !fresh}
       <p class="mt-3 flex flex-wrap gap-2 text-base font-bold">
-        <span class="rounded-full bg-tubo-500/20 px-4 py-1.5 text-tubo-500 max-sm:px-3">Tu vocabulario: más o menos nivel {profile.cefrEstimate}</span>
-        <span class="rounded-full bg-lime-500/20 px-4 py-1.5 text-lime-500 max-sm:px-3">📖 {plural(profile.wordsKnown, "palabra que conoces", "palabras que conoces")}</span>
+        <span class="rounded-full bg-tubo-500/20 px-4 py-1.5 text-tubo-500 max-sm:px-3">Tu vocabulario: más o menos nivel {profile.cefrEstimate}<En text={`Your vocabulary: about level ${profile.cefrEstimate}`} plain small /></span>
+        <span class="rounded-full bg-lime-500/20 px-4 py-1.5 text-lime-500 max-sm:px-3">📖 {plural(profile.wordsKnown, "palabra que conoces", "palabras que conoces")}<En text={`${plural(profile.wordsKnown, "word", "words")} you know`} plain small /></span>
       </p>
     {/if}
   </header>
@@ -60,14 +68,17 @@
     <div class="card flex h-64 items-center justify-center p-8 text-center">
       <div>
         <p class="text-5xl" aria-hidden="true">😕</p>
-        <p class="mt-3 text-lg text-white/60">No se han podido cargar las estadísticas.</p>
+        <p class="mt-3 text-lg text-white/60">No se han podido cargar las estadísticas.<En text="The statistics could not be loaded." /></p>
       </div>
     </div>
   {:else if fresh}
     <div class="card flex h-64 items-center justify-center p-8 text-center">
       <div>
         <p class="anim-float text-5xl" aria-hidden="true">📈</p>
-        <p class="mt-3 text-lg text-white/60">Aún no hay estadísticas — ¡juega tu primera sesión y este panel cobrará vida!</p>
+        <p class="mt-3 text-lg text-white/60">
+          Aún no hay estadísticas. ¡Juega tu primera sesión y este panel cobrará vida!
+          <En text="No statistics yet. Play your first session and this page will come to life!" />
+        </p>
       </div>
     </div>
   {:else if stats}
@@ -76,7 +87,7 @@
     <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
       <!-- Minutes per week -->
       <div class="card p-6">
-        <h2 class="text-xl font-extrabold">⏱ Minutos por semana</h2>
+        <h2 class="text-xl font-extrabold">⏱ Minutos por semana<En text="Minutes per week" /></h2>
         <svg viewBox="0 0 320 140" class="mt-3 w-full" role="img" aria-label="Minutos de juego por semana">
           {#each stats.minutesPerWeek as p, i}
             {@const barW = 320 / stats.minutesPerWeek.length}
@@ -101,7 +112,7 @@
 
       <!-- XP per week -->
       <div class="card p-6">
-        <h2 class="text-xl font-extrabold">⚡ XP por semana</h2>
+        <h2 class="text-xl font-extrabold">⚡ XP por semana<En text="XP per week" /></h2>
         <svg viewBox="0 0 320 140" class="mt-3 w-full" role="img" aria-label="XP ganada por semana">
           <path d={areaPath(xp.xs, xp.ys, FLOOR)} fill="rgba(124,58,237,0.25)" />
           <path d={linePath(xp.xs, xp.ys)} fill="none" stroke="#a78bfa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
@@ -115,9 +126,9 @@
 
       <!-- Cumulative words -->
       <div class="card p-6">
-        <h2 class="text-xl font-extrabold">📖 Palabras que conoces</h2>
+        <h2 class="text-xl font-extrabold">📖 Palabras que conoces<En text="Words you know" /></h2>
         {#if words.xs.length === 0}
-          <p class="mt-3 text-base text-white/50">Juega una sesión y aquí verás crecer tus palabras ✨</p>
+          <p class="mt-3 text-base text-white/50">Juega una sesión y aquí verás crecer tus palabras ✨<En text="Play a session and you will see your words grow here" /></p>
         {:else}
           {@const last = words.xs.length - 1}
           <svg viewBox="0 0 320 140" class="mt-3 w-full" role="img" aria-label="Palabras acumuladas">
@@ -132,7 +143,7 @@
             {/each}
           </svg>
           {#if last === 0}
-            <p class="mt-1 text-center text-base text-white/50">Vuelve otro día y verás tu curva</p>
+            <p class="mt-1 text-center text-base text-white/50">Vuelve otro día y verás tu curva<En text="Come back another day and you will see your curve" /></p>
           {/if}
         {/if}
       </div>
@@ -140,7 +151,7 @@
       <!-- Accuracy + game mix -->
       <div class="card flex flex-col gap-5 p-6">
         <div>
-          <h2 class="text-xl font-extrabold">🎯 Precisión total</h2>
+          <h2 class="text-xl font-extrabold">🎯 Precisión total<En text="Right answers, of all you have given" /></h2>
           {#if stats.accuracyAllTime === null}
             <p class="mt-2 text-7xl font-black text-white/40">
               <span aria-hidden="true">—</span><span class="sr-only">sin datos todavía</span>
@@ -150,15 +161,15 @@
           {/if}
         </div>
         <div>
-          <h3 class="mb-2 text-lg font-extrabold">🎲 Tu mezcla de juegos</h3>
+          <h3 class="mb-2 text-lg font-extrabold">🎲 Tu mezcla de juegos<En text="Your mix of games" /></h3>
           {#if stats.gameMix.every((g) => g.value === 0)}
-            <p class="text-base text-white/50">Juega tu primera sesión y esto se llena solito ✨</p>
+            <p class="text-base text-white/50">Juega tu primera sesión y esto se llena solito ✨<En text="Play your first session and this fills up by itself" /></p>
           {/if}
           {#each stats.gameMix as g}
             {@const total = Math.max(stats!.gameMix.reduce((a, b) => a + b.value, 0), 1)}
             <div class="mb-2">
               <div class="flex justify-between text-sm font-bold">
-                <span>{GAME_LABELS[g.label] ?? g.label}</span>
+                <span>{gameLabel(g.label).es}<En text={gameLabel(g.label).en} small /></span>
                 <span class="text-white/50">{Math.round((g.value / total) * 100)}%</span>
               </div>
               <div class="mt-1 h-3 overflow-hidden rounded-full bg-white/8">

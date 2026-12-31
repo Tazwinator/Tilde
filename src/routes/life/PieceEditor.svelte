@@ -2,11 +2,14 @@
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
+  import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import type { Bilingual, Piece, PieceLine } from "$lib/contract";
-  import { reportError } from "$lib/errors.svelte";
+  import { ownEnglish } from "$lib/english.svelte";
+  import { describe, reportError } from "$lib/errors.svelte";
+  import { errorInEnglish } from "$lib/errors";
   import { emptyLine, pastedLines, withPasted } from "$lib/life";
   import { sfx } from "$lib/sfx";
 
@@ -18,7 +21,7 @@
   let ready = $state(false);
   let title = $state("");
   let lines = $state<PieceLine[]>([emptyLine()]);
-  let english = $state(false);
+  const english = ownEnglish();
   let error = $state<string | null>(null);
   let saving = $state(false);
   let asking = $state(false);
@@ -86,7 +89,7 @@
       // in place of the editor: Back should not lead into it again
       await goto(`/life?piece=${encodeURIComponent(piece.id)}`, { replaceState: true });
     } catch (e) {
-      error = String(e);
+      error = describe(e);
     } finally {
       saving = false;
     }
@@ -108,18 +111,20 @@
 
 {#if ready}
   <div class="flex flex-col gap-5" oninput={() => (error = null)}>
-    <a href={back} class="pressable w-fit rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20" onclick={() => sfx.click()}>← Volver</a>
+    <a href={back} class="pressable w-fit rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20" onclick={() => sfx.click()}>← Volver<En text="Back" plain small /></a>
 
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <h1 class="text-3xl font-extrabold phone:text-2xl">{start?.own ? "Cambiar tu texto" : "Escribe el tuyo"} ✏️</h1>
-        <p class="mt-1"><English text={HELP} shown={english} class="text-lg text-white/70" /></p>
+        <h1 class="text-3xl font-extrabold phone:text-2xl">
+          {start?.own ? "Cambiar tu texto" : "Escribe el tuyo"} ✏️<En text={start?.own ? "Change your text" : "Write your own"} />
+        </h1>
+        <p class="mt-1"><English text={HELP} class="text-lg text-white/70" /></p>
       </div>
-      <EnglishButton bind:shown={english} />
+      <EnglishButton />
     </header>
 
     <label class="block">
-      <span class="text-lg font-bold">Título</span>
+      <span class="text-lg font-bold">Título<En text="Title" /></span>
       <input type="text" bind:value={title} maxlength="80" lang="es" class="{INPUT} mt-1 text-xl font-bold" enterkeyhint="next" />
     </label>
 
@@ -136,7 +141,7 @@
               maxlength="200"
               lang="es"
               aria-label="Frase {i + 1} en español"
-              placeholder="En español"
+              placeholder={english.shown ? "In Spanish" : "En español"}
               class="{INPUT} field-sizing-content resize-none text-lg font-bold"
               enterkeyhint="next"
               onpaste={(e) => onPaste(e, i)}
@@ -148,13 +153,13 @@
               maxlength="200"
               lang="en"
               aria-label="Frase {i + 1} en inglés"
-              placeholder="En inglés (opcional)"
+              placeholder={english.shown ? "In English (optional)" : "En inglés (opcional)"}
               class="{INPUT} field-sizing-content resize-none text-base text-tubo-500/90"
               enterkeyhint="next"
               onkeydown={(e) => onEnter(e, i)}
             ></textarea>
             {#if line.act}
-              <p class="px-1 text-base text-mango-500/90">👉 {line.act.es}</p>
+              <p class="px-1 text-base text-mango-500/90">👉 {line.act.es}<En text={line.act.en} small /></p>
             {/if}
           </div>
           <button class="pressable shrink-0 rounded-xl px-3 py-2.5 font-black text-white/50 hover:bg-white/10 hover:text-white" aria-label="Quitar la frase {i + 1}" onclick={() => remove(i)}>✕</button>
@@ -162,13 +167,13 @@
       {/each}
     </ol>
     <button class="pressable rounded-2xl border-2 border-dashed border-white/20 px-5 py-3 text-lg font-bold hover:bg-white/5" onclick={() => add(lines.length)}>
-      + Otra frase
+      + Otra frase<En text="Another line" plain small />
     </button>
 
-    <p><English text={NOT_CHECKED} shown={english} class="text-base text-white/60" /></p>
+    <p><English text={NOT_CHECKED} class="text-base text-white/60" /></p>
 
     {#if error}
-      <p class="rounded-2xl border border-mango-500/40 bg-mango-500/10 px-5 py-3 text-lg" role="alert">{error}</p>
+      <p class="rounded-2xl border border-mango-500/40 bg-mango-500/10 px-5 py-3 text-lg" role="alert">{error}<En text={errorInEnglish(error)} /></p>
     {/if}
     <div class="flex flex-wrap gap-3">
       <button
@@ -176,19 +181,25 @@
         disabled={saving}
         onclick={() => void save()}
       >
-        Guardar
+        Guardar<En text="Save" plain small />
       </button>
       {#if start?.own}
-        <button class="pressable rounded-3xl bg-white/10 px-6 py-3.5 text-lg font-bold text-white/70 hover:bg-white/20" onclick={() => (asking = true)}>Borrar</button>
+        <button class="pressable rounded-3xl bg-white/10 px-6 py-3.5 text-lg font-bold text-white/70 hover:bg-white/20" onclick={() => (asking = true)}>
+          Borrar<En text="Delete" plain small />
+        </button>
       {/if}
     </div>
   </div>
 {/if}
 
-<Modal open={asking} title="¿Borrar este texto?" onclose={() => (asking = false)}>
-  <p class="mb-5 text-lg text-white/80">«{title}» desaparece de tu lista. Los XP se quedan.</p>
+<Modal open={asking} title={{ es: "¿Borrar este texto?", en: "Delete this text?" }} onclose={() => (asking = false)}>
+  <p class="mb-5 text-lg text-white/80">«{title}» desaparece de tu lista. Los XP se quedan.<En text="It goes from your list. The XP stay." /></p>
   <div class="flex gap-3">
-    <button class="pressable flex-1 rounded-2xl bg-white/10 px-4 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (asking = false)}>Cancelar</button>
-    <button class="pressable flex-1 rounded-2xl bg-coral-500 px-4 py-3 text-lg font-extrabold hover:brightness-110" onclick={() => void erase()}>Borrar</button>
+    <button class="pressable flex-1 rounded-2xl bg-white/10 px-4 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (asking = false)}>
+      Cancelar<En text="Cancel" plain small />
+    </button>
+    <button class="pressable flex-1 rounded-2xl bg-coral-500 px-4 py-3 text-lg font-extrabold hover:brightness-110" onclick={() => void erase()}>
+      Borrar<En text="Delete" plain small />
+    </button>
   </div>
 </Modal>

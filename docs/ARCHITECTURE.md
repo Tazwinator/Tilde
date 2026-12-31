@@ -930,11 +930,13 @@ Shared pieces in `src/lib/`:
 | `http.ts` | A command over HTTP, in a browser. An answer that can't be read is a failure, never "nothing there" |
 | `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, waits after a miss, takes it back, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
 | `celebrate.svelte.ts`, `badgeQueue.ts` | The badge toasts, which the layout shows on every page: at most three at a time, four seconds each, one sound for a batch |
-| `errors.svelte.ts` | The error toast in `+layout.svelte` |
+| `errors.svelte.ts`, `errors.ts` | The error toast in `+layout.svelte`, and the English of every message that can stand in it |
 | `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds |
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
 | `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened; after a question about grammar, also why its answer is right |
-| `components/EnglishButton.svelte` | "EN": shows the English of a Spanish explanation, and hides it again |
+| `english.svelte.ts`, `components/EnglishButton.svelte` | "EN": shows the English of its part of the screen, and puts it away again |
+| `components/En.svelte`, `components/English.svelte` | The English under a text in the markup or on a button; a Spanish text with its English under it, for one that comes in both |
+| `components/EnglishPart.svelte`, `components/Section.svelte` | A part of a page with an "EN" of its own; the same as a card with a title, as in Ajustes |
 | `progress.ts`, `components/NowCard.svelte` | What the screens say about what the player can do by now, and the card that Home starts with |
 | `components/GiftCard.svelte` | What a level brought, where it is handed over and on its page |
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
@@ -944,7 +946,6 @@ Shared pieces in `src/lib/`:
 | `topics.ts` | What "Temas" says about the topics and the share |
 | `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
 | `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
-| `components/English.svelte` | A Spanish text with its English under it while "EN" is on |
 | `readAloud.ts` | Reads a text aloud sentence by sentence, from where it was stopped |
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
@@ -1022,9 +1023,34 @@ Around the pages:
   without scrolling packs tighter with them. The nav does too, so that nine
   links fit; a tenth would not.
 
-The interface text is Spanish: reading it is practice too. Text that
-explains something is written simply, and has its English one tap away
-(`EnglishButton.svelte`).
+### Interface text
+
+The screens are in Spanish: reading them is practice too. What explains
+something is written simply, and every text has its English one tap away.
+
+- **"EN" stands at the top right of what it answers for**, and one tap shows
+  the English of all of it. A screen that is read in one go has one. A page
+  with several parts has one for each, so that asking about one doesn't give
+  the rest away.
+- **How.** The component that draws the part calls `ownEnglish()`, or wraps it
+  in an `EnglishPart` (`Section` and `Modal` do that by themselves), and puts
+  an `<EnglishButton />` in it. Inside, `<En text="…" />` goes right after a
+  Spanish text, in the same element, with `plain` on a coloured button;
+  `<English text={…} />` draws a `Bilingual`. Both find their button by
+  themselves, also in the components further in. Where there is no room for
+  two texts, as in an empty box, `englishHere().shown` chooses one.
+- **A text that Rust or a script makes is a `Bilingual`**, never a string.
+- **An error is said in Spanish** by the command that failed, and has its
+  English in `errors.ts`.
+- **A session puts the English away with every question**, and never shows
+  what would be the answer.
+
+`tests/english.test.ts` reads the source of every screen, of `src/lib` and of
+the Rust side, and fails on a text, a hint in a box or an error without
+English, and on English that no button shows. What may stand without it is
+listed there, each with its reason. It can't tell whether the English is
+right, or notice a `Bilingual` drawn without its `.es`, which shows as
+`[object Object]`: open the screen and tap every "EN".
 
 The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 `data:` URLs.
@@ -1190,7 +1216,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:

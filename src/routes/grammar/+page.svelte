@@ -2,15 +2,16 @@
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
   import type { Bilingual, LessonInfo, TenseInfo, TenseList } from "$lib/contract";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import EnglishPart from "$lib/components/EnglishPart.svelte";
   import { isReadable, lessonState, lessonWaitingFor, type LessonState } from "$lib/lessons";
   import { sfx } from "$lib/sfx";
   import { TENSE_TEXTS, tenseState, waitingFor, type TenseState } from "$lib/tenses";
 
   let list = $state<TenseList | null>(null);
   let lessons = $state<LessonInfo[]>([]);
-  /** whose English is showing: a lesson's id, a tense's key, or the id of a section */
-  let english = $state<Record<string, boolean>>({});
   let busy = $state(false);
 
   const LESSONS: Bilingual = {
@@ -22,16 +23,16 @@
     en: "Verbs change with time: today I speak, yesterday I spoke. Here they open one at a time. The sentences and the games only use the ones you have open.",
   };
 
-  const STATE: Record<TenseState, { label: string; chip: string; emoji: string }> = {
-    open: { label: "Abierto", chip: "bg-lime-500/20 text-lime-500", emoji: "🔓" },
-    next: { label: "El siguiente", chip: "bg-grape-500/25 text-grape-400", emoji: "👉" },
-    later: { label: "Más tarde", chip: "bg-white/10 text-white/60", emoji: "🔒" },
+  const STATE: Record<TenseState, { label: Bilingual; chip: string; emoji: string }> = {
+    open: { label: { es: "Abierto", en: "Open" }, chip: "bg-lime-500/20 text-lime-500", emoji: "🔓" },
+    next: { label: { es: "El siguiente", en: "Next" }, chip: "bg-grape-500/25 text-grape-400", emoji: "👉" },
+    later: { label: { es: "Más tarde", en: "Later" }, chip: "bg-white/10 text-white/60", emoji: "🔒" },
   };
 
-  const LESSON_STATE: Record<LessonState, { label: string; chip: string; emoji: string }> = {
-    done: { label: "Hecha", chip: "bg-lime-500/20 text-lime-500", emoji: "✅" },
-    next: { label: "La siguiente", chip: "bg-grape-500/25 text-grape-400", emoji: "👉" },
-    later: { label: "Más tarde", chip: "bg-white/10 text-white/60", emoji: "🔒" },
+  const LESSON_STATE: Record<LessonState, { label: Bilingual; chip: string; emoji: string }> = {
+    done: { label: { es: "Hecha", en: "Done" }, chip: "bg-lime-500/20 text-lime-500", emoji: "✅" },
+    next: { label: { es: "La siguiente", en: "Next" }, chip: "bg-grape-500/25 text-grape-400", emoji: "👉" },
+    later: { label: { es: "Más tarde", en: "Later" }, chip: "bg-white/10 text-white/60", emoji: "🔒" },
   };
 
   $effect(() => {
@@ -60,74 +61,67 @@
   }
 </script>
 
-{#snippet text(t: Bilingual, key: string, look: string)}
-  <p class={look}>{t.es}</p>
-  {#if english[key]}
-    <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{t.en}</p>
-  {/if}
-{/snippet}
-
 <!-- `id` is its heading's -->
-{#snippet sectionTop(id: string, title: string, about: Bilingual)}
+{#snippet sectionTop(id: string, title: Bilingual, about: Bilingual)}
   <header class="flex items-start gap-4">
     <div class="min-w-0 flex-1">
-      <h2 {id} class="text-2xl font-extrabold">{title}</h2>
-      <div class="mt-1">{@render text(about, id, "text-lg text-white/70")}</div>
+      <h2 {id} class="text-2xl font-extrabold">{title.es}<En text={title.en} /></h2>
+      <p class="mt-1 text-lg text-white/70"><English text={about} /></p>
     </div>
-    <EnglishButton bind:shown={() => english[id] ?? false, (v) => (english[id] = v)} />
+    <EnglishButton />
   </header>
 {/snippet}
 
 {#if list}
   <div class="flex flex-col gap-6">
-    <h1 class="text-3xl font-extrabold">Gramática 🧩</h1>
-
     <section class="flex flex-col gap-4" aria-labelledby="lessons">
-      {@render sectionTop("lessons", "Lecciones", LESSONS)}
+      <EnglishPart>
+        <h1 class="mb-2 text-3xl font-extrabold">Gramática 🧩<En text="Grammar" /></h1>
+        {@render sectionTop("lessons", { es: "Lecciones", en: "Lessons" }, LESSONS)}
+      </EnglishPart>
       <ol class="flex flex-col gap-4">
         {#each lessons as lesson (lesson.id)}
           {@const state = lessonState(lessons, lesson)}
           {@const look = LESSON_STATE[state]}
           {@const ready = state === "next" && isReadable(lesson)}
           <li class="card p-5" aria-label={lesson.title.es}>
-            <div class="flex items-start gap-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 class="text-xl font-extrabold {state === 'later' ? 'text-white/70' : ''}">{lesson.title.es}</h3>
-                  <span class="whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-bold {look.chip}">
-                    <span aria-hidden="true">{look.emoji}</span>
-                    {look.label}
-                  </span>
+            <EnglishPart>
+              <div class="flex items-start gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 class="text-xl font-extrabold {state === 'later' ? 'text-white/70' : ''}">{lesson.title.es}<En text={lesson.title.en} /></h3>
+                    <span class="whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-bold {look.chip}">
+                      <span aria-hidden="true">{look.emoji}</span>
+                      {look.label.es}<En text={look.label.en} plain small />
+                    </span>
+                  </div>
                 </div>
-                {#if english[lesson.id]}
-                  <p class="text-base text-tubo-500/90" lang="en">{lesson.title.en}</p>
-                {/if}
+                <EnglishButton />
               </div>
-              <EnglishButton bind:shown={() => english[lesson.id] ?? false, (v) => (english[lesson.id] = v)} />
-            </div>
-            {#if !lesson.finished}
-              <div class="mt-2">{@render text(lessonWaitingFor(lessons, lesson), lesson.id, "text-base text-white/60")}</div>
-            {/if}
-            <button
-              class="pressable mt-3 w-full rounded-2xl px-5 py-2.5 text-lg font-extrabold
-                {ready ? 'bg-gradient-to-r from-grape-500 to-fuchsia-500 hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}"
-              onclick={() => read(lesson)}
-            >
-              {#if lesson.finished}
-                Leer otra vez{english[lesson.id] ? " (read it again)" : ""}
-              {:else if ready}
-                Empezar{english[lesson.id] ? " (start)" : ""}
-              {:else}
-                Abrir de todos modos{english[lesson.id] ? " (open it anyway)" : ""}
+              {#if !lesson.finished}
+                <p class="mt-2 text-base text-white/60"><English text={lessonWaitingFor(lessons, lesson)} /></p>
               {/if}
-            </button>
+              <button
+                class="pressable mt-3 w-full rounded-2xl px-5 py-2.5 text-lg font-extrabold
+                  {ready ? 'bg-gradient-to-r from-grape-500 to-fuchsia-500 hover:brightness-110' : 'bg-white/10 hover:bg-white/20'}"
+                onclick={() => read(lesson)}
+              >
+                {#if lesson.finished}
+                  Leer otra vez<En text="Read it again" plain small />
+                {:else if ready}
+                  Empezar<En text="Start" plain small />
+                {:else}
+                  Abrir de todos modos<En text="Open it anyway" plain small />
+                {/if}
+              </button>
+            </EnglishPart>
           </li>
         {/each}
       </ol>
     </section>
 
     <section class="flex flex-col gap-4" aria-labelledby="tenses">
-      {@render sectionTop("tenses", "Tiempos verbales", TENSES)}
+      <EnglishPart>{@render sectionTop("tenses", { es: "Tiempos verbales", en: "Verb tenses" }, TENSES)}</EnglishPart>
       <ol class="flex flex-col gap-4">
         {#each list.tenses as tense (tense.key)}
           {@const texts = TENSE_TEXTS[tense.key]}
@@ -135,73 +129,69 @@
           {@const look = STATE[state]}
           {@const lesson = lessons.find((l) => l.opens === tense.key)}
           <li class="card p-5" aria-label={texts.name.es}>
-            <div class="flex items-start gap-3">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h3 class="text-xl font-extrabold {state === 'later' ? 'text-white/70' : ''}">{texts.name.es}</h3>
-                  <span class="whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-bold {look.chip}">
-                    <span aria-hidden="true">{look.emoji}</span>
-                    {look.label}
-                  </span>
+            <EnglishPart>
+              <div class="flex items-start gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <h3 class="text-xl font-extrabold {state === 'later' ? 'text-white/70' : ''}">{texts.name.es}<En text={texts.name.en} /></h3>
+                    <span class="whitespace-nowrap rounded-full px-3 py-0.5 text-sm font-bold {look.chip}">
+                      <span aria-hidden="true">{look.emoji}</span>
+                      {look.label.es}<En text={look.label.en} plain small />
+                    </span>
+                  </div>
                 </div>
-                {#if english[tense.key]}
-                  <p class="text-base text-tubo-500/90" lang="en">{texts.name.en}</p>
-                {/if}
+                <EnglishButton />
               </div>
-              <EnglishButton bind:shown={() => english[tense.key] ?? false, (v) => (english[tense.key] = v)} />
-            </div>
 
-            <div class="mt-2">{@render text(texts.use, tense.key, "text-lg text-white/80")}</div>
-            <div class="mt-2 border-l-4 border-grape-400/50 pl-3">
-              {@render text(texts.example, tense.key, "text-lg font-bold")}
-            </div>
+              <p class="mt-2 text-lg text-white/80"><English text={texts.use} /></p>
+              <div class="mt-2 border-l-4 border-grape-400/50 pl-3">
+                <p class="text-lg font-bold"><English text={texts.example} /></p>
+              </div>
 
-            {#if !tense.open}
-              <div class="mt-3">{@render text(waitingFor(list, tense), tense.key, "text-base text-white/60")}</div>
-              {#if lesson}
+              {#if !tense.open}
+                <p class="mt-3 text-base text-white/60"><English text={waitingFor(list, tense)} /></p>
+                {#if lesson}
+                  <button
+                    class="pressable mt-3 w-full rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-extrabold hover:bg-white/20"
+                    onclick={() => read(lesson)}
+                  >
+                    Leer su lección
+                    <span class="block text-sm font-semibold text-white/70">se abre al terminar</span>
+                    <En text="Read its lesson · it opens at the end" plain small />
+                  </button>
+                {/if}
+                <div class="mt-3 flex flex-wrap gap-3">
+                  <button
+                    class="pressable flex-1 basis-56 rounded-2xl px-5 py-2.5 text-lg font-extrabold
+                      {state === 'next'
+                      ? 'bg-gradient-to-r from-grape-500 to-fuchsia-500 hover:brightness-110'
+                      : 'bg-white/10 hover:bg-white/20'}"
+                    onclick={() => check(tense)}
+                  >
+                    Ya me lo sé
+                    <span class="block text-sm font-semibold text-white/70">5 preguntas y se abre</span>
+                    <En text="I know it already · 5 questions, and it opens" plain small />
+                  </button>
+                  <button
+                    class="pressable flex-1 basis-56 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 disabled:opacity-40"
+                    disabled={busy}
+                    onclick={() => void setOpen(tense, true)}
+                  >
+                    Abrir de todos modos
+                    <span class="block text-sm font-semibold text-white/50">sin preguntas</span>
+                    <En text="Open it anyway · no questions" plain small />
+                  </button>
+                </div>
+              {:else if tense.words > 0}
                 <button
-                  class="pressable mt-3 w-full rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-extrabold hover:bg-white/20"
-                  onclick={() => read(lesson)}
+                  class="mt-3 text-base text-white/50 underline underline-offset-4 hover:text-white/80 disabled:opacity-40"
+                  disabled={busy}
+                  onclick={() => void setOpen(tense, false)}
                 >
-                  Leer su lección
-                  <span class="block text-sm font-semibold text-white/70">
-                    {english[tense.key] ? "Read its lesson · it opens at the end" : "se abre al terminar"}
-                  </span>
+                  Cerrar otra vez<En text="Close it again" plain small />
                 </button>
               {/if}
-              <div class="mt-3 flex flex-wrap gap-3">
-                <button
-                  class="pressable flex-1 basis-56 rounded-2xl px-5 py-2.5 text-lg font-extrabold
-                    {state === 'next'
-                    ? 'bg-gradient-to-r from-grape-500 to-fuchsia-500 hover:brightness-110'
-                    : 'bg-white/10 hover:bg-white/20'}"
-                  onclick={() => check(tense)}
-                >
-                  Ya me lo sé
-                  <span class="block text-sm font-semibold text-white/70">
-                    {english[tense.key] ? "I know it already · 5 questions" : "5 preguntas y se abre"}
-                  </span>
-                </button>
-                <button
-                  class="pressable flex-1 basis-56 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 disabled:opacity-40"
-                  disabled={busy}
-                  onclick={() => void setOpen(tense, true)}
-                >
-                  Abrir de todos modos
-                  <span class="block text-sm font-semibold text-white/50">
-                    {english[tense.key] ? "Open it anyway" : "sin preguntas"}
-                  </span>
-                </button>
-              </div>
-            {:else if tense.words > 0}
-              <button
-                class="mt-3 text-base text-white/50 underline underline-offset-4 hover:text-white/80 disabled:opacity-40"
-                disabled={busy}
-                onclick={() => void setOpen(tense, false)}
-              >
-                Cerrar otra vez{english[tense.key] ? " (close it again)" : ""}
-              </button>
-            {/if}
+            </EnglishPart>
           </li>
         {/each}
       </ol>

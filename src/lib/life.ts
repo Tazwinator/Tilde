@@ -52,15 +52,16 @@ export function missionsByLevel(missions: MissionInfo[]): { level: number; name:
 }
 
 /** A day of the diary: "hoy", "ayer", "12 de enero", and the year of another year. */
-export function dayOf(unixSeconds: number, now: Date): string {
+export function dayOf(unixSeconds: number, now: Date): Bilingual {
   const then = new Date(unixSeconds * 1000);
   const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   // rounded: a day in which the clocks change is an hour shorter or longer
   const days = Math.round((midnight(now) - midnight(then)) / 86_400_000);
-  if (days <= 0) return "hoy";
-  if (days === 1) return "ayer";
+  if (days <= 0) return { es: "hoy", en: "today" };
+  if (days === 1) return { es: "ayer", en: "yesterday" };
   const year = then.getFullYear() === now.getFullYear() ? undefined : "numeric";
-  return then.toLocaleDateString("es-ES", { day: "numeric", month: "long", year });
+  const day = (locale: string) => then.toLocaleDateString(locale, { day: "numeric", month: "long", year });
+  return { es: day("es-ES"), en: day("en-GB") };
 }
 
 // --- learning a piece by heart ----------------------------------------------

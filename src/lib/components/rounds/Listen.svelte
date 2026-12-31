@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { fitWord } from "$lib/defs";
@@ -50,7 +51,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y elige 🎧</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y elige 🎧<En text="Listen and choose" /></h1>
   <div class="mb-6 flex justify-center phone:mb-4">
     <button
       class="pressable flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-4xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16 phone:text-3xl"
@@ -81,6 +82,8 @@
     {/each}
   </div>
   {#if chosen !== null && chosen !== round.answerIndex}
-    <p class="mt-4 text-center text-lg text-white/70">Has oído: <strong class="text-lime-500">{round.es}</strong></p>
+    <p class="mt-4 text-center text-lg text-white/70">
+      Has oído: <strong class="text-lime-500">{round.es}</strong><En text={round.en ? `You heard: ${round.en}` : "You heard this."} />
+    </p>
   {/if}
 </div>

@@ -26,6 +26,9 @@ on two evidence-based ideas:
   multiple choice, listening drills, sentence building, cloze deletion,
   writing the word and a full Castilian **verb conjugation trainer** (incl.
   vosotros), drilled from Wiktionary's conjugation tables.
+- **English when you ask for it** — the screens are in Spanish, because
+  reading them is practice too. Tap "EN" and the English stands under it:
+  under the buttons, the questions, the settings and what went wrong.
 - **Words in order of use** — new words come commonest first, with a noun
   or an adjective among every three. Each is shown on a card before it is
   ever asked, and "Ya me la sé" on the card files it as known.

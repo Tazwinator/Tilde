@@ -1,5 +1,7 @@
 <script lang="ts">
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
+  import { englishHere } from "$lib/english.svelte";
   import { norm } from "$lib/grading";
   import { tileFromKey, tileKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
@@ -26,6 +28,7 @@
   let checked = $state<null | boolean>(null);
 
   const answerText = $derived(norm(round.answer));
+  const english = englishHere();
 
   function place(t: Tile) {
     if (checked !== null) return;
@@ -79,7 +82,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
-  <h1 class="mb-2 text-center text-3xl font-extrabold phone:text-2xl">Construye la frase 🧩</h1>
+  <h1 class="mb-2 text-center text-3xl font-extrabold phone:text-2xl">Construye la frase 🧩<En text="Build the sentence" /></h1>
   <p class="mb-6 text-center text-lg text-white/55 phone:mb-4">💡 {round.sentenceEn}</p>
 
   <div
@@ -90,7 +93,7 @@
     {#if row.length === 0}
       <!-- as tall as a tile (its padding and line), so the tray below stays
         where it is when the first word lands here -->
-      <span class="py-2.5 text-xl text-white/30">Toca las palabras de abajo…</span>
+      <span class="py-2.5 text-xl text-white/30">{english.shown ? "Tap the words below…" : "Toca las palabras de abajo…"}</span>
     {/if}
     {#each row as tileId (tileId)}
       <button
@@ -122,12 +125,14 @@
       disabled={row.length === 0}
       onclick={check}
     >
-      Comprobar <span class="key-hint">(Enter)</span>
+      Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
     </button>
-    <p class="key-hint mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra</p>
+    <p class="key-hint mt-3 text-center text-sm text-white/40" aria-hidden="true">Retroceso quita la última palabra<En text="Backspace takes back the last word" small /></p>
   {:else if !checked}
     <!-- "esperaba", not "era": the order of a Spanish sentence is often free,
       and the player's may be as good. It isn't held against the word. -->
-    <p class="mt-4 text-center text-lg text-white/70">Tilde esperaba: <strong class="text-lime-500">{round.answer}</strong></p>
+    <p class="mt-4 text-center text-lg text-white/70">
+      Tilde esperaba: <strong class="text-lime-500">{round.answer}</strong><En text="This is what Tilde expected." />
+    </p>
   {/if}
 </div>
