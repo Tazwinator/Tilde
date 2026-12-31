@@ -92,10 +92,12 @@ fn held(user: &Connection, live: &HashSet<i64>) -> HashMap<i64, Held> {
 }
 
 /// The words that count as known without the answers to show it: marked as
-/// known, by the player or after the placement quiz, and not missed since.
+/// known, by the player or after the placement quiz, and not missed since. One
+/// they typed in later themselves ("Mis palabras") is one they want to be shown.
 fn assumed(user: &Connection, live: &HashSet<i64>, held: &HashMap<i64, Held>) -> HashSet<i64> {
     // a card that was never missed since it was made has had no lapse
-    user.prepare(&format!("SELECT word_id FROM cards WHERE {} AND lapses = 0", deck::KNOWN))
+    let typed_in = "SELECT word_id FROM own WHERE word_id IS NOT NULL AND added_ts > cards.last_review_ts";
+    user.prepare(&format!("SELECT word_id FROM cards WHERE {} AND lapses = 0 AND word_id NOT IN ({typed_in})", deck::KNOWN))
         .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>())
         .unwrap_or_default()
         .into_iter()

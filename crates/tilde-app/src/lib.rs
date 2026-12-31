@@ -7,9 +7,11 @@ pub mod content;
 pub mod day;
 pub mod db;
 pub mod deck;
+pub mod ear;
 pub mod gifts;
 pub mod lessons;
 pub mod life;
+pub mod own;
 pub mod phrases;
 pub mod progress;
 pub mod reading;
@@ -36,7 +38,7 @@ use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
-    TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
+    OwnAdded, OwnLookup, OwnWord, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
     LifeDone, Missions, Piece, PieceLine,
     Gift, Progress, StuckWord,
 };
@@ -162,7 +164,9 @@ fn total_xp(conn: &Connection) -> i64 {
 pub fn profile_get(state: &AppState) -> Profile {
     let conn = state.user.locked();
     let content = state.content.locked();
-    let (reviews_due, learning, known) = deck::counts(&conn, content.word_ids());
+    let (_, learning, known) = deck::counts(&conn, content.word_ids());
+    let mine = own::Mine::read(&conn, &content);
+    let words_due = deck::due_card_ids(&conn, content.word_ids(), usize::MAX).into_iter().filter(|word| !mine.waits_word(*word)).count();
     let xp = total_xp(&conn);
     let (level, name) = tilde_core::level_for_xp(xp);
     let sessions_total: i64 = conn
@@ -185,9 +189,12 @@ pub fn profile_get(state: &AppState) -> Profile {
     // what a session started now would introduce, capped by what's left to learn
     let new_words = {
         let kinds = [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly];
-        let planned = |k: &SessionKind| session::planned_new_words(*k, learning as usize);
+        let in_deck = deck::card_ids(&conn);
+        // a word of theirs that waits is in the deck, and still to be shown
+        let waiting = mine.waiting.iter().filter(|own| own.word_id.is_some_and(|word| in_deck.contains(&word))).count();
+        let planned = |k: &SessionKind| session::planned_new_words(*k, (learning as usize).saturating_sub(waiting));
         let most = kinds.iter().map(planned).max().unwrap_or(0);
-        let left = content.new_candidates(most, &deck::card_ids(&conn)).len();
+        let left = content.new_candidates(most, &in_deck).len() + mine.waiting.len();
         kinds
             .iter()
             .map(|k| {
@@ -205,7 +212,7 @@ pub fn profile_get(state: &AppState) -> Profile {
         words_learning: learning,
         minutes_total,
         cefr_estimate: session::cefr_estimate(known).to_string(),
-        reviews_due,
+        reviews_due: (words_due + mine.due().len()) as i64,
         new_words_by_kind: new_words,
         articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
         tricky_words: session::tricky::words(&conn, content.word_ids()).len() as i64,
@@ -1204,7 +1211,7 @@ fn hit(conn: &Connection, w: &tilde_core::types::WordCard) -> WordHit {
     let in_deck = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM cards WHERE word_id = ?1)", [w.word_id], |r| r.get(0))
         .unwrap_or(false);
-    session::to_hit(w, deck::is_known(conn, w.word_id), in_deck)
+    session::to_hit(w, deck::is_known(conn, w.word_id), in_deck, own::has_word(conn, w.word_id))
 }
 
 pub fn word_search(state: &AppState, query: String, limit: i64) -> Vec<WordHit> {
@@ -1275,16 +1282,6 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
     })
 }
 
-/// Gives the word a card, so that the sessions bring it up from now on. One
-/// that has a card keeps it as it is.
-pub fn word_add(state: &AppState, word_id: i64) -> Result<(), String> {
-    if !in_content(state, word_id) {
-        return Ok(());
-    }
-    let conn = state.user.locked();
-    deck::introduce(&conn, word_id).map_err(|e| db::user_error(&e))
-}
-
 pub fn word_mark_known(state: &AppState, word_id: i64) -> Result<(), String> {
     if !in_content(state, word_id) {
         return Ok(());
@@ -1303,6 +1300,111 @@ pub fn word_reset(state: &AppState, word_id: i64) -> Result<(), String> {
     db::in_transaction(&mut conn, |tx| {
         deck::reset(tx, word_id)?;
         deck::reset(tx, session::articles::subject(word_id))
+    })
+    .map_err(|e| db::user_error(&e))
+}
+
+// --- what the player heard and typed in ---
+
+fn own_word(conn: &Connection, content: &ContentDb, own: own::Own) -> OwnWord {
+    let card = deck::load(conn, &own.subject()).unwrap_or_default();
+    OwnWord {
+        id: own.id,
+        state: own.state(card.as_ref()),
+        word: own.word_id.and_then(|id| content.word(id)).map(|w| hit(conn, &w)),
+        added_at: own.added_ts as i64,
+        es: own.es,
+        en: own.en,
+    }
+}
+
+/// What the player typed in, the latest first.
+pub fn own_list(state: &AppState) -> Vec<OwnWord> {
+    let conn = state.user.locked();
+    let content = state.content.locked();
+    let mut all = own::list(&conn);
+    // without its word there is nothing to show; it comes back with it
+    all.retain(|own| own.word_id.is_none_or(|word| content.word_ids().contains(&word)));
+    all.into_iter().map(|own| own_word(&conn, &content, own)).collect()
+}
+
+/// What Tilde makes of something the player heard. It changes nothing.
+pub fn own_lookup(state: &AppState, text: String) -> OwnLookup {
+    let text = own::tidy(&text);
+    let found = own::look_up(&state.content.locked(), &text);
+    let conn = state.user.locked();
+    let hits = |words: Vec<tilde_core::types::WordCard>| words.iter().map(|w| hit(&conn, w)).collect::<Vec<_>>();
+    let mut parts = hits(found.parts);
+    parts.retain(|part| !part.in_deck);
+    OwnLookup { text, words: hits(found.words), exact: found.exact, phrases: found.phrases, parts, meaning: found.meaning }
+}
+
+/// Runs `add`, which gives the row of what it added, and says what came of it.
+fn own_add(state: &AppState, add: impl FnOnce(&Connection, &ContentDb) -> rusqlite::Result<i64>) -> Result<OwnAdded, String> {
+    let mut conn = state.user.locked();
+    let content = state.content.locked();
+    let (own, first) = db::in_transaction(&mut conn, |tx| {
+        let id = add(tx, &content)?;
+        let own = own::get(tx, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        Ok((own, session::award_badge(tx, "own-first")?))
+    })
+    .map_err(|e| db::user_error(&e))?;
+    let new_badges = first.then(|| session::find_badge("own-first")).into_iter().collect();
+    Ok(OwnAdded { word: own_word(&conn, &content, own), new_badges })
+}
+
+/// Puts a word of the dictionary on the player's list and in their deck.
+/// `heard` is what they typed, if that isn't the word itself. A word that is
+/// there already is shown to them again.
+pub fn own_add_word(state: &AppState, word_id: i64, heard: Option<String>) -> Result<OwnAdded, String> {
+    let word = state.content.locked().word(word_id).ok_or("Esa palabra ya no está en el diccionario.")?;
+    let heard = heard.map(|text| own::tidy(&text)).filter(|text| !text.is_empty());
+    own_add(state, |tx, _| own::add_word(tx, &word, heard.as_deref()))
+}
+
+/// Puts a text of the player's own on their list, with what they say it
+/// means. Without a meaning it is a note: it is asked about once it has one.
+pub fn own_add_text(state: &AppState, es: String, en: Option<String>) -> Result<OwnAdded, String> {
+    let (es, en) = own_text(&es, en)?;
+    own_add(state, |tx, content| {
+        // one that the dictionary has goes by the dictionary's spelling
+        let es = own::set_phrase(content, &es).map_or(es, |phrase| phrase.es);
+        own::add_text(tx, &es, en.as_deref())
+    })
+}
+
+/// Corrects a text of the player's own, or what it means.
+pub fn own_edit_text(state: &AppState, id: i64, es: String, en: Option<String>) -> Result<OwnWord, String> {
+    let (es, en) = own_text(&es, en)?;
+    let mut conn = state.user.locked();
+    let content = state.content.locked();
+    let own = own::get(&conn, id).map_err(|e| db::user_error(&e))?.filter(|own| own.word_id.is_none());
+    let own = own.ok_or("Eso ya no está en tu lista.")?;
+    if own::text_like(&conn, &es).is_some_and(|other| other.id != id) {
+        return Err("Eso ya está en tu lista.".into());
+    }
+    let edited = db::in_transaction(&mut conn, |tx| {
+        own::edit_text(tx, &own, &es, en.as_deref())?;
+        own::get(tx, id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)
+    });
+    edited.map(|own| own_word(&conn, &content, own)).map_err(|e| db::user_error(&e))
+}
+
+fn own_text(es: &str, en: Option<String>) -> Result<(String, Option<String>), String> {
+    let es = own::tidy(es);
+    if !es.chars().any(char::is_alphabetic) {
+        return Err("Escribe primero lo que has oído.".into());
+    }
+    Ok((es, en.map(|en| own::tidy(&en)).filter(|en| !en.is_empty())))
+}
+
+/// Takes something off the player's list. What they have learned of it stays:
+/// a word they were asked about is still in their deck.
+pub fn own_remove(state: &AppState, id: i64) -> Result<(), String> {
+    let mut conn = state.user.locked();
+    db::in_transaction(&mut conn, |tx| match own::get(tx, id)? {
+        Some(own) => own::remove(tx, &own),
+        None => Ok(()),
     })
     .map_err(|e| db::user_error(&e))
 }

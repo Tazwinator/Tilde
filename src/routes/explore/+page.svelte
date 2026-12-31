@@ -4,6 +4,7 @@
   import { pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { api } from "$lib/api";
+  import { celebrate } from "$lib/celebrate.svelte";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
   import type { ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
@@ -75,7 +76,7 @@
 
   // The same for a word's card, which is asked for by opening a word and by
   // the two buttons on the open one: the last one asked for is the one shown.
-  const card = createWordCard(api);
+  const card = createWordCard({ ...api, addOwnWord: async (wordId) => celebrate((await api.addOwnWord(wordId)).newBadges) });
 
   // On a phone the card takes the place of the list, and the phone's Back
   // must bring the list back, not leave Explorar. So there each card is an
@@ -150,6 +151,14 @@
       sfx.correct(0);
       confettiCenter(60);
     }
+    await doSearch();
+  }
+
+  async function addOwn() {
+    if (!detail) return;
+    const answer = await card.addOwn(detail.word.wordId);
+    if (answer.current) detail = answer.detail;
+    sfx.pop();
     await doSearch();
   }
 
@@ -295,10 +304,19 @@
             </div>
           </dl>
 
-          {#if detail.card}
+          {#if detail.card && detail.card.reps === 0}
+            <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">🌱 sale pronto</p>
+          {:else if detail.card}
             <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">📚 {cardLine}</p>
           {:else}
             <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">🌱 sin tarjeta todavía</p>
+          {/if}
+          {#if detail.word.own}
+            <a href="/words" class="pressable mt-3 inline-block rounded-full bg-grape-500/25 px-4 py-1.5 text-base font-bold hover:bg-grape-500/40">⭐ en Mis palabras</a>
+          {:else}
+            <button class="pressable mt-3 rounded-full border border-grape-400/50 px-4 py-1.5 text-base font-bold hover:bg-grape-500/25 phone:py-2.5" onclick={addOwn}>
+              ⭐ Añadir a mis palabras
+            </button>
           {/if}
 
           {#if detail.synonyms.length > 0}

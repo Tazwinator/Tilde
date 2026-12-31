@@ -147,8 +147,8 @@ fn nothing_is_claimed_before_the_first_answer() {
         assert!(progress.lasted.is_empty() && progress.fresh.is_empty() && progress.sentences.is_empty());
         assert!(progress.situations.iter().all(|s| !s.mine && s.since.is_none() && !s.words.is_empty()));
         assert!(progress_words(app.state()).is_empty() && gifts_list(app.state()).is_empty());
-        // a card that was only looked at shows nothing either
-        word_add(app.state(), id(app, "casa")).unwrap();
+        // a word that was only typed in shows nothing either
+        own_add_word(app.state(), id(app, "casa"), None).unwrap();
         assert_eq!(progress_get(app.state()).right, 0);
     });
 }
@@ -219,6 +219,12 @@ fn what_was_known_before_tilde_is_never_counted_as_remembered() {
         let mine: Vec<&Situation> = progress.situations.iter().filter(|s| s.mine).collect();
         assert!(mine.len() > 10);
         assert!(mine.iter().all(|s| s.since.is_none() && has(s, WordState::Assumed).len() == s.words.len()));
+        // one they typed in since then is one they weren't sure of, until they are asked
+        sql(app, "UPDATE cards SET last_review_ts = last_review_ts - 60");
+        own_add_word(app.state(), id(app, "gracias"), None).unwrap();
+        assert_eq!(has(&situation(app, "gracias"), WordState::Missing), ["gracias"]);
+        asked(app, &["gracias"], true);
+        assert!(situation(app, "gracias").mine);
         // one missed is a word they don't have after all
         asked(app, &["gracias"], false);
         let thanks = situation(app, "gracias");

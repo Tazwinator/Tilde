@@ -5,6 +5,7 @@ mod conjugation;
 mod grammar;
 mod ladder;
 mod options;
+mod own;
 pub mod phrases;
 mod placement;
 mod rounds;
@@ -23,6 +24,7 @@ pub use score::{answered_sql, award_badge, correct_answer_of, find_badge, is_ans
 use crate::content::{ContentDb, Example};
 use crate::deck;
 use crate::lessons::{self, Lesson};
+use crate::own::Mine;
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
 use crate::tts::Tts;
@@ -36,7 +38,7 @@ use std::collections::{HashMap, HashSet};
 use teach::NextWords;
 use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
 
-pub fn to_hit(w: &WordCard, known: bool, in_deck: bool) -> tilde_core::types::WordHit {
+pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool) -> tilde_core::types::WordHit {
     tilde_core::types::WordHit {
         word_id: w.word_id,
         lemma: w.lemma.clone(),
@@ -50,6 +52,7 @@ pub fn to_hit(w: &WordCard, known: bool, in_deck: bool) -> tilde_core::types::Wo
         ipa: w.ipa.clone(),
         known,
         in_deck,
+        own,
     }
 }
 
@@ -86,9 +89,11 @@ impl Grades {
                 Grades::One(deck::Subject::Item { kind: lessons::POINT, key: note.point.clone() })
             }
             // the phrase, not the words in it
-            Round::Choice { phrase: Some(phrase), .. } | Round::Cloze { phrase: Some(phrase), .. } => {
-                Grades::One(phrases::subject(&phrase.es))
-            }
+            Round::Choice { phrase: Some(phrase), .. }
+            | Round::Cloze { phrase: Some(phrase), .. }
+            | Round::Build { phrase: Some(phrase), .. }
+            | Round::Write { phrase: Some(phrase), .. }
+            | Round::ReviewCard { phrase: Some(phrase), .. } => Grades::One(phrases::subject(&phrase.es)),
             // the gender, not the word
             Round::Article { word_id, .. } => Grades::One(articles::subject(*word_id)),
             Round::Choice { word_id, .. }
@@ -325,6 +330,8 @@ struct GenCtx<'a> {
     /// up to where it has got to.
     reader: Reader<'a>,
     ladder: Ladder,
+    /// What they typed in themselves.
+    mine: Mine,
     /// The same reader, had they met only the words that they have recognised
     /// on an earlier day. Made when it is first asked for.
     recognised: OnceCell<Reader<'a>>,
@@ -343,6 +350,7 @@ impl<'a> GenCtx<'a> {
             definition_lang: definition_lang.into(),
             reader: Reader::new(index, deck::card_ids(user), tenses::open(user)),
             ladder: Ladder::read(user),
+            mine: Mine::read(user, content),
             recognised: OnceCell::new(),
             used_sentences: HashSet::new(),
             to_speak: RefCell::default(),
@@ -395,6 +403,49 @@ impl<'a> GenCtx<'a> {
         (Some(example.es), example.en)
     }
 
+    /// The `limit` words that are due soonest among those due now. A word
+    /// that the player typed in and has still to be shown isn't due: it is
+    /// new, though it is in the deck.
+    fn due_words(&self, limit: usize) -> Vec<i64> {
+        self.shown(deck::due_card_ids(self.user, self.content.word_ids(), limit + self.mine.waiting.len()), limit)
+    }
+
+    /// The same, due yet or not.
+    fn deck_words(&self, limit: usize) -> Vec<i64> {
+        self.shown(deck::learning_card_ids(self.user, self.content.word_ids(), limit + self.mine.waiting.len()), limit)
+    }
+
+    fn shown(&self, mut words: Vec<i64>, limit: usize) -> Vec<i64> {
+        words.retain(|word| !self.mine.waits_word(*word));
+        words.truncate(limit);
+        words
+    }
+
+    /// Up to `n` reviews: of words, and of the texts that the player typed
+    /// in, which get half the places if as many are due, and more if there
+    /// are too few words.
+    fn reviews(&mut self, first_id: i64, n: usize) -> Rounds {
+        let words = self.due_words(n);
+        let texts: Vec<_> = self.mine.due().into_iter().take(n.div_ceil(2).max(n - words.len())).cloned().collect();
+        let mut words = words.into_iter().take(n - texts.len());
+        let mut texts = texts.into_iter();
+        let mut rounds = Rounds::new();
+        loop {
+            let (word, text) = (words.next(), texts.next());
+            if word.is_none() && text.is_none() {
+                return rounds;
+            }
+            if let Some(word) = word {
+                let id = first_id + rounds.len() as i64;
+                rounds.extend(self.review_card(id, word));
+            }
+            if let Some(text) = text {
+                let id = first_id + rounds.len() as i64;
+                rounds.extend(own::review(self, id, &text));
+            }
+        }
+    }
+
     fn review_card(&mut self, id: i64, word_id: i64) -> Option<(Round, &'static str)> {
         let w = self.content.word(word_id)?;
         let (example_es, example_en) = self.example_for_card(word_id);
@@ -408,6 +459,7 @@ impl<'a> GenCtx<'a> {
             es: w.lemma,
             article: w.article,
             gender: w.gender,
+            phrase: None,
         };
         Some((round, "review_card"))
     }
@@ -497,17 +549,15 @@ fn spoken_texts(round: &Round) -> Vec<String> {
 type Rounds = Vec<(Round, &'static str)>;
 
 fn gen_reviews(ctx: &mut GenCtx, n: usize) -> Rounds {
-    let due = deck::due_card_ids(ctx.user, ctx.content.word_ids(), n);
-    due.into_iter().enumerate().filter_map(|(i, word_id)| ctx.review_card(i as i64, word_id)).collect()
+    ctx.reviews(0, n)
 }
 
 fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
     // Only words the player has met. There are no intro cards here, with a
     // film on, and a quiz on a word never shown is a guess. With no cards
     // yet there are no rounds, and the page says to play a session first.
-    let live = ctx.content.word_ids();
-    let due = deck::due_card_ids(ctx.user, live, n);
-    let learning = deck::learning_card_ids(ctx.user, live, n * 2);
+    let due = ctx.due_words(n);
+    let learning = ctx.deck_words(n * 2);
 
     // due cards are also learning cards; each word once
     let mut seen = HashSet::new();
@@ -561,7 +611,7 @@ fn articles_and_phrases(ctx: &mut GenCtx, first_id: i64, n: usize, most_new: usi
 
     let mut met = Rounds::new();
     for phrase in phrases.new {
-        met.extend(phrases::meet(ctx, first_id + met.len() as i64, phrase));
+        met.extend(phrases::meet(ctx, first_id + met.len() as i64, phrase, false));
     }
     let first_id = first_id + met.len() as i64;
     let mut asked = Rounds::new();
@@ -585,13 +635,17 @@ fn gen_articles_phrases(ctx: &mut GenCtx, n: usize) -> Rounds {
     rounds
 }
 
-/// Sentences to say aloud, for a player who has asked for just that. The words
-/// they know best come first, and the ordinary rules bend for whoever knows
-/// few yet: any sentence they can read will do then.
+/// Sentences to say aloud, for a player who has asked for just that. Up to
+/// half are what they typed in themselves. Then the words they know best come
+/// first, and the ordinary rules bend for whoever knows few yet: any sentence
+/// they can read will do then.
 fn gen_speaking(ctx: &mut GenCtx, n: usize) -> Rounds {
     let mut words = shuffle(deck::learning_card_ids(ctx.user, ctx.content.word_ids(), usize::MAX));
     words.sort_by_key(|word| Reverse(ctx.ladder.of(*word)));
     let mut rounds = Rounds::new();
+    for own in own::to_say(ctx).into_iter().take(n / 2) {
+        rounds.push(own::say(ctx, rounds.len() as i64, &own));
+    }
     for recognised in [true, false] {
         for word in &words {
             if rounds.len() == n {
@@ -646,15 +700,9 @@ impl Mix {
 
 fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let (n, n_review, _, n_games) = shape(kind);
-    let live = ctx.content.word_ids();
 
-    // gather pools
-    let due = deck::due_card_ids(ctx.user, live, n_review);
     // words to play games with: the ones in the deck
-    let learn_words: Vec<WordCard> = deck::learning_card_ids(ctx.user, live, n * 2)
-        .iter()
-        .filter_map(|id| ctx.content.word(*id))
-        .collect();
+    let learn_words: Vec<WordCard> = ctx.deck_words(n * 2).iter().filter_map(|id| ctx.content.word(*id)).collect();
 
     // New word blocks: intro + a first quiz, which is to recognise it. The
     // card is created when the intro is answered, so an abandoned session
@@ -668,6 +716,15 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let first_id = (met.len() + asked.len()) as i64;
     let mut game_pool: Vec<WordCard> = Vec::new();
     let planned = planned_new_words(kind, learn_words.len());
+    // What the player typed in comes first. The commonest words keep a place
+    // in three: without them no sentence can be read.
+    let theirs: Vec<_> = ctx.mine.waiting.iter().take(planned - planned / 3).cloned().collect();
+    for own in &theirs {
+        let id = first_id + head.len() as i64;
+        head.extend(own::meet(ctx, id, own));
+        game_pool.extend(own.word_id.and_then(|word| ctx.content.word(word)));
+    }
+    let planned = planned - theirs.len();
     let mut next_words = NextWords::new(ctx.content, &ctx.reader, planned);
     for _ in 0..planned {
         let Some(w) = next_words.next(&ctx.reader) else { break };
@@ -677,7 +734,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
         let (example_es, example_en) = ctx.example_for_card(w.word_id);
         let id = first_id + head.len() as i64;
         let audio_base64 = ctx.audio(&w.lemma);
-        head.push((Round::NewWord { id, word: w.clone(), example_es, example_en, audio_base64 }, "new_word"));
+        head.push((Round::NewWord { id, word: w.clone(), own: false, example_es, example_en, audio_base64 }, "new_word"));
         head.push(choice_round(ctx, id + 1, &w, Shown::Meaning));
         game_pool.push(w);
     }
@@ -693,7 +750,13 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let next_id = first_id + tail.len() as i64;
     tail.extend(grammar::practice(ctx, next_id, (n_games / 6).max(1)));
     let hardest = (n_games / 6).max(1);
-    let mut mix = Mix { dealt: HashMap::new(), dictations_left: hardest, to_say_left: if can_speak { hardest } else { 0 } };
+    // now and then the sentence to say is one of theirs
+    let own_to_say = own::to_say(ctx).into_iter().next().filter(|_| can_speak && random().is_multiple_of(2));
+    if let Some(own) = &own_to_say {
+        tail.push(own::say(ctx, first_id + tail.len() as i64, own));
+    }
+    let to_say_left = if can_speak { hardest - usize::from(own_to_say.is_some()) } else { 0 };
+    let mut mix = Mix { dealt: HashMap::new(), dictations_left: hardest, to_say_left };
     for w in pick(&game_pool, n_games.saturating_sub(extras + tail.len())) {
         let id = first_id + tail.len() as i64;
         tail.extend(mix.deal(ctx, id, &w));
@@ -715,10 +778,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     }
 
     // review cards
-    for word_id in due {
-        let id = first_id + tail.len() as i64;
-        tail.extend(ctx.review_card(id, word_id));
-    }
+    tail.extend(ctx.reviews(first_id + tail.len() as i64, n_review));
     tail.extend(asked);
 
     // the new words first, in their order; the rest in any

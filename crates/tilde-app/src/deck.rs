@@ -63,6 +63,11 @@ impl Card {
         self.due_ts <= now()
     }
 
+    /// `KNOWN`, for a card that has been read.
+    pub fn is_known(&self) -> bool {
+        self.state == 2 && self.stability >= 21.0
+    }
+
     /// What FSRS has to go on. A card that was only introduced has no memory
     /// yet. One marked as known has, though it was never answered: going by
     /// `reps` here would schedule a known word as if it were brand new.
@@ -239,6 +244,14 @@ pub fn mark_known(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::R
         ..card
     };
     save(conn, &subject, &known)
+}
+
+/// Gives something that is learned apart from words another key, with the
+/// memory it has. If there is one under that key already, that one stays.
+pub fn rename(conn: &Connection, subject: &Subject, key: &str) -> rusqlite::Result<()> {
+    let Subject::Item { kind, key: old } = subject else { return Ok(()) };
+    conn.execute("UPDATE OR IGNORE items SET key = ?3 WHERE kind = ?1 AND key = ?2", [kind, old.as_str(), key])?;
+    Ok(())
 }
 
 /// The player starts over with a word, or whatever it is. What was answered so

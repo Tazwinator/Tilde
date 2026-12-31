@@ -27,7 +27,7 @@
 
   // the meaning is in Spanish if the player asked for that
   const question = $derived(
-    definitionLang === "es" ? `¿Qué palabra significa «${round.meaning}»?` : `¿Cómo se dice «${round.meaning}»?`,
+    definitionLang === "es" && !round.phrase ? `¿Qué palabra significa «${round.meaning}»?` : `¿Cómo se dice «${round.meaning}»?`,
   );
 
   // a typing round is ready to be typed into
@@ -89,8 +89,8 @@
           : checked
             ? 'border-lime-500 bg-lime-500/15'
             : 'border-coral-500 bg-coral-500/15'}"
-        placeholder="Escribe la palabra…"
-        aria-label="La palabra en español"
+        placeholder={round.phrase ? "Escríbelo en español…" : "Escribe la palabra…"}
+        aria-label={round.phrase ? "En español" : "La palabra en español"}
       />
     </div>
     {#if accentSlip}

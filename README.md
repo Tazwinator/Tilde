@@ -42,6 +42,11 @@ on two evidence-based ideas:
   the ones that break the rule (*la mano*, *el problema*), and phrases such as
   *darse cuenta*, once you have met the words in them. A few come up in every
   session, and they have one of their own.
+- **Your own words** — jot down what you hear, the way it sounds to you.
+  Tilde finds the word in "apetese" or "murselago", and one that you know
+  only in English. A whole sentence, or a word that no dictionary has, is
+  kept with the meaning you give it. What you add comes up in your next
+  sessions, before anything else that is new.
 - **Tricky words** — up to ten words you keep missing, shown again and then
   asked in two ways. If you take one word for another, you see the two side
   by side.

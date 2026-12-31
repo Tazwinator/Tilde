@@ -35,14 +35,17 @@ pub(super) struct ToAsk<'a> {
 /// Up to `n` phrases: those that are due, then at most `most_new` new ones,
 /// and if `ahead`, the ones that will be due soonest. A phrase is new to a
 /// player who has met all its words, and those of a sentence that has it.
+/// One that the player typed in and has still to be shown is in neither: it
+/// has a place of its own in the session.
 pub(super) fn to_ask<'a>(ctx: &GenCtx<'a>, n: usize, most_new: usize, ahead: bool) -> ToAsk<'a> {
     let cards = deck::items(ctx.user, KIND);
     let mut asked: Vec<(&SetPhrase, &Card)> =
         ctx.index.phrases().iter().filter_map(|p| Some((p, cards.get(&p.phrase.es)?))).collect();
+    asked.retain(|(p, _)| !ctx.mine.waits_text(&p.phrase.es));
     asked.sort_by(|a, b| a.1.due_ts.total_cmp(&b.1.due_ts));
     let (due, later): (Vec<_>, Vec<_>) = asked.into_iter().partition(|(_, card)| card.is_due());
     let mut known: Vec<_> = due.into_iter().map(|(phrase, _)| phrase).take(n).collect();
-    let open = ctx.reader.phrases().filter(|p| !cards.contains_key(&p.phrase.es));
+    let open = ctx.reader.phrases().filter(|p| !cards.contains_key(&p.phrase.es) && !ctx.mine.waits_text(&p.phrase.es));
     let new: Vec<_> = open.take(most_new.min(n - known.len())).collect();
     if ahead {
         known.extend(later.into_iter().map(|(phrase, _)| phrase).take(n - known.len() - new.len()));
@@ -61,11 +64,11 @@ fn word_of(ctx: &GenCtx, phrase: &SetPhrase) -> i64 {
 }
 
 /// The card that shows a phrase the first time, and the question that follows
-/// it.
-pub(super) fn meet(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> [(Round, &'static str); 2] {
+/// it. `own`: the player typed it in themselves.
+pub(super) fn meet(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase, own: bool) -> [(Round, &'static str); 2] {
     let (example_es, example_en) = sentence_of(ctx, phrase, false).map(|(es, en, _)| (es, en)).unzip();
     let audio_base64 = ctx.audio(&phrase.phrase.es);
-    let card = Round::NewPhrase { id, phrase: card_of(phrase), example_es, example_en, audio_base64 };
+    let card = Round::NewPhrase { id, phrase: card_of(phrase), own, example_es, example_en, audio_base64 };
     [(card, "new_phrase"), choice(ctx, id + 1, phrase, Shown::Meaning)]
 }
 
@@ -80,7 +83,7 @@ pub(super) fn ask(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> (Round, &'st
 
 /// Whether the player knew what a phrase means on an earlier day, and hasn't
 /// missed it since: the ladder of words, with one rung less.
-fn meaning_stuck(card: &Card) -> bool {
+pub(super) fn meaning_stuck(card: &Card) -> bool {
     card.stability >= KNOWN_ALREADY || (card.stability >= SLIPPED && card.last_review_ts.is_some_and(|ts| day::since(ts) > 0))
 }
 

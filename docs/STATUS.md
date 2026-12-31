@@ -11,7 +11,8 @@ Since then the word database was rebuilt from more and newer sources
 (schema 4, 2026-12-30), mistakes got kinder in every round, and words,
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. Multiple choice gives way to writing as a word sticks.
+keep being missed. What the player hears and types in joins the sessions
+("Mis palabras"). Multiple choice gives way to writing as a word sticks.
 Home starts with what the player can do and what has stuck, not with the
 level, and each level brings an expression from Spain. There are grammar
 lessons and mini stories, and of each only the first is written: the plan has
@@ -212,6 +213,22 @@ are as they are.
   anything, so it was put off until there are that many (the player's choice,
   2026-12-30). Nothing needs saving for it that isn't saved already. It needs
   days counted as `day.rs` does.
+- **What the player typed in goes before frequency.** Somebody said it to
+  them, so they have a use for it, and they may hear it again tomorrow. It
+  doesn't get every place for a new word, or a long list would hold up the
+  words that sentences are made of.
+- **Nothing asks for more words.** An empty list says that there is no hurry.
+  There is no goal, no count of days, and the one badge is for the first
+  word. Something can be on the list without a meaning for as long as they
+  like, and taking it off never costs what was learned.
+- **The player's meaning is believed.** A text of theirs is taught as they
+  wrote it, mistakes included. Tilde offers what the dictionary has, and
+  can't know what was meant.
+- **What sounds alike is offered, never chosen.** Tilde can't hear what they
+  heard: "caza" and "casa" are one to a learner. They pick.
+- **Frases gave its place in the nav to "Mis palabras"**, and is a link on
+  that page. Both are for words that come from outside Tilde, and nine
+  links are the most that fit at 940x620.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.
@@ -442,6 +459,14 @@ Decisions, and the reason for each:
   only the clone's remote changes when the repository moves to a Forgejo.
   The word database is the exception: a download from GitHub's releases,
   wherever the repository is.
+- **What systemd hides from Tilde is everything, and then a list of what it
+  needs**, and not a list of what to hide, which would miss something. The
+  price: a feature that reads or writes somewhere new has to be let in, in
+  `deploy/tilde.service`. If a version forgets that and doesn't start, the
+  update goes back to the one before.
+- **The build gets a copy of the code and gives back `out/`.** It runs code
+  from every npm and Rust package, so nothing that root runs, or fetches
+  updates by, is where that code can write.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
 - **Messages to the player's phone are for what they need to know**: an
@@ -466,4 +491,5 @@ Checked: placement, sessions, export as a download, an update and a rollback
 with pages open, in Chromium; and `deploy/test.sh`. In a real Proxmox
 container: the install, a nightly update, and opening it through a reverse
 proxy with HTTPS. Not checked there: a rollback, which only the test's own
-machine (a Podman one) has done.
+machine (a Podman one) has done. The box that systemd puts Tilde in was
+tried in an unprivileged container without AppArmor, which Proxmox adds.

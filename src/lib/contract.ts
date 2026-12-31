@@ -94,21 +94,24 @@ export interface MixedUp {
   exampleEn: string | null;
 }
 
+/** `own`: the player heard it somewhere and typed it in ("Mis palabras").
+ * `phrase`, where there can be a word instead: what the round asks about, a
+ * set phrase or a text of the player's own. */
 export type Round =
-  | ({ type: "new_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
-  | ({ type: "new_phrase"; id: number; phrase: PhraseCard; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "new_phrase"; id: number; phrase: PhraseCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "article"; id: number; wordId: number; noun: string; gloss: string; article: string; gender: string; ending: string | null; exception: boolean; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })
   | ({ type: "listen"; id: number; wordId: number; es: string; audioBase64: string | null; options: string[]; answerIndex: number })
   | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
-  | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string })
+  | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string; phrase: PhraseCard | null })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
-  | ({ type: "write"; id: number; wordId: number; meaning: string; sentenceEs: string | null; sentenceEn: string | null; answer: string; hint: string; audioBase64: string | null })
+  | ({ type: "write"; id: number; wordId: number; meaning: string; sentenceEs: string | null; sentenceEn: string | null; answer: string; hint: string; audioBase64: string | null; phrase: PhraseCard | null })
   | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
-  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null });
+  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null; phrase: PhraseCard | null });
 
 /** What a question about grammar is about. */
 export interface GrammarNote {
@@ -484,6 +487,49 @@ export interface WordHit {
   known: boolean;
   /** the player has a card for the word, known or still being learned */
   inDeck: boolean;
+  /** it is among the words the player typed in ("Mis palabras") */
+  own: boolean;
+}
+
+/** Something the player heard and typed in: a word of the dictionary, or a
+ * text of their own. */
+export interface OwnWord {
+  id: number;
+  /** as they typed it */
+  es: string;
+  /** what they say it means; null for a word of the dictionary, which knows,
+   * and for a text whose meaning they have still to find out */
+  en: string | null;
+  word: WordHit | null;
+  state: OwnState;
+  /** Unix seconds */
+  addedAt: number;
+}
+
+/** "waiting": it comes up as something new in one of the next sessions. */
+export type OwnState = "no_meaning" | "waiting" | "learning" | "known";
+
+/** What Tilde makes of something the player has heard. */
+export interface OwnLookup {
+  /** what was typed, tidied up: what is kept, if it is kept as it is */
+  text: string;
+  /** the dictionary's words it may be, the likeliest first */
+  words: WordHit[];
+  /** those are what was typed, or its translation; otherwise they only start
+   * or sound like it */
+  exact: boolean;
+  /** the set phrases it is, or is in */
+  phrases: Phrase[];
+  /** of a text of several words, the words the player has no card for */
+  parts: WordHit[];
+  /** what it says in English, if a sentence that Tilde has says just that */
+  meaning: string | null;
+}
+
+/** What came of adding something. */
+export interface OwnAdded {
+  word: OwnWord;
+  newBadges: Badge[];
 }
 
 export interface ConjRow {

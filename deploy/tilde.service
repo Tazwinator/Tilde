@@ -18,9 +18,35 @@ EnvironmentFile=/opt/tilde/current/version.env
 EnvironmentFile=/etc/tilde.env
 StateDirectory=tilde
 StateDirectoryMode=0700
-NoNewPrivileges=true
 Restart=always
 RestartSec=2
+
+# A box, for whoever might find a hole in Tilde. The machine it sees is
+# empty but for what is named here, and it can only write to the player's
+# progress and to a /tmp of its own. Something new that it needs to read or
+# write has to be added here, or it isn't there. (- is for what not every
+# machine has.)
+TemporaryFileSystem=/:ro
+MountAPIVFS=yes
+BindReadOnlyPaths=/usr /bin /lib -/lib64 /etc -/run/systemd/resolve
+BindReadOnlyPaths=/opt/tilde/current -/opt/tilde/tts
+BindPaths=/var/lib/tilde
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+# It can't become anybody else, talk to anything but the network, or ask the
+# kernel for what a web server has no use for.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

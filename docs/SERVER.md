@@ -24,7 +24,7 @@ Tilde's releases on GitHub ([WORD_DATABASE.md](WORD_DATABASE.md)).
 | --- | --- |
 | Template | `debian-13-standard` |
 | Unprivileged | yes |
-| Nesting | yes, because systemd in Debian 13 needs it |
+| Nesting | yes, because systemd in Debian 13 needs it, and [the box Tilde runs in](#if-somebody-finds-a-way-in) too |
 | Cores | 2 |
 | Memory, swap | 2048 MB, 512 MB. Only building needs that much |
 | Disk | 8 GB |
@@ -65,9 +65,33 @@ for updates.
 | `/usr/local/sbin/tilde-update` | The updater |
 | `/etc/systemd/system/tilde*` | `tilde.service`, and the updater's service and timer |
 
-Every update writes the last two again. Tilde runs as the user `tilde` and
-is built by another, `tilde-build`, so that somebody who gets into the
-server can't change what it runs.
+Every update writes the last two again.
+
+### If somebody finds a way in
+
+Tilde runs as a user of its own, `tilde`, in a box that systemd makes
+(`deploy/tilde.service`). It sees an almost empty machine: Debian's programs
+and `/etc`, the version that is running, Piper, and `/var/lib/tilde/`, the
+only one of those it can write to. Whoever finds a hole in Tilde gets your
+progress, what Tilde was started with (its password and ntfy's token), and
+the network as the container has it. They can't change Tilde or become
+another user. What a firewall doesn't let the container reach, they can't
+either.
+
+It is built by a third user, `tilde-build`, because a build runs code from
+hundreds of npm and Rust packages. That code can't read your progress or
+your password, or change the updater. What it builds is what you play,
+though, so a bad package that gets into `master` is in the box with your
+progress.
+
+This is what Tilde sees, run as root (`ls /var/lib` there shows only `tilde`):
+
+```sh
+nsenter -t "$(systemctl show -P MainPID tilde)" -m ls / /opt/tilde
+```
+
+To keep your progress on another disk, mount that disk at `/var/lib/tilde`:
+it is the only place that the box and the updates know.
 
 ### Looking after it
 
@@ -84,7 +108,9 @@ nano /etc/tilde.env                   # another password; then:
 systemctl restart tilde
 ```
 
-Debian's own updates (`apt update && apt upgrade`) are yours to do.
+Debian's own updates (`apt update && apt upgrade`) are yours to do. To have
+it install the security ones by itself, every day:
+`apt install -y unattended-upgrades`.
 
 ### What an update does
 
@@ -98,6 +124,9 @@ Every night at about 05:00 it fetches `master`. If there is something new:
 4. If it doesn't, the old version and that copy are put back. The version
    that failed isn't tried again, and `tilde-update` shows as failed until
    there is a newer one.
+
+If the machine goes off in the middle of that, the next update looks at how
+Tilde is, and puts the old version and the copy back if it has to.
 
 An update cuts off a session that is being played. What was already
 answered is saved, and the page says what happened. A page that was open
@@ -120,7 +149,7 @@ To follow another repository (a Forgejo of your own, say), change the
 clone's remote:
 
 ```sh
-runuser -u tilde-build -- git -C /opt/tilde/src remote set-url origin <url>
+git -C /opt/tilde/src remote set-url origin <url>
 ```
 
 The word database still comes from GitHub then: the address is in
@@ -148,7 +177,7 @@ look in `/usr/local/sbin` and says "command not found" to the bare name.
 | When | Priority |
 | --- | --- |
 | An update failed, and Tilde still runs | 2, silent |
-| An update failed, and Tilde doesn't run | 4, loud |
+| An update failed, or there was nothing new, and Tilde doesn't run | 4, loud |
 | An update brought a new version, with the titles of what was merged; or updates work again after failing | 2, silent |
 | The progress file was damaged at a start, and whether a backup took its place | 3, normal |
 | The automatic backup after a session failed | 3, normal |
@@ -193,8 +222,9 @@ the other way round.
 Before a new version changes the progress file, it keeps a copy there for
 good, `tilde-before-update-…zip`. An older version can't open the file after
 that. To go back to one, stop Tilde, put the `user.db` in that zip in place of
-`tilde_user.db`, and delete `tilde_user.db-wal` and `tilde_user.db-shm`. What
-was played since the update is lost.
+`tilde_user.db`, and delete `tilde_user.db-wal` and `tilde_user.db-shm`. Then
+`chown tilde: /var/lib/tilde/tilde_user.db`, or Tilde can't save anything in
+it. What was played since the update is lost.
 
 That is one disk. Let Proxmox back the whole container up (Datacenter,
 Backup), or export a backup now and then.
@@ -277,5 +307,6 @@ beside its wrapper in `src-tauri`; a test fails if it is missing.
 
 `scripts/check.sh --server` installs Tilde in a throwaway Debian 13
 machine, with the commands above (`deploy/test.sh`), and gives it an
-update, a version that breaks the progress and dies, and the one that fixes
-it, with a stand-in for ntfy. It needs Podman or Docker.
+update, a version that breaks the progress and dies, one that is cut off, a
+build that is up to no good, and the one that fixes it, with a stand-in for
+ntfy. It needs Podman or Docker.

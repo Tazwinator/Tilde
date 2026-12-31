@@ -81,6 +81,7 @@ pub fn all_badges() -> Vec<types::Badge> {
         ("first-mission", "En Voz Alta", "Di algo en español en la vida real"),
         ("missions-10", "Con Mucha Labia", "Di diez cosas en español en la vida real"),
         ("performer", "Artista", "Actúa en español delante de alguien"),
+        ("own-first", "De Cosecha Propia", "Apunta una palabra que has oído por ahí"),
     ];
     defs.iter()
         .map(|(id, name, description)| types::Badge {

@@ -31,7 +31,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  reading.rs  readable sentences   tenses.rs   verb tenses │
  │  lessons.rs  grammar lessons      (texts in lessons/)     │
  │  stories.rs  mini stories         life/  Spanish away     │
- │                                          from the screen  │
+ │  own.rs, ear.rs  their own words         from the screen  │
  │  progress.rs what the player can do, and what has stuck   │
  │  gifts.rs    what each level brings                       │
  │  db.rs       user DB + migrations backup.rs   zip backups │
@@ -155,7 +155,8 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Missions | `missions_get`, `mission_pick`, `missions_rest`, `missions_places`, `mission_done`, `said_note`, `said_remove` |
 | Party pieces | `pieces_list`, `piece_save`, `piece_delete`, `piece_rehearsed`, `piece_performed` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
-| Words | `word_search`, `phrase_search`, `word_detail`, `word_add`, `word_mark_known`, `word_reset` |
+| Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
+| Their own words | `own_list`, `own_lookup`, `own_add_word`, `own_add_text`, `own_edit_text`, `own_remove` |
 | Speech | `tts_speak`, `tts_info` |
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
@@ -249,7 +250,7 @@ progress is in this one file, which is why backups are simple.
 | Table | Holds |
 | --- | --- |
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
-| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id), set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) and what the grammar lessons teach (`grammar`, by the name of the point in the lesson's file) |
+| `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id), set phrases and the player's own texts (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) and what the grammar lessons teach (`grammar`, by the name of the point in the lesson's file) |
 | `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
 | `events` | One row per session, per story read to its end, per mission said and per party piece rehearsed or performed: XP, seconds played, kind. Total XP is `SUM(xp)`; `PRACTICE` in `lib.rs` says which kinds are time spent on Spanish |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
@@ -257,16 +258,17 @@ progress is in this one file, which is why backups are simple.
 | `said` | What the player told Tilde they had said to somebody, a row each time: the mission, its text as it was then, how it went, and their note |
 | `pieces` | Party pieces of the player's own: a title, and the lines as JSON |
 | `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
+| `own` | What the player typed in ("Mis palabras"), and when: a word of the dictionary (`word_id`, with what they typed in `es`), or a text of their own (`es`) with its meaning (`en`), which may be missing. How well they know it is in `cards` or `items` |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
 | `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, the mission shown and the places left out, the placement result and the rank it cut at |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
-`PRAGMA user_version` records how many have run. Today there are four: the
+`PRAGMA user_version` records how many have run. Today there are five: the
 schema, a data fix that takes "Termina tu primera sesión" back from a
 player who was given it for the placement quiz alone, the tables `items`,
-`finished` and `disputed` with `reviews.given`, and the tables `said` and
-`pieces`. `db::TABLES` says
+`finished` and `disputed` with `reviews.given`, the tables `said` and
+`pieces`, and the table `own`. `db::TABLES` says
 which version brought each table: a backup is checked against the tables of
 its own version, not of the newest. `db::migrate` runs
 the steps a database has not had in one transaction, and refuses a database
@@ -295,7 +297,8 @@ when the next session ends.
      has come up least so far, and less often multiple choice the better it
      has stuck (`Mix`). One game in four is about an article
      or a set phrase instead, once there are any to ask about.
-   - `gen_reviews` (Solo repaso) serves only due cards, as review cards.
+   - `gen_reviews` (Solo repaso) serves only what is due: words, as review
+     cards, and the player's own texts.
    - `gen_sidecar` serves choice, listening and dictation
      rounds on words that have a card. With no cards it has no rounds, and
      the page says to play a session first.
@@ -305,8 +308,9 @@ when the next session ends.
      player keeps missing: a few cards, a question about each of those
      words, the next few, and at the end each word once more in another way.
      A word that has stuck before is asked to be picked once and written once.
-   - `gen_speaking` (Hablar) is eight sentences to say aloud, on the words
-     the player knows best. Without a speech engine it has no rounds.
+   - `gen_speaking` (Hablar) is eight sentences to say aloud: up to four of
+     the player's own, and the rest on the words they know best. Without a
+     speech engine it has no rounds.
 
    The page says whether it can record (`can_record`): an ordinary session
    has nothing to say aloud unless it can. It also drops the sessions nobody
@@ -391,6 +395,19 @@ to both.
   read goes first. And every third is a noun or an adjective, or the first
   weeks would be all *de*, *que* and *no*. When none of them has a sentence,
   as for the first word of all, the commonest is taught without one.
+- **What the player typed in comes first** (`own.rs`, `session/own.rs`): the
+  last thing they added, and then what has waited longest. It takes up to two
+  in three of a session's places for new words. The rest stay with the
+  commonest, because no sentence can be read without those. A word they typed
+  in is in the deck at once, but it waits (`Mine::waiting`) until its card
+  has been shown: no game asks about it, and it isn't counted as due.
+- **A text of their own is learned whole**, under the kind of `items` that
+  set phrases have; if it is one of the dictionary's, it simply is that one.
+  First its card and a question. When it is due, a card to turn over, until
+  the meaning has stuck for four days; then it is written, if it is one or
+  two words, or put in order, up to twelve. A longer one stays a card. Due
+  texts get at most half of a session's reviews while there are words due.
+  One with no meaning yet waits on the list and is never asked about.
 - **Nothing unseen is quizzed.** Games are played with the words that have
   a card and the ones this session introduces, and no others. While the
   deck is too small to fill the games, the session introduces more words
@@ -630,7 +647,11 @@ migration.
   answers in `reviews` came after it.
 - **A word that was only said to be known**, in the placement quiz or by
   hand, is `Assumed`. It counts for what the player can read, which is what
-  they said, and never as a word that has stuck.
+  they said, and never as a word that has stuck. One they type into "Mis
+  palabras" after that isn't assumed any more until they are asked for it.
+- **A word they typed in** counts like any other once it is answered. A text
+  of their own doesn't: `items` keeps its review dates, but no answers, so
+  nothing says on which days it was right.
 - **The sentences on Home** are ones `Reader` says the player can read, those
   of the words that have stuck last first. Each names the word that opened it.
 - **A situation** ("pedir agua") is the player's when every word of its three
@@ -700,7 +721,33 @@ list says what is missing, and "Abrir de todos modos" opens it.
 **What reading earns.** `story_finish` writes a row in `finished` and one in
 `events`, for its XP and its time (at most 20 minutes). It grades no card: to
 follow a story says little about any one word of it. A word the player adds
-while reading gets a card like any other (`word_add`).
+while reading goes to "Mis palabras" (`own_add_word`).
+
+## Their own words
+
+`own_lookup` takes what the player typed in "Mis palabras" and says what it
+may be. It changes nothing. They heard it, so it may be spelled as it
+sounded:
+
+1. **The word itself**, one of its forms, or, for something typed in
+   English, what it means (`ContentDb::search_by_tier`).
+2. **What sounds like it** (`ContentDb::sounds_like`). `ear::key` writes down
+   how a word sounds to a learner: no *h*, *b* as *v*, *ll* as *y*, and *z*
+   as *s*, since they may not hear the difference, or it may have been said
+   in Seville. "apetese" and *apetece* have one key. A key that is a slip or
+   two away counts too, after those, unless the word is very short. The
+   nearest in spelling comes first, then the commonest. With a word that is
+   just what they typed, others are offered only if they sound the same.
+3. **For more than one word**, the set phrases in it, in any form of their
+   verb ("echar de menos" in "te echo de menos"), the words it is made of,
+   and its English if a sentence of the word database says the same.
+
+What fits none of that is kept as it was typed, with the meaning the player
+gives it: a nickname, a family word, a whole sentence. `own_add_text` puts
+one that is a word of the dictionary there too, for whoever wants another
+meaning for it. To add something that is on the list already has it shown
+again. `own_remove` takes it off the list and nothing else: a card goes with
+it only if it was never answered.
 
 ## Spanish in real life
 
@@ -853,10 +900,11 @@ deletes it in one transaction.
 | `/grammar/lesson?id=` | A grammar lesson to read |
 | `/stories` | "Historias": the mini stories, and how many of its words the player knows of each |
 | `/stories?id=` | One story, on the same page: the text, what a tapped word means, reading aloud, and the questions |
+| `/words` | "Mis palabras": what the player heard and typed in, and how far they are with each. `?add=` opens it ready to type, and `?add=nevera` with that looked up |
 | `/life` | "Vida real": a mission, the places to have them for, the diary of what was said, and the party pieces |
 | `/life?piece=`, `/life?edit=` | On the same page, a party piece and its rehearsal, and the editor for one of the player's own |
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
-| `/sentences` | Subtitle import and mined sentences |
+| `/sentences` | Subtitle import and mined sentences. Reached from "Mis palabras" |
 | `/stats` | Minutes, XP and vocabulary over time |
 | `/settings` | Definitions language, session length, sound, speaking, missions on Home, backups, unfair questions, credits |
 
@@ -877,6 +925,7 @@ Shared pieces in `src/lib/`:
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
+| `own.ts` | What "Mis palabras" says about each entry, and what it asks about a text that isn't on the list |
 | `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
 | `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
 | `components/English.svelte` | A Spanish text with its English under it while "EN" is on |
@@ -925,7 +974,8 @@ Around the pages:
   under 768 px wide or 500 px high, and `side:` its opposite;
   `lib/screen.ts` asks the same question from a script.
   - The nav is a bar at the bottom there: the first four of `NAV` in
-    `+layout.svelte`, and the rest under "Más". A session has no bar, only
+    `+layout.svelte`, and the rest under "Más". The bar has room for one word
+    each (`inBar`). A session has no bar, only
     its ✕, which asks before it ends the session.
   - Whatever has a fixed place reads what is taken of the window from the
     variables in `app.css`: `--bottom` is the bar and what the phone draws
@@ -1124,7 +1174,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the missions and the party pieces, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:

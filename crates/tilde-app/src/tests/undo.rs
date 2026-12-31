@@ -93,6 +93,7 @@ fn build(id: i64, word_id: i64) -> (Round, &'static str) {
         sentence_en: "She eats bread.".into(),
         tiles: vec!["pan.".into(), "Ella".into(), "come".into()],
         answer: "Ella come pan.".into(),
+        phrase: None,
     };
     (round, "build")
 }
@@ -121,6 +122,7 @@ fn write(id: i64, word_id: i64) -> (Round, &'static str) {
         answer: "comer".into(),
         hint: "c____".into(),
         audio_base64: Some("UklGRg==".into()),
+        phrase: None,
     };
     (round, "write")
 }
