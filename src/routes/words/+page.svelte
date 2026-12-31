@@ -2,6 +2,7 @@
   import { tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { ONLY_THERE } from "$lib/adults";
   import { api } from "$lib/api";
   import { celebrate } from "$lib/celebrate.svelte";
   import En from "$lib/components/En.svelte";
@@ -102,7 +103,9 @@
     done = {
       ...(word.state === "no_meaning"
         ? { es: `${name}, apuntado. Cuando sepas qué significa, dímelo y saldrá en tus sesiones.`, en: "Noted. Once you know what it means, tell me and it will come up in your sessions." }
-        : { es: `${name} ya es tuya. Sale en tus próximas sesiones.`, en: "It's yours now. It comes up in your next sessions." }),
+        : word.adult
+          ? { es: `${name} ya es tuya. ${ONLY_THERE.es}`, en: `It's yours now. ${ONLY_THERE.en}` }
+          : { es: `${name} ya es tuya. Sale en tus próximas sesiones.`, en: "It's yours now. It comes up in your next sessions." }),
       undo: isNew ? () => api.removeOwn(word.id) : null,
     };
     await load();

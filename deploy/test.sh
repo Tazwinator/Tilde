@@ -388,6 +388,60 @@ night 2>/dev/null || true # it may be in time, and then the build doesn't count
 progress
 : >/tmp/ntfy
 
+step "From GitHub: only what passed its checks"
+# Its address leads to the same place as before, and something in its place
+# says which versions passed: the one in /tmp/passed, or nothing at all. It
+# answers as a Forgejo would, too.
+git config --system --add url.file:///srv/tilde.insteadOf https://github.com/test/tilde.git
+git config --system --add url.file:///srv/tilde.insteadOf http://localhost:8082/test/tilde.git
+git -C "$SRC" remote set-url origin https://github.com/test/tilde.git
+: >/tmp/passed
+systemd-run --quiet --unit github node -e 'require("http").createServer((q, a) => {
+    const { existsSync, readFileSync } = require("fs")
+    const url = new URL(q.url, "http://x")
+    const github = url.pathname === "/repos/test/tilde/actions/workflows/ci.yml/runs" && url.search === "?branch=master&event=push&status=success&per_page=1"
+    const forgejo = url.pathname === "/api/v1/repos/test/tilde/actions/runs" && url.search === "?workflow_id=ci.yml&ref=refs/heads/master&event=push&status=success&page=1&limit=1"
+    const known = existsSync("/test/tilde/.github/workflows/ci.yml") && (github || forgejo)
+    const sha = readFileSync("/tmp/passed", "utf8").trim()
+    a.writeHead(known ? 200 : 404).end(JSON.stringify({ workflow_runs: sha ? [{ id: 1, [github ? "head_sha" : "commit_sha"]: sha }] : [] }, null, github ? 2 : 0))
+  }).listen(8082)'
+for _ in $(seq 30); do curl -s -o /dev/null localhost:8082 && break; sleep 1; done
+export TILDE_GITHUB_API=http://localhost:8082
+builds "$SAME"
+second=$newest
+publish
+passed=$newest
+publish
+echo "$passed" >/tmp/passed
+tilde-update | tee /tmp/update.log
+is_on "$passed"
+grep -q "^${newest:0:7} is on master, but has to wait" /tmp/update.log || fail "it doesn't say that there is a newer one"
+before=$(started)
+for list in "$second" "$passed"; do # never back to an older one, if a newer one runs already
+  echo "$list" >/tmp/passed
+  tilde-update
+  is_on "$passed"
+done
+: >/tmp/passed
+if tilde-update; then fail "none passed, and that passed for well"; fi
+[ "$before" = "$(started)" ] || fail "restarted for nothing"
+
+step "And from a Forgejo"
+git -C "$SRC" remote set-url origin http://localhost:8082/test/tilde.git
+passed=$newest
+publish
+echo "$passed" >/tmp/passed
+tilde-update
+is_on "$passed"
+before=$(started)
+systemctl stop github
+if tilde-update; then fail "nobody said what passed, and that passed for well"; fi
+[ "$before" = "$(started)" ] || fail "restarted for nothing"
+is_on "$passed"
+unset TILDE_GITHUB_API
+git -C "$SRC" remote set-url origin file:///srv/tilde
+progress
+
 step "Two updates at once"
 builds "$SAME"
 publish

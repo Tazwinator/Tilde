@@ -2,6 +2,7 @@
 //! backups and the commands the screens call. The desktop app (src-tauri)
 //! and the web server (crates/tilde-server) are thin shells over this crate.
 
+pub mod adults;
 pub mod backup;
 pub mod content;
 pub mod day;
@@ -172,7 +173,7 @@ pub fn profile_get(state: &AppState) -> Profile {
     let conn = state.user.locked();
     let content = state.content.locked();
     let (_, learning, known) = deck::counts(&conn, content.word_ids());
-    let mine = own::Mine::read(&conn, &content);
+    let mine = own::Mine::read(&conn, &content, false);
     let words_due = deck::due_card_ids(&conn, content.word_ids(), usize::MAX).into_iter().filter(|word| !mine.waits_word(*word)).count();
     let xp = total_xp(&conn);
     let (level, name) = tilde_core::level_for_xp(xp);
@@ -208,6 +209,7 @@ pub fn profile_get(state: &AppState) -> Profile {
                 let key = serde_json::to_value(k).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
                 (key, planned(k).min(left) as i64)
             })
+            .chain([("adults".into(), session::adults::new_words_left(&conn, &content) as i64)])
             .collect()
     };
     Profile {
@@ -223,6 +225,7 @@ pub fn profile_get(state: &AppState) -> Profile {
         new_words_by_kind: new_words,
         articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
         tricky_words: session::tricky::words(&conn, content.word_ids()).len() as i64,
+        adults_due: session::adults::due(&conn, &content) as i64,
         days_since_last_session: if sessions_total == 0 { -1 } else { days_since },
         sessions_total,
         badges_count,
@@ -970,7 +973,7 @@ pub fn story_get(state: &AppState, id: String) -> Result<Story, String> {
     Ok(Story {
         info: story.info(&content, &deck::card_ids(&conn), tenses::open(&conn), finished),
         paragraphs: story.text(&ids),
-        words: ids.values().filter_map(|id| content.word(*id)).map(|w| hit(&conn, &w)).collect(),
+        words: ids.values().filter_map(|id| content.word(*id)).map(|w| hit(&conn, &content, &w)).collect(),
         questions: story.questions.clone(),
         audio_available: state.tts.available(),
     })
@@ -1211,25 +1214,26 @@ pub fn placement_submit(
 /// returns: a caller that goes on to lock `user` must not hold it (the order
 /// is user, then content).
 fn in_content(state: &AppState, word_id: i64) -> bool {
-    state.content.locked().word_ids().contains(&word_id)
+    state.content.locked().has_word(word_id)
 }
 
-fn hit(conn: &Connection, w: &tilde_core::types::WordCard) -> WordHit {
+fn hit(conn: &Connection, content: &ContentDb, w: &tilde_core::types::WordCard) -> WordHit {
     let in_deck = conn
         .query_row("SELECT EXISTS(SELECT 1 FROM cards WHERE word_id = ?1)", [w.word_id], |r| r.get(0))
         .unwrap_or(false);
-    session::to_hit(w, deck::is_known(conn, w.word_id), in_deck, own::has_word(conn, w.word_id))
+    session::to_hit(w, deck::is_known(conn, w.word_id), in_deck, own::has_word(conn, w.word_id), content.is_adult(w.word_id))
 }
 
 pub fn word_search(state: &AppState, query: String, limit: i64) -> Vec<WordHit> {
     let words = state.content.locked().search(&query, limit);
     let conn = state.user.locked();
-    words.iter().map(|w| hit(&conn, w)).collect()
+    let content = state.content.locked();
+    words.iter().map(|w| hit(&conn, &content, w)).collect()
 }
 
 /// How many of a word's set phrases its card lists. "Hacer" and "dar" are in
 /// some thirty each; the commonest of them are enough to read.
-const MOST_PHRASES: i64 = 8;
+const MOST_PHRASES: usize = 8;
 
 /// The set phrases a search in Explorar finds, beside the words.
 pub fn phrase_search(state: &AppState, query: String, limit: i64) -> Vec<Phrase> {
@@ -1279,7 +1283,8 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
         })
         .collect();
     Some(WordDetail {
-        word: hit(&conn, &w),
+        word: hit(&conn, &content, &w),
+        adult_note: adults::note_on(&content, &w),
         audio_available: state.tts.available(),
         card,
         conjugations,
@@ -1318,7 +1323,8 @@ fn own_word(conn: &Connection, content: &ContentDb, own: own::Own) -> OwnWord {
     OwnWord {
         id: own.id,
         state: own.state(card.as_ref()),
-        word: own.word_id.and_then(|id| content.word(id)).map(|w| hit(conn, &w)),
+        adult: own.is_adult(content),
+        word: own.word_id.and_then(|id| content.word(id)).map(|w| hit(conn, content, &w)),
         added_at: own.added_ts as i64,
         es: own.es,
         en: own.en,
@@ -1331,7 +1337,7 @@ pub fn own_list(state: &AppState) -> Vec<OwnWord> {
     let content = state.content.locked();
     let mut all = own::list(&conn);
     // without its word there is nothing to show; it comes back with it
-    all.retain(|own| own.word_id.is_none_or(|word| content.word_ids().contains(&word)));
+    all.retain(|own| own.word_id.is_none_or(|word| content.has_word(word)));
     all.into_iter().map(|own| own_word(&conn, &content, own)).collect()
 }
 
@@ -1340,7 +1346,8 @@ pub fn own_lookup(state: &AppState, text: String) -> OwnLookup {
     let text = own::tidy(&text);
     let found = own::look_up(&state.content.locked(), &text);
     let conn = state.user.locked();
-    let hits = |words: Vec<tilde_core::types::WordCard>| words.iter().map(|w| hit(&conn, w)).collect::<Vec<_>>();
+    let content = state.content.locked();
+    let hits = |words: Vec<tilde_core::types::WordCard>| words.iter().map(|w| hit(&conn, &content, w)).collect::<Vec<_>>();
     let mut parts = hits(found.parts);
     parts.retain(|part| !part.in_deck);
     OwnLookup { text, words: hits(found.words), exact: found.exact, phrases: found.phrases, parts, meaning: found.meaning }
@@ -1459,7 +1466,7 @@ pub fn topic_get(state: &AppState, key: String) -> Result<TopicDetail, String> {
     let content = state.content.locked();
     let topic = topics::read(&content, &topics::Choice::read(&conn), |k| k == key).into_iter().next().ok_or(NO_TOPIC)?;
     let met = deck::card_ids(&conn);
-    let hits = |words: &[WordCard]| words.iter().map(|word| hit(&conn, word)).collect();
+    let hits = |words: &[WordCard]| words.iter().map(|word| hit(&conn, &content, word)).collect();
     Ok(TopicDetail { topic: topic_info(&topic, &met), words: hits(&topic.words), left_out: hits(&topic.left_out) })
 }
 
@@ -1611,13 +1618,10 @@ pub fn srt_import(state: &AppState, title: String, text: String) -> Result<Impor
 
     let mut top: Vec<(i64, i64)> = word_freq.into_iter().collect();
     top.sort_by_key(|(_, c)| std::cmp::Reverse(*c));
-    let top_cards: Vec<tilde_core::types::WordCard> = {
-        let content = state.content.locked();
-        top.iter().take(10).filter_map(|(wid, _)| content.word(*wid)).collect()
-    };
     let top_words: Vec<WordHit> = {
         let conn = state.user.locked();
-        top_cards.iter().map(|w| hit(&conn, w)).collect()
+        let content = state.content.locked();
+        top.iter().take(10).filter_map(|(wid, _)| content.word(*wid)).map(|w| hit(&conn, &content, &w)).collect()
     };
 
     Ok(ImportReport {

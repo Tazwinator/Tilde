@@ -1,6 +1,7 @@
 //! What a round offers to pick from, and the language its meanings are in.
 
 use super::shuffle;
+use crate::adults;
 use crate::content::{gloss_parts, ContentDb};
 use std::collections::HashSet;
 use tilde_core::types::WordCard;
@@ -72,9 +73,33 @@ pub(super) fn sound_key(word: &str) -> String {
 /// - meanings are all in one language, and where a Spanish definition is
 ///   shown, no word is offered that it defines too;
 /// - for a word that is only heard, nothing that sounds like it, or like
-///   another option.
+///   another option;
+/// - next to a word for adults, others of its kind, as far as there are any
+///   (`adults_like`): among harmless ones it would be no question.
 pub(super) fn options_for(content: &ContentDb, w: &WordCard, shown: Shown, definition_lang: &str) -> (Vec<String>, i32) {
-    options_from(w, content.distractor_candidates(w, 40), shown, definition_lang)
+    let mut candidates = adults_like(content, w);
+    candidates.extend(content.distractor_candidates(w, 40));
+    options_from(w, candidates, shown, definition_lang)
+}
+
+/// For a word that is only for adults, the others to offer as wrong answers,
+/// those of its own part of speech first. None that could stand for it, and
+/// no slur: nobody should be told that one is the wrong word here, as if there
+/// were a right place for it. Nothing for any other word.
+pub(super) fn adults_like(content: &ContentDb, w: &WordCard) -> Vec<WordCard> {
+    if !content.is_adult(w.word_id) {
+        return Vec::new();
+    }
+    let meanings = gloss_parts(w.gloss_en.as_deref());
+    let mut others = shuffle(content.adult_words());
+    others.retain(|other| {
+        other.word_id != w.word_id
+            && !adults::is_slur(&other.lemma)
+            && !adults::alike(&other.lemma, &w.lemma)
+            && gloss_parts(other.gloss_en.as_deref()).is_disjoint(&meanings)
+    });
+    others.sort_by_key(|other| other.pos != w.pos);
+    others
 }
 
 /// `options_for`, given the words to pick the wrong answers from, best first.

@@ -36,13 +36,17 @@ pub struct Profile {
     pub cefr_estimate: String,
     pub reviews_due: i64,
     /// New words each kind of session would introduce right now, keyed by
-    /// the session kind ("quick", "standard", "deep", "review_only").
+    /// the session kind ("quick", "standard", "deep", "review_only",
+    /// "adults").
     pub new_words_by_kind: std::collections::BTreeMap<String, i64>,
     /// Articles and set phrases to go over again: they have review dates of
     /// their own, which `reviews_due` doesn't count.
     pub articles_phrases_due: i64,
     /// Words the player keeps missing, as many as a session goes over.
     pub tricky_words: i64,
+    /// What there is to go over again in the sessions for adults. No other
+    /// number counts it.
+    pub adults_due: i64,
     pub days_since_last_session: i64,
     pub sessions_total: i64,
     pub badges_count: i64,
@@ -106,6 +110,8 @@ pub enum SessionKind {
     Speaking,
     /// The words the player keeps missing.
     TrickyWords,
+    /// The words and the sentences that are only for adults.
+    Adults,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,6 +147,8 @@ pub enum Round {
         own: bool,
         /// The topic that brought it, if one did: "🏠 En casa".
         topic: Option<Bilingual>,
+        /// For a word that is only for adults.
+        adult_note: Option<AdultNote>,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -313,7 +321,22 @@ pub enum Round {
         audio_base64: Option<String>,
         /// As in `Build`.
         phrase: Option<PhraseCard>,
+        /// As in `NewWord`.
+        adult_note: Option<AdultNote>,
     },
+}
+
+/// What to know about a word that is only for adults before saying it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdultNote {
+    /// How strong it is, from 1 to 3. 0 is no swear word at all ("orgasmo");
+    /// a slur has none.
+    pub strength: Option<u8>,
+    /// Who says it, and how it sounds.
+    pub text: Bilingual,
+    /// Of a slur, the people it hurts.
+    pub against: Option<Bilingual>,
 }
 
 /// What a question about grammar is about.
@@ -849,6 +872,8 @@ pub struct WordHit {
     pub in_deck: bool,
     /// It is among the words the player typed in ("Mis palabras").
     pub own: bool,
+    /// It is only for adults: it comes up in their sessions, and in no other.
+    pub adult: bool,
 }
 
 /// Something the player heard and typed in: a word of the dictionary, or a
@@ -864,6 +889,8 @@ pub struct OwnWord {
     pub en: Option<String>,
     pub word: Option<WordHit>,
     pub state: OwnState,
+    /// It is only for adults, and comes up in their sessions.
+    pub adult: bool,
     pub added_at: i64,
 }
 
@@ -960,6 +987,8 @@ pub struct ConjRow {
 #[serde(rename_all = "camelCase")]
 pub struct WordDetail {
     pub word: WordHit,
+    /// As on the word's card in a session.
+    pub adult_note: Option<AdultNote>,
     pub audio_available: bool,
     pub card: Option<CardStateInfo>,
     pub conjugations: Option<Vec<ConjRow>>,
