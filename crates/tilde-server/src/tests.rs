@@ -4,6 +4,7 @@
 use super::*;
 use axum::http::Request as HttpRequest;
 use http_body_util::BodyExt;
+use std::future::IntoFuture;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 use std::sync::atomic::AtomicUsize;
@@ -100,7 +101,28 @@ async fn commands_answer_as_they_do_on_the_desktop() {
     let bad = site.call("backup_import", serde_json::json!({ "bytes": [1, 2, 3] })).await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(bad.json().is_string());
-    assert_eq!(site.call("no_such_command", Value::Null).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(site.call("no_such_command", serde_json::json!({})).await.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn arguments_come_by_name_and_no_deeper_than_they_can_be_read() {
+    let site = site(None);
+    // a list would be taken in order, past what `refuse` looks at
+    for body in [serde_json::json!([]), serde_json::json!(["hablar", 1]), "hablar".into(), Value::Null] {
+        assert_eq!(site.call("word_search", body.clone()).await.status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    // RUSTSEC-2026-0650: serde_json before 1.0.157 follows this one until the
+    // stack is full, which ends the whole server (and this test with it)
+    let mut nested = "1".to_string();
+    for _ in 0..400 {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    for body in [format!(r#"{{"query":{nested},"limit":1}}"#), nested] {
+        let request = HttpRequest::post("/api/word_search").header(header::CONTENT_TYPE, "application/json");
+        let answer = site.ask(request.body(Body::from(body)).unwrap()).await;
+        assert!(answer.status.is_client_error(), "{}", answer.status);
+    }
 }
 
 #[tokio::test]
@@ -120,6 +142,30 @@ async fn another_web_page_cannot_give_commands() {
     let ask = HttpRequest::options("/api/progress_reset").header(header::ORIGIN, "https://elsewhere.example");
     let answer = site.ask(ask.body(Body::empty()).unwrap()).await;
     assert!(!answer.headers.contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN));
+}
+
+#[tokio::test]
+async fn no_page_can_show_tilde_inside_itself() {
+    for password in [None, Some("sésamo")] {
+        let site = site(password);
+        // each kind of answer, those without the password and the errors too
+        for path in [
+            "/",
+            "/settings",
+            "/_app/version.json",
+            "/_app/immutable/app.abc.js",
+            "/_app/gone.js",
+            "/api/backup_download?path=x",
+            "/healthz",
+            "/manifest.webmanifest",
+            "/icons/192.png",
+            "/icons/gone.png",
+        ] {
+            let answer = site.get(path).await;
+            assert_eq!(answer.headers[header::CONTENT_SECURITY_POLICY], "frame-ancestors 'none'", "{path}: {}", answer.status);
+            assert_eq!(answer.headers[header::X_FRAME_OPTIONS], "DENY", "{path}: {}", answer.status);
+        }
+    }
 }
 
 #[tokio::test]
@@ -165,6 +211,10 @@ async fn an_update_reaches_browsers() {
     // pieces are kept for good
     let piece = site.get("/_app/immutable/app.abc.js").await;
     assert_eq!((piece.body.as_str(), piece.cache()), ("a piece", "max-age=31536000, immutable"));
+    // also when a browser asks whether the one it has is still good
+    let again = HttpRequest::get("/_app/immutable/app.abc.js").header(header::IF_MODIFIED_SINCE, &piece.headers[header::LAST_MODIFIED]);
+    let same = site.ask(again.body(Body::empty()).unwrap()).await;
+    assert_eq!((same.status, same.cache()), (StatusCode::NOT_MODIFIED, "max-age=31536000, immutable"));
     // and a piece of an older version is gone, not index.html, nor remembered as gone
     let gone = site.get("/_app/immutable/app.old.js").await;
     assert_eq!((gone.status, gone.cache()), (StatusCode::NOT_FOUND, "no-store"));
@@ -213,6 +263,29 @@ async fn only_backups_in_the_folder_can_be_fetched_or_restored() {
         assert_eq!(site.get(&format!("/api/backup_download?path={path}")).await.status, StatusCode::NOT_FOUND, "{path}");
         let restored = site.call("backup_restore", serde_json::json!({ "path": path })).await;
         assert_eq!(restored.status, StatusCode::UNPROCESSABLE_ENTITY, "{path}");
+        // nor by leaving out what the path is called
+        assert_eq!(site.call("backup_restore", serde_json::json!([path])).await.status, StatusCode::BAD_REQUEST, "{path}");
+    }
+    for args in [serde_json::json!({}), serde_json::json!({ "path": null }), serde_json::json!({ "path": [path] })] {
+        let restored = site.call("backup_restore", args).await;
+        assert_eq!((restored.status, restored.json().as_str()), (StatusCode::UNPROCESSABLE_ENTITY, Some("No existe esa copia.")));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_health_check_finds_the_server_where_it_listens() {
+    let site = site(None);
+    // whatever listening takes: a number, any address, and a name
+    for host in ["127.0.0.1", "0.0.0.0", "localhost"] {
+        let listener = tokio::net::TcpListener::bind((host, 0)).await.unwrap();
+        let addr = format!("{host}:{}", listener.local_addr().unwrap().port());
+        let server = tokio::spawn(axum::serve(listener, site.app.clone()).into_future());
+        let asked = addr.clone();
+        let answer = tokio::task::spawn_blocking(move || healthcheck(&asked)).await.unwrap();
+        assert!(answer.as_ref().is_ok_and(|a| a.contains("abc123")), "{addr}: {answer:?}");
+        server.abort();
+        let _ = server.await;
+        assert!(tokio::task::spawn_blocking(move || healthcheck(&addr)).await.unwrap().is_err(), "nobody is there any more");
     }
 }
 

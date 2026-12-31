@@ -305,19 +305,19 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       }
     }
 
-    if (left || failure) {
+    if (left || failure || !s) {
       // nobody will play this session: don't leave it open in the backend
       if (s) {
         const id = s.sessionId;
         void attempt(() => api.finishSession(id)).catch(() => {});
       }
-      if (!left && failure) {
-        deps.reportError(failure.reason);
+      if (!left) {
+        // no session is a failure too, or "Preparando la mesa…" would stay for ever
+        deps.reportError(failure ? failure.reason : new Error("Tilde no ha preparado la sesión."));
         view.phase = "error";
       }
       return;
     }
-    if (!s) return;
 
     session = s;
     view.kind = kind;
