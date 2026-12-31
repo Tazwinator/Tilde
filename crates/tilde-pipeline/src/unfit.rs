@@ -222,7 +222,7 @@ pub fn is_rude(gloss: &str) -> bool {
         .into_iter()
         .any(|terms| terms.find(&way).is_some())
     };
-    ways.next().is_some_and(&rude) && ways.all(rude)
+    ways.next().is_some_and(rude) && ways.all(rude)
 }
 
 #[cfg(test)]
