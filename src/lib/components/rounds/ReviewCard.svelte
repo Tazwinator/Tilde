@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import type { Round } from "$lib/contract";
@@ -61,10 +62,10 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Repaso flash 🔁<En text="Flash card" /></h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold short:mb-4 phone:mb-4 phone:text-2xl">Repaso flash 🔁<En text="Flash card" /></h1>
 
   <button
-    class="@container card pressable block w-full p-10 text-center phone:p-5"
+    class="@container card pressable block w-full p-10 text-center short:p-6 phone:p-5"
     onclick={flip}
     disabled={flipped}
     aria-label={flipped ? round.en : "Revelar significado"}
@@ -96,8 +97,12 @@
     {/if}
   </button>
 
+  {#if flipped && round.adultNote}
+    <AdultNoteCard note={round.adultNote} class="anim-rise mt-4 short:mt-3" />
+  {/if}
+
   {#if flipped}
-    <div class="anim-rise mt-6">
+    <div class="anim-rise mt-6 short:mt-4">
       <p class="mb-3 text-center text-base text-white/50">
         Sé honesto: tu memoria decide cuándo volver a verla 🧠
         <En text="Be honest: your memory decides when you see it again" />

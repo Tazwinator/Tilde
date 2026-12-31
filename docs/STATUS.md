@@ -13,7 +13,8 @@ sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
 keep being missed. What the player hears and types in joins the sessions
 ("Mis palabras"), and topics bring the words they care about forward. Multiple
-choice gives way to writing as a word sticks. Home starts with what the player
+choice gives way to writing as a word sticks. Rude words are taught too, in
+sessions of their own ("Tacos y palabrotas"). Home starts with what the player
 can do and what has stuck, not with the level, and each level brings an
 expression from Spain. There are grammar lessons and mini stories, and of each
 only the first is written: the plan has two stories for each of the three
@@ -235,6 +236,15 @@ are as they are.
   of a topic, or it would start with nothing of its own. *sed* (thirst) is in
   none: the dictionary takes it for a form of *ser*, which is for the next
   rebuild to mend.
+- **No word is blocked, and rude ones keep to their own sessions.** Whoever
+  learns Spanish will hear them, and wants to know how strong they are before
+  repeating one. The sessions for adults have the rude words and the rude
+  sentences, and nothing of theirs is anywhere else, Home's numbers included.
+  There is no switch: the card is one among others, and ignoring it is enough.
+- **Slurs are explained and not practised.** They are in films and in the
+  street, so the player should understand them and know who they hurt. Nobody
+  needs to be able to say one, so none is ever written, spoken or shown in a
+  sentence.
 - **Nothing asks for more words.** An empty list says that there is no hurry.
   There is no goal, no count of days, and the one badge is for the first
   word. Something can be on the list without a meaning for as long as they
@@ -378,8 +388,9 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 - Typing "ESTÁ" in Explorar lists *esta* before *estar*.
 - In "Español primero", two definitions can both sound right when one is
   generic (*que* is "Nexo gramatical para unir una oración con otra").
-- 17 words flagged vulgar among the 3,000 commonest were left out of the
-  hand review of glosses and definitions.
+- The rude words were left out of the hand review of glosses and definitions,
+  so a few say too little (*joder* is "to annoy" first). Their notes in
+  `adults.txt` say what they are used for, until the next rebuild mends it.
 - Glosses past rank 5,000 were read quickly rather than one by one, and
   Spanish definitions past rank 3,000 only where the gloss was written by
   hand. Expect a few that miss the everyday word.

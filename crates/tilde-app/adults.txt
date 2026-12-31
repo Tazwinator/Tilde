@@ -1,0 +1,295 @@
+# What there is to say about the words that only come up in the sessions for
+# adults: how strong each one is, who says it, and who a slur hurts. How this
+# file is written: see crates/tilde-app/src/adults.rs. A word that the word
+# database doesn't mark (yet, or any more) may stand here; one that it marks
+# must.
+
+## mierda 2 damn
+Se dice a todas horas: cuando algo sale mal, y de algo muy malo. Fuerte, pero muy normal entre amigos.
+= People say it all the time: when something goes wrong, and of anything really bad. Strong, but very normal among friends.
+
+## joder 2 damn sex
+En España es casi una coma: sirve para el enfado, la sorpresa y la alegría. Con tu jefe, mejor no.
+= In Spain it is almost a comma: it does for anger, surprise and joy. Better not with your boss.
+
+## puto 3 fucking insult woman
+Delante de una palabra le da fuerza: «el puto coche». De una persona es un insulto muy feo.
+= Before a word it adds force: “the fucking car”. Of a person it is a very nasty insult.
+
+## cabrón 2 insult
+Un insulto fuerte. Pero entre amigos, y con una sonrisa, puede ser cariño. Espera a que te lo digan ellos.
+= A strong insult. But among friends, and with a smile, it can be affection. Wait until they say it to you.
+
+## coño 2 damn vulva
+En España sale sola cuando algo te sorprende. También es la palabra vulgar para la vulva. Y fíjate: es masculino, «el coño».
+= In Spain it just slips out when something surprises you. It is also the vulgar word for the vulva. And look: it is masculine, «el coño».
+
+## cagar 2 mess
+Vulgar, pero muy normal. Con «me cago en…» empiezan mil enfados: «¡Me cago en la leche!».
+= Vulgar, but very common. A thousand rants start with «me cago en…» (“I shit on…”): «¡Me cago en la leche!» (“I shit in the milk!”).
+
+## carajo 2 damn
+Se dice más en América que en España. Aquí se oye sobre todo «¡Vete al carajo!» y «me importa un carajo».
+= Said more in Latin America than in Spain. Here you mostly hear “Go to hell!” and “I don't give a damn”.
+
+## hostia 2 damn
+Es el pan de la misa, y una palabrota muy de España. «¡Hostia!» es sorpresa, «una hostia» es un golpe y «la hostia» es algo genial.
+= It is the bread at mass, and a swear word very much from Spain. «¡Hostia!» is surprise, «una hostia» is a smack, and «la hostia» is something brilliant.
+
+## jodido 2 fucking
+Si estás jodido, estás mal. Si algo es jodido, es difícil. Y delante de una palabra es puro enfado.
+= If you are «jodido», you are in a bad way. If something is, it is hard. And before a word it is pure anger.
+
+## cojones 2 damn
+Son los testículos, y también el valor: «tener cojones». «¿Qué cojones es eso?» es puro enfado.
+= The balls, and courage too: «tener cojones» is to have guts. «¿Qué cojones es eso?» (“What the fuck is that?”) is pure anger.
+
+## follar 3 sex
+Es el sexo, sin adornos. En España es la palabra normal entre amigos; en América casi no se usa.
+= It is sex, with no frills. In Spain it is the usual word among friends; in Latin America people hardly use it.
+
+## gilipollas 2 insult
+El insulto más español: fuera de España casi nadie lo dice. No cambia: «un gilipollas», «dos gilipollas».
+= The most Spanish insult there is: outside Spain hardly anybody says it. It never changes: one «gilipollas», two «gilipollas».
+
+## pendejo 2 insult
+Es de América, sobre todo de México. En España se entiende, pero suena a película.
+= It is Latin American, Mexican above all. In Spain people understand it, but it sounds like something from a film.
+
+## polla 3 penis
+En España es el pene. Y fíjate: es femenino, «la polla». Algo que es «la polla» es genial.
+= In Spain it is the penis. And look: it is feminine, «la polla». Something that is «la polla» is brilliant.
+
+## huevón 2 insult
+Es de América. Según el país, es un vago, un tonto o un buen amigo.
+= It is Latin American. Depending on the country, it is a lazy person, an idiot or a good mate.
+
+## verga 3 penis damn
+Es de América, sobre todo de México. En España se entiende, pero se dice «polla».
+= It is Latin American, Mexican above all. In Spain people understand it, but they say «polla».
+
+## vergas 3 damn penis
+Es de México: «¿Qué vergas quieres?». En España dicen «¿Qué cojones quieres?».
+= It is Mexican: “What the fuck do you want?”. In Spain they say «¿Qué cojones quieres?».
+
+## jodidamente 2 fucking
+Viene de las películas inglesas traducidas: «jodidamente bueno». En la calle se dice «de puta madre».
+= It comes from English films dubbed into Spanish: “fucking good”. In the street people say «de puta madre».
+
+## cagado 2 scared
+«Estar cagado» es tener mucho miedo. Se dice mucho «cagado de miedo».
+= «Estar cagado» is to be really scared. «Cagado de miedo» (“shit-scared”) is very common.
+
+## gilipollez 2 nonsense
+Lo que dice o hace un gilipollas: una tontería, pero dicho con más fuerza.
+= What a «gilipollas» says or does: nonsense, only put more strongly.
+
+## chingar 3 sex mess
+Es la gran palabrota de México, con mil usos. En España no se dice.
+= Mexico's great swear word, with a thousand uses. In Spain people don't say it.
+
+## chingado 3 fucking damn
+Es de México. «¿Qué chingados…?» es como «¿Qué cojones…?» en España.
+= It is Mexican. «¿Qué chingados…?» is what «¿Qué cojones…?» is in Spain.
+
+## cojonudo 1
+Viene de «cojones», pero es algo buenísimo: «un plan cojonudo».
+= It comes from «cojones» (balls), but it is something really good: “a bloody brilliant plan”.
+
+## acojonar 2 scared
+Dar mucho miedo. «Estoy acojonado» es «tengo muchísimo miedo». Muy de España.
+= To scare somebody a lot. «Estoy acojonado» is “I'm scared stiff”. Very much from Spain.
+
+## toto 2 vulva
+Una palabra vulgar para la vulva. Se oye en algunas zonas, sobre todo en el sur.
+= A vulgar word for the vulva. You hear it in some areas, mostly in the south.
+
+## coñazo 2
+Una cosa o una persona muy aburrida: «¡Qué coñazo de película!». Viene de «coño», pero no suena tan fuerte.
+= A thing or a person that bores you to death: “What a bloody boring film!”. It comes from «coño», but it doesn't sound as strong.
+
+## pendejada 2 nonsense
+Lo que hace un pendejo: una tontería. Es de América; en España se dice «gilipollez».
+= What a «pendejo» does: something stupid. It is Latin American; in Spain people say «gilipollez».
+
+## puta 3 woman
+Un insulto muy fuerte contra una mujer. Pero «de puta madre» es genial, y «ni puta idea» es que no sabes nada.
+= A very strong insult to a woman. But «de puta madre» is brilliant, and «ni puta idea» is “no fucking idea”.
+
+## lameculos 2
+Quien dice que sí a todo para gustar a su jefe. No cambia: «un lameculos», «dos lameculos».
+= Somebody who says yes to everything to please their boss. It never changes: one «lameculos», two «lameculos».
+
+## mamada 3
+Es sexo oral a un hombre. En México también es una tontería: «¡No digas mamadas!».
+= It is oral sex on a man. In Mexico it is also nonsense: «¡No digas mamadas!» (“Don't talk crap!”).
+
+## chocho 2 vulva
+En España, una palabra vulgar para la vulva. «Un viejo chocho» es otra cosa: alguien mayor que ya no piensa con claridad.
+= In Spain, a vulgar word for the vulva. «Un viejo chocho» is something else: an old man who is losing his marbles.
+
+## folla 3 sex
+Casi siempre es una forma de «follar». En Granada, «mala follá» es el mal humor famoso de la ciudad.
+= Nearly always a form of «follar». In Granada, «mala follá» is the city's famous grumpy humour.
+
+## cagarla 2 mess
+Hacer algo mal, y mucho: «La he cagado». Ojo: el «la» siempre está ahí.
+= To get something wrong, badly: “I've screwed up”. Mind the «la»: it is always there.
+
+## mamón 2 insult
+En España es un insulto, más o menos como «cabrón». En México es alguien muy creído.
+= In Spain it is an insult, much like «cabrón». In Mexico it is somebody who is full of themselves.
+
+## pajero 2 insult solo
+Viene de «paja», que es masturbarse. Por eso el coche Mitsubishi Pajero se llama Montero en España.
+= It comes from «paja» (a wank). That is why the Mitsubishi Pajero is sold as the Montero in Spain.
+
+## putada 2
+Algo muy injusto, o muy mala suerte. «¡Qué putada!» se le dice a un amigo para darle ánimos.
+= Something really unfair, or rotten luck. «¡Qué putada!» (“That sucks!”) is what you say to a friend to cheer them up.
+
+## pinche 2 fucking
+En México es como «puto»: «el pinche coche». En España, un pinche es alguien que ayuda en la cocina.
+= In Mexico it is “fucking”: «el pinche coche». In Spain, a «pinche» is a kitchen hand.
+
+## cachondo 2
+«Soy un cachondo» es que haces reír. «Estoy cachondo» es que tienes ganas de sexo. ¡No los mezcles!
+= «Soy un cachondo» is that you are a laugh. «Estoy cachondo» is that you are horny. Don't mix them up!
+
+## orgasmo 0
+No es una palabrota: es la palabra normal, también para un médico.
+= Not a swear word: it is the ordinary one, for a doctor too.
+
+## masturbar 0 solo
+La palabra normal, casi siempre como «masturbarse». Entre amigos se dice «hacerse una paja».
+= The ordinary word, nearly always as «masturbarse». Friends say «hacerse una paja» (“to have a wank”).
+
+## masturbación 0 solo
+La palabra normal: la del médico y la de los libros.
+= The ordinary word: the one doctors and books use.
+
+## orgía 0
+Una fiesta con sexo entre muchos. También se usa en broma: «una orgía de queso».
+= A party with sex among many. It is used as a joke too: “an orgy of cheese”.
+
+## anal 0
+La palabra normal, también para un médico. No cambia con «el» y «la»: «sexo anal», «zona anal».
+= The ordinary word, for a doctor too. It is the same with «el» and «la»: «sexo anal», «zona anal».
+
+## coito 0 sex
+Muy formal: la usan los médicos y los libros. En un bar no la dice nadie.
+= Very formal: doctors and books use it. Nobody says it in a bar.
+
+## semen 0
+La palabra normal, la del médico. La vulgar en España es «leche», así que cuidado con las bromas en el desayuno.
+= The ordinary word, the doctor's. The vulgar one in Spain is «leche» (milk), so watch out for jokes at breakfast.
+
+## erección 0
+La palabra normal, y muy formal. Cuidado con las letras: «elección» es votar.
+= The ordinary word, and a very formal one. Mind the letters: «elección» is an election.
+
+## porno 0 porn
+Es «pornografía», más corto. Pero este es masculino: «el porno».
+= It is «pornografía», only shorter. But this one is masculine: «el porno».
+
+## pornografía 0 porn
+La palabra completa y seria. En la calle se dice «el porno».
+= The whole, serious word. In the street people say «el porno».
+
+## pornográfico 0 porn
+Es lo que tiene que ver con la pornografía: «una película pornográfica».
+= It is whatever has to do with pornography: “a pornographic film”.
+
+## vibrador 0
+Un juguete sexual. No es una palabrota, así que se puede decir en la tienda.
+= A sex toy. It is not a swear word, so you can say it in the shop.
+
+## maricón slur gay
+Lo oirás en películas y en la calle, y hace mucho daño. Algunos hombres gays lo usan entre ellos. Tú no lo digas.
+= You will hear it in films and in the street, and it hurts a lot. Some gay men use it among themselves. Don't say it yourself.
+! los hombres gays
+= gay men
+
+## marica slur gay
+Es como «maricón», más corto, y hace el mismo daño. En Colombia es otra cosa: allí se llaman así los amigos.
+= It is like «maricón», only shorter, and it hurts just as much. Colombia is another story: friends call each other that there.
+! los hombres gays
+= gay men
+
+## nenaza slur gay
+Se le dice a un hombre que llora o que tiene miedo, como si parecer una mujer fuera algo malo.
+= Said to a man who cries or is scared, as if being like a woman were a bad thing.
+! las mujeres y los hombres sensibles
+= women, and men who show their feelings
+
+## negrata slur
+Un insulto racista. En las películas es la traducción de la peor palabra racista del inglés.
+= A racist insult. In films it is how the worst racist word in English is translated.
+! las personas negras
+= Black people
+
+## subnormal slur insult
+Se oye mucho en lugar de «idiota», pero es un insulto a las personas con discapacidad intelectual.
+= You often hear it in place of “idiot”, but it is an insult to people with learning disabilities.
+! las personas con discapacidad intelectual
+= people with learning disabilities
+
+## retardado slur insult
+Es como «subnormal». Se dice más en América; en España se oye «retrasado», que hace el mismo daño.
+= It is like «subnormal». It is said more in Latin America; in Spain you hear «retrasado», which hurts just as much.
+! las personas con discapacidad intelectual
+= people with learning disabilities
+
+## zorra slur woman
+Es un animal, la hembra del zorro. De una mujer es un insulto muy fuerte. En 2024, España llevó a Eurovisión una canción que se llama así, para quitarle fuerza.
+= It is an animal, the vixen. Of a woman it is a very strong insult. In 2024 Spain took a song with that name to Eurovision, to take the sting out of it.
+! las mujeres
+= women
+
+## golfa slur woman
+Es un insulto por su vida sexual. «Un golfo», de un hombre, es solo alguien que sale mucho de fiesta. No es justo, ¿verdad?
+= It is an insult about her sex life. «Un golfo», of a man, is just somebody who goes out a lot. Not fair, is it?
+! las mujeres
+= women
+
+## fulana slur woman
+«Fulano» es una persona cualquiera, de la que no dices el nombre. Pero «una fulana» es un insulto: una prostituta.
+= «Fulano» is just anybody, what's-his-name. But «una fulana» is an insult: a prostitute.
+! las mujeres
+= women
+
+## furcia slur woman
+Un insulto antiguo: una prostituta. Hoy se oye poco, más en libros y películas.
+= An old-fashioned insult: a prostitute. You don't hear it much today, more in books and films.
+! las mujeres
+= women
+
+## mujerzuela slur woman
+Un insulto antiguo, de libro o de telenovela. Dice que una mujer vale poco por su vida sexual.
+= An old insult, out of a book or a soap opera. It says that a woman is worth little because of her sex life.
+! las mujeres
+= women
+
+## culo 1
+En España lo dice todo el mundo, también los niños. No es tan fuerte como en inglés.
+= Everybody in Spain says it, children too. It isn't as strong as in English: more “bum” than “arse”.
+
+## imbécil 1 insult
+Un insulto de toda la vida: alguien tonto, o que se porta muy mal.
+= An insult as old as time: somebody stupid, or who behaves very badly.
+
+## capullo 2 insult
+Es una flor que todavía no se ha abierto. De una persona es un insulto: alguien que te hace una mala jugada.
+= It is a flower that hasn't opened yet. Of a person it is an insult: somebody who plays you a dirty trick.
+
+## teta 1
+Muy normal entre amigos. Más fino es «pecho». Y «dar la teta» a un bebé no tiene nada de malo.
+= Very normal among friends. «Pecho» is more polite. And there is nothing rude about «dar la teta», to breastfeed a baby.
+
+## mear 1
+Es como «hacer pis», pero menos fino. «Me meo de risa» es que te ríes muchísimo.
+= It is like «hacer pis» (to have a wee), only less polite. «Me meo de risa» is that you are laughing your head off.
+
+## peer 1
+Casi siempre es «peerse». Se dice más «tirarse un pedo».
+= Nearly always «peerse». People say «tirarse un pedo» (to let one off) more.

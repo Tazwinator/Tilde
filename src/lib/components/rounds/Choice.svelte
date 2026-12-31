@@ -21,12 +21,13 @@
   } = $props();
 
   let chosen = $state<number | null>(null);
+  // what is asked about is a whole sentence, which stands on its own
+  const isSentence = $derived(round.grammar !== null || (round.wordId === 0 && round.phrase === null));
   const answerText = $derived(round.options[round.answerIndex]);
   const question = $derived.by((): Bilingual => {
     const { prompt } = round;
     if (round.promptLang === "es") {
-      // a whole sentence stands below
-      if (round.grammar) return { es: "¿Qué significa?", en: "What does it mean?" };
+      if (isSentence) return { es: "¿Qué significa?", en: "What does it mean?" };
       return { es: `¿Qué significa «${prompt}»?`, en: `What does «${prompt}» mean?` };
     }
     // the prompt is a Spanish definition, but a phrase's meaning is always in English
@@ -63,7 +64,7 @@
 
 <div class="mx-auto max-w-xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{question.es}<En text={question.en} /></h1>
-  {#if round.grammar}
+  {#if isSentence}
     <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed phone:mb-4 phone:p-4 phone:text-xl">{round.prompt}</p>
   {/if}
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">

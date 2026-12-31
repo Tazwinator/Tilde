@@ -1,7 +1,10 @@
 <script lang="ts">
   import { slide } from "svelte/transition";
+  import { ONLY_THERE } from "$lib/adults";
   import { api } from "$lib/api";
+  import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import type { OwnAdded, OwnWord, WordDetail } from "$lib/contract";
   import { fitWord, glossText } from "$lib/defs";
   import { motion } from "$lib/motion";
@@ -93,7 +96,11 @@
       <span class="fit-word text-xl font-extrabold" style={fitWord(es)}>
         {#if own.word?.article}<span class="text-white/45">{own.word.article}</span>{" "}{/if}{es}
       </span>
-      {#if gloss}<span class="block text-base text-white/60 {open ? '' : 'truncate'}">{gloss}</span>{/if}
+      {#if gloss || own.adult}
+        <span class="block text-base text-white/60 {open ? '' : 'truncate'}">
+          {#if own.adult}<span class="font-bold text-coral-500">+18</span>{/if}{#if own.adult && gloss}{" · "}{/if}{gloss}
+        </span>
+      {/if}
     </span>
     <span class="shrink-0 rounded-full px-2.5 py-0.5 text-right text-sm font-bold {look.style}">
       {look.label}
@@ -154,6 +161,11 @@
         {#if example}
           <p class="mt-1 text-lg italic text-white/85 [overflow-wrap:anywhere]">"{example.es}"</p>
           {#if example.en}<p class="text-base text-white/55">{example.en}</p>{/if}
+        {/if}
+        {#if detail?.adultNote}
+          <AdultNoteCard note={detail.adultNote} away class="mt-3" />
+        {:else if own.adult && !own.word}
+          <p class="mt-1 text-base"><English text={ONLY_THERE} class="text-white/50" /></p>
         {/if}
         <div class="mt-3 flex flex-wrap gap-2">
           <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={() => void api.speak(es)}>

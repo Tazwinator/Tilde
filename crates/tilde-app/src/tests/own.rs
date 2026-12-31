@@ -37,7 +37,7 @@ pub(super) fn knows(app: &TestApp, n: usize) {
 }
 
 /// As if everything so far had happened this many days earlier.
-fn days_pass(app: &TestApp, days: f64) {
+pub(super) fn days_pass(app: &TestApp, days: f64) {
     let s = days * 86400.0;
     user(app, |conn| {
         for table in ["cards", "items"] {

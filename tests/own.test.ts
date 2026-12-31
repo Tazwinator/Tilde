@@ -25,6 +25,7 @@ test("a text is on the list however it is typed", () => {
 
 test("only what has a meaning and has not come up yet waits", () => {
   assert.equal(waiting([word("ir"), text("a"), text("b", "no_meaning"), text("c", "learning"), text("d", "known")]), 2);
+  assert.equal(waiting([word("ir"), { ...word("joder"), adult: true }]), 1);
 });
 
 test("a text can be kept unless the dictionary has it as a set phrase", () => {

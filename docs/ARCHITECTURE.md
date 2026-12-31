@@ -35,6 +35,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  topics.rs   topics to pick       (word lists in topics/) │
  │  progress.rs what the player can do, and what has stuck   │
  │  gifts.rs    what each level brings                       │
+ │  adults.rs   what is only for adults  (notes: adults.txt) │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -59,6 +60,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-app/topics/` | The words of the topics, a text file each |
 | `crates/tilde-app/situations.txt` | The everyday situations a player can have the words for, with a few sentences each |
 | `crates/tilde-app/gifts.txt` | What each new level brings: an expression used in Spain |
+| `crates/tilde-app/adults.txt` | What to know about each word that is only for adults: how strong it is, who says it, who a slur hurts |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
@@ -195,13 +197,13 @@ kept on a release page and bundled as a Tauri resource. Its schema version
 
 | Table | Holds |
 | --- | --- |
-| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, for a noun its `gender` and the `article` it is learned with ("el agua" is feminine), the pronunciation in Spain (`ipa`), and the flags `region` (`latam`: used only outside Spain) and `register` (`vulgar`) |
+| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, for a noun its `gender` and the `article` it is learned with ("el agua" is feminine), the pronunciation in Spain (`ipa`), and the flags `region` (`latam`: used only outside Spain) and `register` (`vulgar`, or `slur` for an insult to a group of people): what has one is only for [adults](#what-is-only-for-adults) |
 | `forms` | Every written form and the lemma it belongs to, with a tag (`plural`, `participio`, `tense\|person`) |
 | `form_keys` | The search key of every form that has an accent or an ñ, so that a search typed without them finds its word |
 | `conjugations` | Verb tables from Wiktionary: `(word_id, tense, person) → form` |
-| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does) |
+| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does). A build may mark a sentence with a `register` of its own |
 | `synonyms` | Words that mean the same, each under the part of the gloss it shares (*pasar* is *ocurrir* in "to happen" only) |
-| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with |
+| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with. They may have a `register` too |
 | `meta` | Schema version, build time, counts, attribution text and the sha256 of each source |
 
 **Word ids.** A word's `id` is not its rank. It is the same in every build
@@ -210,7 +212,8 @@ player's cards are keyed by it. A rebuild can still drop a word. Its card
 then stays in the user database, untouched, and works again if the word
 returns; meanwhile it is neither served, counted nor reset. `ContentDb`
 reads the set of ids once (`word_ids`), and whatever feeds sessions and
-numbers in `deck.rs` takes that set and filters by it.
+numbers in `deck.rs` takes that set and filters by it. The words that are only
+for adults are not in it: they are in a set of their own (`adult_ids`).
 
 `content.rs` wraps the queries:
 
@@ -224,8 +227,10 @@ numbers in `deck.rs` takes that set and filters by it.
   that have it as typed come before those that have it with other accents.
 - **What may be taught.** One SQL condition, `TEACHABLE`, says which words
   may be introduced, placed by or offered as wrong answers: those with a
-  gloss that are flagged neither vulgar nor Latin-American. `new_candidates`
+  gloss that have neither a `register` nor a `region`. `new_candidates`
   gives the commonest of them that the player has no card for.
+  `TEACHABLE_TO_ADULTS` is the same for the words of the
+  [sessions for adults](#what-is-only-for-adults).
 - **Wrong answers.** `distractor_candidates` gives teachable words with no
   meaning in common with the answer, its own part of speech first, the
   nearest in frequency first. `similar_words` keeps to the answer's part of
@@ -312,6 +317,8 @@ when the next session ends.
      player keeps missing: a few cards, a question about each of those
      words, the next few, and at the end each word once more in another way.
      A word that has stuck before is asked to be picked once and written once.
+   - `adults::rounds` ("Tacos y palabrotas") is about what is only for adults,
+     and nothing else is: see [below](#what-is-only-for-adults).
    - `gen_speaking` (Hablar) is eight sentences to say aloud: up to four of
      the player's own, and the rest on the words they know best. Without a
      speech engine it has no rounds.
@@ -519,6 +526,45 @@ exist, and the Spanish keeps to the 1,500 commonest words and the tenses
 that are open. It can't tell whether a rule is true: a lesson's rules are
 compared with two published grammars, and somebody who hasn't seen the key
 answers its questions, before it goes in.
+
+### What is only for adults
+
+No word is left out of Tilde for being rude. The words that the dictionary
+marks (`words.register`) have sessions of their own, `SessionKind::Adults`, and
+come up in no others. A card on Home starts one, and nothing asks for it.
+
+- **What it is.** Every word with a `register`, whatever it says there; the
+  sentences and set phrases with one; those linked to such a word; and those
+  with a token that only such a word explains. The player's own texts count
+  by their words (`adults::is_text`). A `content.db` without the columns on
+  `sentences` and `phrases` has nothing marked there. Sentences on horrific
+  subjects are not in this group: the pipeline leaves them out.
+- **How it stays apart.** `ContentDb::word_ids` doesn't have these words, so
+  no session, no number and no badge does. A `Reader` made with `new` takes
+  such a sentence for one that nobody can read, even for a player who has met
+  every word in it. `GenCtx` is made for one side or the other, and `Mine`,
+  the topics and the set phrases follow it. A new session or screen gets this
+  for free if it takes its words from `word_ids` and its sentences from a
+  `Reader`; one that asks SQL for either has to leave them out itself.
+- **A session** (`session/adults.rs`) has up to three new words, the player's
+  own first and then the commonest; what is due; a few games up the same
+  ladder; a sentence to say; and three rude sentences with four translations
+  to choose from. Those are for fun and grade nothing (`Round::Choice` with
+  `word_id` 0). The sentence on a card need not be readable, unlike anywhere
+  else: its English stands beside it, and a beginner would have none.
+- **The wrong answers are rude too** (`options::adults_like`), or it would be no
+  question. Words that could stand for each other (*mierda*, *joder*, *hostia*)
+  are in one group in `adults.txt` and never next to each other.
+- **A slur is taught to be understood.** Its card says who it hurts. It is
+  asked for its meaning and comes back as a review card, and that is all: it
+  is never written, spoken, matched, offered as an answer or shown in a
+  sentence. They come after all the other words, one a session.
+- **What is due there is counted apart** (`Profile::adults_due`), and the words
+  learned there are in no other number on Home. XP and minutes count as in
+  any session.
+- **The dictionary has them all.** Explorar and "Mis palabras" find a rude word
+  like any other, marked "+18" and with its note, but don't show one before
+  it is looked for.
 
 ### Which sentences are shown
 
@@ -943,6 +989,7 @@ Shared pieces in `src/lib/`:
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
 | `own.ts` | What "Mis palabras" says about each entry, and what it asks about a text that isn't on the list |
+| `adults.ts` | What is said around the words that are only for adults: how strong one is, and that it has sessions of its own |
 | `topics.ts` | What "Temas" says about the topics and the share |
 | `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
 | `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
@@ -1281,6 +1328,7 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
 | A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
 | An everyday situation | A few lines in `crates/tilde-app/situations.txt`, as the top of `progress.rs` says. `cargo test -p tilde-app --lib tests::progress` says if a sentence isn't in the dictionary word for word, takes another tense, or comes at the wrong place |
+| What is said about a rude word | Its entry in `crates/tilde-app/adults.txt`, as the top of `adults.rs` says. A word that a new `content.db` marks needs one: a test names those without |
 | What a level brings | A few lines in `crates/tilde-app/gifts.txt`, as the top of `gifts.rs` says. Only at the end: a gift belongs to the level it was given for |
 | A new story | A file in `crates/tilde-app/stories/` and its line in `FILES` (`stories.rs`), then `cargo test -p tilde-app --lib stories`. `cargo test -p tilde-app --lib -- stories::show --ignored --nocapture` prints the words outside its level, and what a tap on each word says |
 | A new mission or party piece | An entry in `crates/tilde-app/life/missions.txt` or `pieces.txt`, then `cargo test -p tilde-app --lib life`. An `id` that players have never changes |

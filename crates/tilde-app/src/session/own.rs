@@ -10,6 +10,7 @@ use super::options::{options_from, Shown};
 use super::phrases::{self, meaning_stuck};
 use super::rounds::{build_tiles, choice_round, graded_as, SPEAK_MAX_CHARS};
 use super::{shuffle, GenCtx, Rounds};
+use crate::adults;
 use crate::own::Own;
 use tilde_core::types::{PhraseCard, Round, WordCard};
 
@@ -22,7 +23,9 @@ pub(super) fn meet(ctx: &mut GenCtx, id: i64, own: &Own) -> Rounds {
         let (example_es, example_en) = ctx.example_for_card(word_id);
         let audio_base64 = ctx.audio(&w.lemma);
         let question = choice_round(ctx, id + 1, &w, Shown::Meaning);
-        return vec![(Round::NewWord { id, word: w, own: true, topic: None, example_es, example_en, audio_base64 }, "new_word"), question];
+        let adult_note = adults::note_on(ctx.content, &w);
+        let card = Round::NewWord { id, word: w, own: true, topic: None, adult_note, example_es, example_en, audio_base64 };
+        return vec![(card, "new_word"), question];
     }
     if let Some(phrase) = ctx.index.phrases().iter().find(|p| p.phrase.es == own.es) {
         return phrases::meet(ctx, id, phrase, true).into();
@@ -53,6 +56,7 @@ pub(super) fn review(ctx: &GenCtx, id: i64, own: &Own) -> Option<(Round, &'stati
             example_es: None,
             example_en: None,
             phrase: Some(phrase),
+            adult_note: None,
         },
         "review_card",
     ))
@@ -139,7 +143,8 @@ fn choice(ctx: &GenCtx, id: i64, phrase: &PhraseCard) -> (Round, &'static str) {
     let theirs = theirs.filter_map(card_of).filter(|other| other.es != phrase.es).map(|other| as_word(&other.es, &other.en));
     let mut candidates = shuffle(theirs.collect());
     if phrase.es.contains(' ') {
-        candidates.extend(shuffle(ctx.index.phrases().iter().map(|p| as_word(&p.phrase.es, &p.phrase.gloss_en)).collect()));
+        let theirs = ctx.index.phrases().iter().filter(|p| ctx.adults || !p.adult);
+        candidates.extend(shuffle(theirs.map(|p| as_word(&p.phrase.es, &p.phrase.gloss_en)).collect()));
     } else {
         candidates.extend(ctx.content.distractor_candidates(&word, 40));
     }

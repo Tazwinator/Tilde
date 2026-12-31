@@ -10,12 +10,12 @@
 import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
-export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases" | "tricky_words" | "speaking";
+export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases" | "tricky_words" | "speaking" | "adults";
 
 const LENGTHS: readonly string[] = ["quick", "standard", "deep"];
 
 function isPlayKind(kind: string | null | undefined): kind is PlayKind {
-  return kind != null && [...LENGTHS, "review_only", "articles_phrases", "tricky_words", "speaking"].includes(kind);
+  return kind != null && [...LENGTHS, "review_only", "articles_phrases", "tricky_words", "speaking", "adults"].includes(kind);
 }
 
 /**

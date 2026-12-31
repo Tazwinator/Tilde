@@ -1421,3 +1421,24 @@ fn a_question_on_a_phrase_has_one_right_answer() {
     }
     assert!(gaps > 60, "{gaps} gaps");
 }
+
+#[test]
+fn a_rude_word_is_asked_among_others_that_could_not_be_it() {
+    let content = content();
+    let words = content.adult_words();
+    let by_gloss = |gloss: &str| words.iter().find(|word| word.gloss_en.as_deref() == Some(gloss));
+    for word in &words {
+        let (meanings, answer) = options_for(&content, word, Shown::Meaning, "en");
+        assert_eq!((meanings.len(), Some(&meanings[answer as usize])), (4, word.gloss_en.as_ref()), "{}", word.lemma);
+        let (lemmas, _) = options_for(&content, word, Shown::Word, "en");
+        // (two of these words can have the very same gloss, so the answer is left out before looking them up)
+        let wrong = meanings.iter().filter(|gloss| Some(*gloss) != word.gloss_en.as_ref());
+        let others = wrong.filter_map(|gloss| by_gloss(gloss)).chain(words.iter().filter(|other| lemmas.contains(&other.lemma)));
+        let others: Vec<&str> = others.map(|other| other.lemma.as_str()).filter(|other| *other != word.lemma).collect();
+        assert!(others.len() >= 4, "too easy: {} {others:?}", word.lemma);
+        assert!(others.iter().all(|other| !crate::adults::alike(other, &word.lemma) && !crate::adults::is_slur(other)), "{} {others:?}", word.lemma);
+    }
+    // and no other word is asked about among these
+    let casa = word(&content, "casa");
+    assert!((0..5).all(|_| options_for(&content, &casa, Shown::Word, "en").0.iter().all(|lemma| words.iter().all(|word| word.lemma != *lemma))));
+}
