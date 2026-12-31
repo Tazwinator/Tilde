@@ -26,6 +26,14 @@ pub fn cache_dir(app_dir: &Path) -> PathBuf {
     app_dir.join("audio_cache")
 }
 
+/// Where Piper may have been installed, and the speech recogniser with it.
+pub fn folders(app_dir: &Path) -> Vec<PathBuf> {
+    // Set for the web server, which has them outside its data.
+    let set = std::env::var_os("TILDE_TTS_DIR").map(PathBuf::from);
+    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/tilde/tts"));
+    set.into_iter().chain([app_dir.join("tts")]).chain(home).collect()
+}
+
 /// True for the name of a wav still being written (`cached_or_make`):
 /// `<sha1>.wav.<pid>-<n>.tmp`. Only a killed run leaves one behind.
 pub fn is_temp_name(name: &str) -> bool {
@@ -60,17 +68,7 @@ impl Tts {
         let cache_dir = cache_dir(app_dir);
         let _ = std::fs::create_dir_all(&cache_dir);
 
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        // Set by the web server's container image, which installs Piper
-        // outside the data volume.
-        if let Some(dir) = std::env::var_os("TILDE_TTS_DIR") {
-            candidates.push(PathBuf::from(dir));
-        }
-        candidates.push(app_dir.join("tts"));
-        if let Ok(home) = std::env::var("HOME") {
-            candidates.push(PathBuf::from(&home).join(".local/share/tilde/tts"));
-        }
-        let piper = candidates.into_iter().find_map(|base| {
+        let piper = folders(app_dir).into_iter().find_map(|base| {
             let p = Piper {
                 bin: base.join(format!("piper/piper{}", std::env::consts::EXE_SUFFIX)),
                 model: base.join(format!("voice/{VOICE}.onnx")),

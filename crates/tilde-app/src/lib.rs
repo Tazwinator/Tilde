@@ -9,12 +9,14 @@ pub mod db;
 pub mod deck;
 pub mod ear;
 pub mod gifts;
+pub mod hearing;
 pub mod lessons;
 pub mod life;
 pub mod own;
 pub mod phrases;
 pub mod progress;
 pub mod reading;
+pub mod said;
 pub mod session;
 pub mod stories;
 pub mod tenses;
@@ -24,6 +26,7 @@ pub mod tts;
 #[cfg(test)]
 mod tests;
 
+use base64::Engine;
 use content::ContentDb;
 use lessons::Lesson;
 use life::{missions, pieces};
@@ -40,7 +43,7 @@ use tilde_core::types::{
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
-    LifeDone, Missions, Piece, PieceLine,
+    LifeDone, Missions, Piece, PieceLine, SaidWord,
     Gift, Progress, StuckWord,
 };
 
@@ -54,6 +57,8 @@ pub struct AppState {
     pub content: Mutex<ContentDb>,
     pub user: Mutex<Connection>,
     pub tts: Arc<tts::Tts>,
+    /// Off, unless whoever runs Tilde puts one in.
+    pub hearing: hearing::Hearing,
     pub app_dir: PathBuf,
     pub sessions: Mutex<HashMap<i64, Session>>,
     pub next_session: AtomicI64,
@@ -68,6 +73,7 @@ impl AppState {
             content: Mutex::new(content),
             user: Mutex::new(user),
             tts: Arc::new(tts),
+            hearing: hearing::Hearing::off(),
             app_dir,
             sessions: Mutex::new(HashMap::new()),
             next_session: AtomicI64::new(1),
@@ -1515,6 +1521,22 @@ pub fn tts_info(state: &AppState) -> TtsInfo {
         engine: state.tts.engine().into(),
         voice: state.tts.voice().into(),
     }
+}
+
+// --- speech recognition ---
+
+/// Whether Tilde can listen to what the player says. If so it gets ready to.
+pub fn hearing_wake(state: &AppState) -> bool {
+    state.hearing.wake()
+}
+
+/// Which words of `text` were understood in a recording of it, a wav in
+/// base64. `None` if it couldn't be listened to. Nothing of it is kept, and
+/// nothing depends on it: it is for the player to look at.
+pub fn hearing_listen(state: &AppState, text: String, recording: String) -> Option<Vec<SaidWord>> {
+    let wav = base64::engine::general_purpose::STANDARD.decode(recording).ok()?;
+    let listens = state.hearing.hear(&hearing::Recording::from_wav(&wav)?)?;
+    Some(said::understood(&text, &listens))
 }
 
 /// Attribution for the bundled word data (its licenses require it in-app).

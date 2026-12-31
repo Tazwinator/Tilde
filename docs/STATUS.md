@@ -172,14 +172,23 @@ are as they are.
   and the toast with gestures, which everybody knows. LanguageTool found no
   mistake. Nobody else has read them yet, neither a second reader nor a
   native speaker.
-- **A sentence said aloud gets no marks.** Tilde can't tell a good *rr* from a
-  bad one, and says nothing it doesn't know. The player hears both voices, one
-  after the other, and is the judge. So it moves no review date either.
+- **A sentence said aloud gets no marks.** The player hears both voices, one
+  after the other, and is the judge. So it moves no review date either. That
+  Tilde can say which words it understood changes nothing about that: it was
+  tried with a learner's twenty sentences, and of the words it missed about
+  half were its own fault or nobody could tell whose. So it is told as
+  "may be my fault", and a word it did understand can still have had an *rr*
+  that wasn't one.
+- **Kroko understands, not Whisper.** On whole sentences it was nearly as
+  good as the largest one, a good deal faster and smaller, and it writes
+  nothing for silence, where Whisper made sentences up. It is for whole sentences: of single words
+  it got one in seven wrong, so Tilde doesn't listen to those.
 - **Saying comes last on the ladder**, once a word is expected to last ten
   days: reading aloud a word one has hardly heard practises a mistake.
   "Hablar" on Inicio is for whoever wants it sooner.
-- **Recordings are not kept**, not even for the length of a session, and
-  nothing sends them anywhere: they stay in the browser.
+- **Recordings are not kept**, not even for the length of a session. They go
+  from the browser to your own server and nowhere else, to be listened to,
+  and never touch its disk.
 - **One "Ahora no puedo hablar" is for the whole session.** Whoever is on a
   bus is still on it three rounds later.
 - **On a phone the nav is a bar at the bottom, and a session has none.** The
@@ -356,6 +365,8 @@ word (espeak-ng: Piper's voice could not be downloaded there).
   place of one, as well as refused, missing and silent. Safari and Firefox
   have not been tried, nor has a phone, where the browser decides how loud
   things play after recording.
+- **What Tilde understands of anybody else.** It was tried with one learner,
+  recorded on a phone, and with computer voices.
 - **The installed app, on a phone.** It was installed and opened in Chromium
   on Linux. An iPhone's rule for sound was imitated in Chromium: every round
   is silent without `speaker.ts`, and speaks with it. For a real iPhone are

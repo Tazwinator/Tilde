@@ -4,7 +4,8 @@ Besides the desktop app, Tilde runs as a small web server, `tilde-server`
 (`crates/tilde-server`). It serves the same screens and answers the same
 commands as the desktop app, by calling the same code in
 `crates/tilde-app`. You play it in any browser, on a computer or a phone, with
-speech: Piper with its Castilian voice, or espeak-ng if Piper is missing.
+speech: Piper with its Castilian voice, or espeak-ng if Piper is missing. It
+also understands what you say aloud, with Kroko, on the server itself.
 
 There is one profile and one password, as on the desktop: everyone who gets
 in plays as you.
@@ -70,7 +71,7 @@ for updates.
 | `/var/lib/tilde/` | Your progress, backups and the speech cache |
 | `/opt/tilde/current` | The version that is running, in `releases/`. The one before it is kept there too |
 | `/opt/tilde/src/` | A clone to build from. Not one to work in |
-| `/opt/tilde/tts/` | Piper and its voice |
+| `/opt/tilde/tts/` | Piper and its voice, and in `hearing/` what understands yours |
 | `/usr/local/sbin/tilde-update` | The updater |
 | `/etc/systemd/system/tilde*` | `tilde.service`, and the updater's service and timer |
 
@@ -80,7 +81,7 @@ Every update writes the last two again.
 
 Tilde runs as a user of its own, `tilde`, in a box that systemd makes
 (`deploy/tilde.service`). It sees an almost empty machine: Debian's programs
-and `/etc`, the version that is running, Piper, and `/var/lib/tilde/`, the
+and `/etc`, the version that is running, Piper and Kroko, and `/var/lib/tilde/`, the
 only one of those it can write to. Whoever finds a hole in Tilde gets your
 progress, what Tilde was started with (its password and ntfy's token), and
 the network as the container has it. They can't change Tilde or become
@@ -222,7 +223,8 @@ docker run -d --name tilde -p 8080:8080 --restart unless-stopped \
   -v tilde-data:/data tilde
 ```
 
-`--build-arg PIPER=0` leaves Piper out and speaks with espeak-ng only.
+`--build-arg PIPER=0` leaves out Piper, and speaks with espeak-ng only, and
+Kroko, and doesn't say what it understood of you.
 
 ## Your progress
 
@@ -297,7 +299,7 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 | `TILDE_DATA_DIR` | `/var/lib/tilde` | `/data` | Progress, backups and the speech cache |
 | `TILDE_CONTENT_DB` | `/opt/tilde/current/content.db` | `/opt/tilde/content.db` | The word database |
 | `TILDE_WEB_DIR` | `/opt/tilde/current/web` | `/opt/tilde/web` | The built screens |
-| `TILDE_TTS_DIR` | `/opt/tilde/tts` | `/opt/tilde/tts` | Piper and its voice |
+| `TILDE_TTS_DIR` | `/opt/tilde/tts` | `/opt/tilde/tts` | Piper and its voice, and in `hearing/` the speech recogniser |
 | `TILDE_VERSION` | the commit | not set | What `/healthz` and the log call this version |
 | `TILDE_NTFY_URL` | not set | not set | The address of an ntfy server, without the topic, for [messages to your phone](#messages-to-your-phone) |
 | `TILDE_NTFY_TOPIC` | not set | not set | The topic they go to |
@@ -312,7 +314,8 @@ TILDE_CONTENT_DB=src-tauri/resources/content.db cargo run -p tilde-server
 ```
 
 It looks for Piper in `$TILDE_TTS_DIR`, `<data>/tts` and
-`~/.local/share/tilde/tts`, where `scripts/setup-tts.sh` puts it.
+`~/.local/share/tilde/tts`, where `scripts/setup-tts.sh` puts it, and there
+too for the speech recogniser, which `scripts/setup-hearing.sh` puts there.
 
 `src/lib/api.ts` is the only place the screens reach the Rust side. In the
 desktop app it uses Tauri's `invoke`. In a browser it sends

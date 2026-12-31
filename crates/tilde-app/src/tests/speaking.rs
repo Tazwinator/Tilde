@@ -157,3 +157,14 @@ fn saying_a_sentence_leaves_a_run_of_right_answers_as_it_was() {
         assert_eq!(session_finish(app.state(), start.session_id).spoken, 1);
     });
 }
+
+#[test]
+fn without_a_recogniser_nobody_says_what_was_understood() {
+    with_player(0, |app| {
+        assert!(!hearing_wake(app.state()));
+        // nothing understood would be an answer; that nobody listened is none
+        for recording in ["", "no base64!", "UklGRg=="] {
+            assert_eq!(hearing_listen(app.state(), "Buenos días".into(), recording.into()), None);
+        }
+    });
+}

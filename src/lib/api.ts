@@ -25,6 +25,7 @@ import type {
   Round,
   RoundFeedback,
   RoundResult,
+  SaidWord,
   SentencePage,
   SessionKind,
   SessionStart,
@@ -329,6 +330,18 @@ export const api = {
 
   async ttsInfo(): Promise<TtsInfo> {
     return invoke<TtsInfo>("tts_info");
+  },
+
+  /** Whether Tilde can listen to what the player says. If so it gets ready
+   * to, which takes some seconds: ask when they are about to speak. */
+  async wakeHearing(): Promise<boolean> {
+    return invoke<boolean>("hearing_wake");
+  },
+
+  /** Which words of `text` were understood in a recording of it, a base64
+   * wav; null if it couldn't be listened to. The recording isn't kept. */
+  async listenTo(text: string, recording: string): Promise<SaidWord[] | null> {
+    return invoke<SaidWord[] | null>("hearing_listen", { text, recording });
   },
 
   async contentCredits(): Promise<string> {

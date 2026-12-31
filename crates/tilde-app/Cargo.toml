@@ -16,3 +16,5 @@ sha1 = "0.10"
 zip = { workspace = true }
 chrono = "0.4"
 hex = "0.4.3"
+# the speech recogniser, which is found when Tilde runs and not when it is built
+libloading = "0.9"

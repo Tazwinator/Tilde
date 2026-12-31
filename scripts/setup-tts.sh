@@ -71,3 +71,10 @@ else
 fi
 
 echo "Done. TTS will be picked up next time Tilde starts."
+
+# A server (the ones that set $TILDE_TTS_DIR) can also listen to the player.
+# That it can't is no reason to say that Piper failed.
+if [ -n "${TILDE_TTS_DIR:-}" ]; then
+  "$(dirname "$0")/setup-hearing.sh" ||
+    echo "Couldn't get the speech recogniser. Tilde won't say what it understood of you until it can." >&2
+fi
