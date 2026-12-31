@@ -12,7 +12,6 @@ async function takeTheQuiz(page: Page, robot: ReturnType<typeof player>, known: 
   const start = page.waitForResponse("**/api/placement_start");
   await robot.press(robot.button(/^¡Vamos!/));
   const { items, stopAfterMisses } = (await (await start).json()) as PlacementQuiz;
-  const result = page.waitForResponse("**/api/placement_submit");
   const answer = async (item: PlacementItem, i: number) => {
     await expect(page.getByRole("heading", { name: item.lemma, exact: true })).toBeVisible();
     expect(await flaws(page)).toEqual([]);
@@ -20,7 +19,11 @@ async function takeTheQuiz(page: Page, robot: ReturnType<typeof player>, known: 
     await robot.press(i < known ? robot.button(item.options[item.answerIndex]) : robot.button("No lo sé"));
   };
   // after three in a row it stops: nobody is asked twelve more they don't know
-  for (const [i, item] of items.slice(0, known + stopAfterMisses).entries()) await answer(item, i);
+  const last = known + stopAfterMisses - 1;
+  for (const [i, item] of items.slice(0, last).entries()) await answer(item, i);
+  // from here on: the quiz takes longer than an answer from Tilde may
+  const result = page.waitForResponse("**/api/placement_submit");
+  await answer(items[last], last);
   await expect(robot.button(/^¡Empezamos!/)).toBeVisible();
   expect(await flaws(page)).toEqual([]);
   return (await result).json();
