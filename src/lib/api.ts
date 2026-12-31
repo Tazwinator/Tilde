@@ -4,10 +4,16 @@ import type {
   Badge,
   Disputed,
   Gift,
+  How,
   ImportReport,
   LessonInfo,
   LessonText,
+  LifeDone,
+  Missions,
   Phrase,
+  Piece,
+  PieceLine,
+  Place,
   PlacementAnswer,
   PlacementItem,
   PlacementResult,
@@ -170,6 +176,61 @@ export const api = {
   /** The story was read, and so many of its questions answered right at once. */
   async finishStory(id: string, correct: number, durationMs: number): Promise<StoryDone> {
     return invoke<StoryDone>("story_finish", { id, correct, durationMs });
+  },
+
+  /** What to say in real life, and what has been said. */
+  async missions(): Promise<Missions> {
+    return invoke<Missions>("missions_get");
+  },
+
+  /** Shows this mission from now on; without an id, another one. */
+  async pickMission(id?: string): Promise<Missions> {
+    return invoke<Missions>("mission_pick", { id });
+  },
+
+  /** "Ahora no": Home says nothing about missions for a week. */
+  async restMissions(): Promise<Missions> {
+    return invoke<Missions>("missions_rest");
+  },
+
+  async setMissionPlacesOff(off: Place[]): Promise<Missions> {
+    return invoke<Missions>("missions_places", { off });
+  },
+
+  async finishMission(id: string, how: How): Promise<LifeDone> {
+    return invoke<LifeDone>("mission_done", { id, how });
+  },
+
+  /** An empty note takes away the one there was. */
+  async noteSaid(id: number, note: string): Promise<void> {
+    return invoke<void>("said_note", { id, note });
+  },
+
+  async removeSaid(id: number): Promise<void> {
+    return invoke<void>("said_remove", { id });
+  },
+
+  /** The party pieces, the player's own first. */
+  async listPieces(): Promise<Piece[]> {
+    return invoke<Piece[]>("pieces_list");
+  },
+
+  /** Keeps a piece of the player's own: a new one without an id. */
+  async savePiece(id: string | null, title: string, lines: PieceLine[]): Promise<Piece> {
+    return invoke<Piece>("piece_save", { id, title, lines });
+  },
+
+  async deletePiece(id: string): Promise<void> {
+    return invoke<void>("piece_delete", { id });
+  },
+
+  /** From the first line to the last, with so much of the text on the screen. */
+  async rehearsedPiece(id: string, help: number, durationMs: number): Promise<LifeDone> {
+    return invoke<LifeDone>("piece_rehearsed", { id, help, durationMs });
+  },
+
+  async performedPiece(id: string): Promise<LifeDone> {
+    return invoke<LifeDone>("piece_performed", { id });
   },
 
   async placementStatus(): Promise<PlacementResult | null> {

@@ -9,6 +9,7 @@
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
   import { storyToPropose } from "$lib/stories";
+  import MissionCard from "$lib/components/MissionCard.svelte";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
   import type { Badge, LessonInfo, Profile, Progress, StoryInfo, TenseInfo } from "$lib/contract";
 
@@ -193,6 +194,9 @@
         "Ya conoces casi todas sus palabras.",
       )}
     {/if}
+
+    <!-- Something to say in real life, now and then -->
+    <MissionCard />
 
     <!-- Badges strip -->
     <section aria-label="Insignias">

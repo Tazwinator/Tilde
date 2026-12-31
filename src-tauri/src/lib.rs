@@ -10,9 +10,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, Phrase, PlacementAnswer, PlacementItem, PlacementResult,
-    Profile, Progress, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story,
-    StoryDone, StoryInfo, StuckWord, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
+    BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, Phrase, Piece, PieceLine,
+    PlacementAnswer, PlacementItem, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SentencePage, SessionKind, SessionStart,
+    SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TtsInfo, UndoReason, WordDetail, WordHit,
 };
 
 // ---------------------------------------------------------------------------
@@ -117,6 +117,66 @@ fn story_get(state: State<AppState>, id: String) -> Result<Story, String> {
 #[tauri::command(async)]
 fn story_finish(state: State<AppState>, id: String, correct: usize, duration_ms: i64) -> Result<StoryDone, String> {
     tilde_app::story_finish(&state, id, correct, duration_ms)
+}
+
+#[tauri::command(async)]
+fn missions_get(state: State<AppState>) -> Missions {
+    tilde_app::missions_get(&state)
+}
+
+#[tauri::command(async)]
+fn mission_pick(state: State<AppState>, id: Option<String>) -> Result<Missions, String> {
+    tilde_app::mission_pick(&state, id)
+}
+
+#[tauri::command(async)]
+fn missions_rest(state: State<AppState>) -> Result<Missions, String> {
+    tilde_app::missions_rest(&state)
+}
+
+#[tauri::command(async)]
+fn missions_places(state: State<AppState>, off: Vec<String>) -> Result<Missions, String> {
+    tilde_app::missions_places(&state, off)
+}
+
+#[tauri::command(async)]
+fn mission_done(state: State<AppState>, id: String, how: String) -> Result<LifeDone, String> {
+    tilde_app::mission_done(&state, id, how)
+}
+
+#[tauri::command(async)]
+fn said_note(state: State<AppState>, id: i64, note: String) -> Result<(), String> {
+    tilde_app::said_note(&state, id, note)
+}
+
+#[tauri::command(async)]
+fn said_remove(state: State<AppState>, id: i64) -> Result<(), String> {
+    tilde_app::said_remove(&state, id)
+}
+
+#[tauri::command(async)]
+fn pieces_list(state: State<AppState>) -> Vec<Piece> {
+    tilde_app::pieces_list(&state)
+}
+
+#[tauri::command(async)]
+fn piece_save(state: State<AppState>, id: Option<String>, title: String, lines: Vec<PieceLine>) -> Result<Piece, String> {
+    tilde_app::piece_save(&state, id, title, lines)
+}
+
+#[tauri::command(async)]
+fn piece_delete(state: State<AppState>, id: String) -> Result<(), String> {
+    tilde_app::piece_delete(&state, id)
+}
+
+#[tauri::command(async)]
+fn piece_rehearsed(state: State<AppState>, id: String, help: i64, duration_ms: i64) -> Result<LifeDone, String> {
+    tilde_app::piece_rehearsed(&state, id, help, duration_ms)
+}
+
+#[tauri::command(async)]
+fn piece_performed(state: State<AppState>, id: String) -> Result<LifeDone, String> {
+    tilde_app::piece_performed(&state, id)
 }
 
 #[tauri::command(async)]
@@ -384,6 +444,18 @@ pub fn run() {
             stories_list,
             story_get,
             story_finish,
+            missions_get,
+            mission_pick,
+            missions_rest,
+            missions_places,
+            mission_done,
+            said_note,
+            said_remove,
+            pieces_list,
+            piece_save,
+            piece_delete,
+            piece_rehearsed,
+            piece_performed,
             placement_status,
             placement_start,
             placement_submit,

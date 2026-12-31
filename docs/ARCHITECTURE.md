@@ -18,7 +18,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  ┌───────────────────────── webview ─────────────────────────┐
  │  SvelteKit SPA (src/)                                     │
  │  routes: home, play, sidecar, explore, grammar, stories,  │
- │          sentences, stats, placement, settings            │
+ │          life, sentences, stats, placement, settings      │
  │  lib/api.ts ── typed invoke() wrapper, 30 s timeout       │
  └────────────────────────────┬──────────────────────────────┘
           Tauri commands (JSON), or POST /api/<command> (JSON)
@@ -30,8 +30,10 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  deck.rs     FSRS scheduling      content.rs  word lookup │
  │  reading.rs  readable sentences   tenses.rs   verb tenses │
  │  lessons.rs  grammar lessons      (texts in lessons/)     │
- │  stories.rs  mini stories         gifts.rs    of levels   │
+ │  stories.rs  mini stories         life/  Spanish away     │
+ │                                          from the screen  │
  │  progress.rs what the player can do, and what has stuck   │
+ │  gifts.rs    what each level brings                       │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -52,6 +54,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `src-tauri/` | The desktop shell (`tilde`): the window, and a Tauri command wrapping each `tilde-app` command |
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
 | `crates/tilde-app/stories/` | The mini stories, a text file each |
+| `crates/tilde-app/life/` | The missions and the party pieces, a text file for each kind |
 | `crates/tilde-app/situations.txt` | The everyday situations a player can have the words for, with a few sentences each |
 | `crates/tilde-app/gifts.txt` | What each new level brings: an expression used in Spain |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
@@ -149,6 +152,8 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Verb tenses | `tenses_list`, `tense_open`, `tense_check_start` |
 | Grammar lessons | `lessons_list`, `lesson_get`, `lesson_start` |
 | Stories | `stories_list`, `story_get`, `story_finish` |
+| Missions | `missions_get`, `mission_pick`, `missions_rest`, `missions_places`, `mission_done`, `said_note`, `said_remove` |
+| Party pieces | `pieces_list`, `piece_save`, `piece_delete`, `piece_rehearsed`, `piece_performed` |
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
 | Words | `word_search`, `phrase_search`, `word_detail`, `word_add`, `word_mark_known`, `word_reset` |
 | Speech | `tts_speak`, `tts_info` |
@@ -246,19 +251,22 @@ progress is in this one file, which is why backups are simple.
 | `cards` | FSRS state per word the player has met: stability, difficulty, due time, reps, lapses |
 | `items` | The same FSRS state for what is learned apart from words, by `kind` and `key`. The verb tenses (`tense`, by the key in `tenses.rs`), the genders of nouns (`gender`, by the word's id), set phrases (`phrase`, by the phrase itself, never by `phrases.id`, which every rebuild of the word database hands out anew) and what the grammar lessons teach (`grammar`, by the name of the point in the lesson's file) |
 | `reviews` | Every grade a word was given, with what was answered (`given`), for history and stats |
-| `events` | One row per session, and per story read to its end: XP, seconds played, kind. Total XP is `SUM(xp)`; `PRACTICE` in `lib.rs` says which kinds are time spent on Spanish |
+| `events` | One row per session, per story read to its end, per mission said and per party piece rehearsed or performed: XP, seconds played, kind. Total XP is `SUM(xp)`; `PRACTICE` in `lib.rs` says which kinds are time spent on Spanish |
 | `round_log` | One row per round submitted, for per-skill badges and stats |
-| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check or a lesson opened it. One of kind `lesson` means that lesson is finished. One of kind `story` is a story read to its end, with the share of its questions answered right at once |
+| `finished` | What the player got through, a row each time, by `kind` and `id`. A row of kind `tense` means that tense is open, with the share answered right if a check or a lesson opened it. One of kind `lesson` means that lesson is finished. One of kind `story` is a story read to its end, with the share of its questions answered right at once. One of kind `piece` is a party piece rehearsed from its first line to its last, with how much of it was done without help (0, 0.5 or 1), and one of kind `piece_performed` is one performed for somebody |
+| `said` | What the player told Tilde they had said to somebody, a row each time: the mission, its text as it was then, how it went, and their note |
+| `pieces` | Party pieces of the player's own: a title, and the lines as JSON |
 | `disputed` | Questions the player found unfair: the round as JSON without its audio, what was answered, and why |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
-| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, the placement result and the rank it cut at |
+| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, the mission shown and the places left out, the placement result and the rank it cut at |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
-`PRAGMA user_version` records how many have run. Today there are three: the
+`PRAGMA user_version` records how many have run. Today there are four: the
 schema, a data fix that takes "Termina tu primera sesión" back from a
-player who was given it for the placement quiz alone, and the tables
-`items`, `finished` and `disputed` with `reviews.given`. `db::TABLES` says
+player who was given it for the placement quiz alone, the tables `items`,
+`finished` and `disputed` with `reviews.given`, and the tables `said` and
+`pieces`. `db::TABLES` says
 which version brought each table: a backup is checked against the tables of
 its own version, not of the newest. `db::migrate` runs
 the steps a database has not had in one transaction, and refuses a database
@@ -589,7 +597,8 @@ alone.
   hours instead.
 - XP levels (every 500 XP) and the badge list live in
   `crates/tilde-core/src/lib.rs`. Badges are awarded where their condition
-  can change: in `score_round` (combos), `session_finish` and `srt_import`.
+  can change: in `score_round` (combos), `session_finish`, `srt_import`,
+  `mission_done` and `piece_performed`.
   - "Termina tu primera sesión" takes a finished session with at least one
     answer in it, or a sentence said aloud; intro cards alone are not one.
   - The "Aprende N palabras" badges count known words the player has
@@ -692,6 +701,45 @@ list says what is missing, and "Abrir de todos modos" opens it.
 `events`, for its XP and its time (at most 20 minutes). It grades no card: to
 follow a story says little about any one word of it. A word the player adds
 while reading gets a card like any other (`word_add`).
+
+## Spanish in real life
+
+`/life` is for Spanish away from the screen, and `life/` is its code: small
+things to say to somebody (`missions.rs`) and short texts to learn by heart
+and perform (`pieces.rs`). Tilde hears none of it. It believes what the player
+says, and nothing here grades a word.
+
+The texts are in `crates/tilde-app/life/`, two files, compiled in and read
+once per run. How they are written is at the top of `src/life/mod.rs`; the
+parser names the line of anything it doesn't understand. `tests/life.rs`
+holds them to a few promises:
+
+- every word is in the dictionary, `NOT_IN_IT` aside, and a text uses only
+  tenses that are open by its level;
+- each level has a mission for every place;
+- a mission is short: one thing to say, at most two answers to expect.
+
+**Which mission.** One is shown at a time, `Player::now`: of those not said
+yet, in the places the player wants, the hardest they have the words for
+(`level` is a number of words met). It stays until it is said or changed.
+There is no accepting one, no date and no "failed", so there is nothing to be
+behind with. "Otra misión" goes round them all, and the list opens any,
+whatever its level.
+
+**On Home** one is proposed now and then: `propose` is false for three days
+after something was said and for seven after "Ahora no", before the first
+practice, when the player hasn't the words for it yet, and with "Misiones en
+Inicio" off in Ajustes.
+
+**What it earns.** `mission_done` writes a row in `said` with the text as it
+was, so that the diary outlives a mission that is reworded or dropped, and
+40 XP, the same however it went. Removing an entry keeps the XP.
+
+**Party pieces** are Tilde's or the player's own, `own:<number>`. Changing one
+of Tilde's makes a copy. A piece is rehearsed line by line with as much help
+as the player likes (all the text, first letters, nothing), and the help can
+change on the way: `finished` keeps the most that was used. A rehearsal to the
+end is worth 15 XP and its time; saying it was performed, 100 XP.
 
 ## Speech
 
@@ -805,10 +853,12 @@ deletes it in one transaction.
 | `/grammar/lesson?id=` | A grammar lesson to read |
 | `/stories` | "Historias": the mini stories, and how many of its words the player knows of each |
 | `/stories?id=` | One story, on the same page: the text, what a tapped word means, reading aloud, and the questions |
+| `/life` | "Vida real": a mission, the places to have them for, the diary of what was said, and the party pieces |
+| `/life?piece=`, `/life?edit=` | On the same page, a party piece and its rehearsal, and the editor for one of the player's own |
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences |
 | `/stats` | Minutes, XP and vocabulary over time |
-| `/settings` | Definitions language, session length, sound, speaking, backups, unfair questions, credits |
+| `/settings` | Definitions language, session length, sound, speaking, missions on Home, backups, unfair questions, credits |
 
 Shared pieces in `src/lib/`:
 
@@ -827,6 +877,9 @@ Shared pieces in `src/lib/`:
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
+| `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
+| `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
+| `components/English.svelte` | A Spanish text with its English under it while "EN" is on |
 | `readAloud.ts` | Reads a text aloud sentence by sentence, from where it was stopped |
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
@@ -900,8 +953,8 @@ Around the pages:
 - **Small windows.** The app opens at 1160×780 and allows 940×620. `short:`
   is a Tailwind variant (`src/app.css`) for a window under 720 px high, and
   `tight:` one for a box marked `data-tight`; a screen that has to fit
-  without scrolling packs tighter with them. The nav does too, so that eight
-  links fit.
+  without scrolling packs tighter with them. The nav does too, so that nine
+  links fit; a tenth would not.
 
 The interface text is Spanish: reading it is practice too. Text that
 explains something is written simply, and has its English one tap away
@@ -1071,7 +1124,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons and the stories, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the missions and the party pieces, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:
@@ -1080,7 +1133,8 @@ About the Rust tests:
   the real commands on an `AppState`, against the real `content.db` and a
   temporary user DB, with speech switched off or a stand-in engine. Those of
   one screen or feature are in `tests/`, among them the simulated month
-  (`progression.rs`) and the checks of the story files (`stories.rs`).
+  (`progression.rs`) and the checks of the story files (`stories.rs`) and of
+  the missions and party pieces (`life.rs`).
 - In tests, every `ContentDb` over the same file shares one `ReadingIndex`: a
   debug build takes seconds to make it.
 - The smoke tests are in `crates/tilde-app/tests/smoke.rs`.
@@ -1133,6 +1187,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | An everyday situation | A few lines in `crates/tilde-app/situations.txt`, as the top of `progress.rs` says. `cargo test -p tilde-app --lib tests::progress` says if a sentence isn't in the dictionary word for word, takes another tense, or comes at the wrong place |
 | What a level brings | A few lines in `crates/tilde-app/gifts.txt`, as the top of `gifts.rs` says. Only at the end: a gift belongs to the level it was given for |
 | A new story | A file in `crates/tilde-app/stories/` and its line in `FILES` (`stories.rs`), then `cargo test -p tilde-app --lib stories`. `cargo test -p tilde-app --lib -- stories::show --ignored --nocapture` prints the words outside its level, and what a tap on each word says |
+| A new mission or party piece | An entry in `crates/tilde-app/life/missions.txt` or `pieces.txt`, then `cargo test -p tilde-app --lib life`. An `id` that players have never changes |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |
