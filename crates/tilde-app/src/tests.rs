@@ -2341,17 +2341,17 @@ fn words_matched_in_one_sentence_are_not_added_for_another() {
 
 #[test]
 fn stats_days_are_local_and_keep_the_year() {
-    use chrono::{FixedOffset, TimeZone, Utc};
-    let at = |y, mo, d, h, mi| Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp();
+    use jiff::{civil::datetime, tz};
+    let at = |y, mo, d, h, mi| datetime(y, mo, d, h, mi, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap().timestamp().as_second();
     let labels = |points: &[SeriesPoint]| points.iter().map(|p| p.label.clone()).collect::<Vec<_>>();
 
     // the same day a year apart is two points, told apart by the year
-    let years = words_by_day(&[(at(2025, 10, 5, 12, 0), 40), (at(2026, 10, 5, 12, 0), 90)], &Utc);
+    let years = words_by_day(&[(at(2025, 10, 5, 12, 0), 40), (at(2026, 10, 5, 12, 0), 90)], &TimeZone::UTC);
     assert_eq!(labels(&years), ["2025-10-05", "2026-10-05"]);
 
     // 02:30 UTC is already the next day in a Madrid summer (UTC+2): there it
     // is 04:30, and a day starts at 04:00
-    let madrid = FixedOffset::east_opt(2 * 3600).unwrap();
+    let madrid = TimeZone::fixed(tz::offset(2));
     let rows = [
         (at(2026, 10, 5, 12, 0), 10),
         (at(2026, 10, 5, 23, 30), 11),
@@ -2365,7 +2365,7 @@ fn stats_days_are_local_and_keep_the_year() {
 
     // a later moment with an earlier date (clocks put back across the hour a
     // day starts at) doesn't make the chart turn round
-    let back = words_by_day(&[(at(2026, 10, 6, 4, 10), 20), (at(2026, 10, 6, 3, 40), 21)], &Utc);
+    let back = words_by_day(&[(at(2026, 10, 6, 4, 10), 20), (at(2026, 10, 6, 3, 40), 21)], &TimeZone::UTC);
     assert_eq!(labels(&back), ["2026-10-06"]);
     assert_eq!(back[0].value, 21.0);
 }

@@ -6,8 +6,7 @@ yanked = "deny"
 # asks for. What those ask for is theirs to replace.
 unmaintained = "workspace"
 unsound = "workspace"
-# Each with the reason why it doesn't touch Tilde. If the reason stops being
-# true, the line has to go.
-ignore = [
-  { id = "RUSTSEC-2026-0543", reason = "chrono has no known hole, but nobody looks after it any more" },
-]
+# To let one through, with the reason why it doesn't touch Tilde. If that stops
+# being true, the line has to go:
+#   { id = "RUSTSEC-2026-0000", reason = "…" },
+ignore = []

@@ -292,7 +292,7 @@ fn upgrade(conn: &mut Connection, keep: Keep) -> Result<(), String> {
 /// Renames the database (and its WAL files) out of the way and starts a new
 /// one. No connection to it may be open.
 fn set_aside(path: &std::path::Path) -> Result<(Connection, Option<std::path::PathBuf>), String> {
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
     let with = |p: &std::path::Path, suffix: &str| {
         let mut s = p.as_os_str().to_owned();
         s.push(suffix);
