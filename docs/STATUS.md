@@ -493,6 +493,12 @@ Decisions, and the reason for each:
   promises no guilt mechanics. The ones about updates are silent, as they
   come at night, unless Tilde is down. In simple Spanish with the English
   under it, because something is wrong and has to be understood.
+- **Known holes in the packages are looked for every week**, and not in
+  `scripts/check.sh`: the answer changes while the code doesn't, and would
+  stop work that has nothing to do with it. An issue says what was found. What
+  can't be updated is let through by name, with the reason, in `deny.toml` and
+  `scripts/check-advisories.sh`. Nothing proposes updates that are merely
+  newer: every merge is a new version on somebody's server.
 - **The updater sends its messages itself**, with curl from a script, and
   not through `tilde-server`, which may be what doesn't start.
 - **The manifest and the icons are outside the password.** With them behind
