@@ -1,5 +1,10 @@
 name: CI
 
+# Servers install only what has passed this on master: deploy/tilde-update
+# asks GitHub for the last good run of this file by its name, ci.yml. Under
+# another name no server would find a new version again.
+# And the rule that protects master waits for the jobs "check" and "server" by
+# their names: rename one, and nothing can be merged until the rule knows.
 on:
   push:
     branches: [master]
