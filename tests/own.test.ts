@@ -1,7 +1,7 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { heardAs, ownForm, samePhrase, spanishOf, textOnList, waiting } from "../src/lib/own.ts";
+import { heardAs, ownForm, samePhrase, spanishOf, textOnList, toAdd, waiting } from "../src/lib/own.ts";
 
 const word = (lemma, es = lemma, state = "waiting") => ({ id: 1, es, en: null, word: { wordId: 1, lemma }, state, addedAt: 0 });
 const text = (es, state = "waiting") => ({ id: 2, es, en: "x", word: null, state, addedAt: 0 });
@@ -38,4 +38,9 @@ test("a text can be kept unless the dictionary has it as a set phrase", () => {
   // but one that only has it in it is a text of its own
   assert.equal(ownForm(found("te echo de menos", { phrases: [phrase] })), "open");
   for (const nothing of ["", "¿?", "123"]) assert.equal(ownForm(found(nothing)), null);
+});
+
+test("a note is looked up if it fits in the box", () => {
+  assert.equal(toAdd(" qué\n va "), "/words?add=qu%C3%A9%20va");
+  assert.equal(toAdd("a".repeat(121)), "/words?add=");
 });

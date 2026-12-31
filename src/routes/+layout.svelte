@@ -54,6 +54,7 @@
     { href: "/words", emoji: "⭐", label: "Mis palabras", inBar: "Palabras" },
     { href: "/grammar", emoji: "🧩", label: "Gramática" },
     { href: "/stories", emoji: "📖", label: "Historias" },
+    { href: "/life", emoji: "🗣️", label: "Vida real" },
     { href: "/stats", emoji: "📈", label: "Estadísticas" },
     { href: "/settings", emoji: "⚙️", label: "Ajustes" },
   ];
@@ -129,7 +130,7 @@
 
 {#if isShellRoute}
   <div class="flex min-h-dvh">
-    <!-- `short:` packs it so that eight links fit the smallest window -->
+    <!-- `short:` packs it so that nine links fit the smallest window -->
     <nav
       class="fixed bottom-0 left-0 top-0 z-40 flex w-[var(--nav-w)] flex-col gap-2 border-r border-white/10 bg-white/[0.03] px-4 py-5 backdrop-blur phone:hidden"
       aria-label="Navegación principal"

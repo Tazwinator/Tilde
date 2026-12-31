@@ -3,6 +3,9 @@
 import type { OwnLookup, OwnState, OwnWord, Phrase } from "./contract";
 import { grade } from "./grading.ts";
 
+/** How much the box takes, as `own::MOST_CHARS` has it. */
+export const MOST_CHARS = 120;
+
 export const STATES: Record<OwnState, { label: string; en: string; style: string }> = {
   no_meaning: { label: "¿qué significa?", en: "meaning missing", style: "bg-mango-500/15 text-mango-500" },
   waiting: { label: "🌱 sale pronto", en: "coming up soon", style: "bg-grape-500/25 text-white" },
@@ -25,6 +28,13 @@ export function heardAs(own: OwnWord): string | null {
 /** The text on the list that says this, however it was typed. */
 export function textOnList(list: OwnWord[], text: string): OwnWord | null {
   return list.find((own) => !own.word && grade(own.es, text) !== "wrong") ?? null;
+}
+
+/** "Mis palabras" with this looked up, or, for more than its box takes, just
+ * ready to type. */
+export function toAdd(text: string): string {
+  const typed = text.trim().replace(/\s+/g, " ");
+  return `/words?add=${typed.length <= MOST_CHARS ? encodeURIComponent(typed) : ""}`;
 }
 
 /** What is waiting to come up in a session. */

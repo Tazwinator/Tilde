@@ -1,0 +1,133 @@
+# Party pieces: something short to learn by heart and perform in front of
+# others. How one is written is at the top of src/life/mod.rs.
+#
+# [id], and "yours" if it is about whoever says it, and so to be changed
+# first. The id never changes once players have it.
+
+[brindis-con-gestos]
+Un brindis con gestos
+= A toast with gestures
+? En España, mucha gente brinda así. De pie, y con un vaso en la mano.
+= In Spain, many people toast like this. Standing up, with a glass in your hand.
+> ¡Un momento, por favor!
+= One moment, please!
+~ Levántate y coge tu vaso.
+= Stand up and take your glass.
+> En España se brinda así.
+= This is how people toast in Spain.
+> ¡Arriba!
+= Up!
+~ Levanta el vaso.
+= Raise your glass.
+> ¡Abajo!
+= Down!
+~ Baja el vaso.
+= Lower your glass.
+> ¡Al centro!
+= To the middle!
+~ Junta tu vaso con los otros.
+= Touch the other glasses with yours.
+> ¡Y para dentro!
+= And in it goes!
+~ ¡Bebe!
+= Drink!
+
+[brindis-para-los-tuyos]
+Un brindis para los tuyos
+= A toast to the people you love
+? Para una comida con tu familia o con tus amigos.
+= For a meal with your family or your friends.
+> Quiero decir algo en español.
+= I want to say something in Spanish.
+~ Levántate y coge tu vaso.
+= Stand up and take your glass.
+> ¡Qué alegría estar aquí con vosotros!
+= What a joy to be here with you!
+> Gracias por la comida, por las risas y por el cariño.
+= Thank you for the food, the laughter and the affection.
+> Por la salud, por el amor y por muchos días como este.
+= To health, to love, and to many days like this one.
+~ Levanta el vaso.
+= Raise your glass.
+> ¡Salud!
+= Cheers!
+
+[presentarse] yours
+Así soy yo
+= This is me
+? Cambia el nombre, la ciudad y lo que quieras. ¡Hazlo tuyo!
+= Change the name, the city and whatever you like. Make it yours!
+> Hola a todos. Me llamo Alex.
+= Hello, everyone. My name is Alex.
+> Vivo en Dublín con mi familia.
+= I live in Dublin with my family.
+> Estudio español porque me gusta mucho.
+= I'm studying Spanish because I like it a lot.
+> Hablo despacio, pero hablo.
+= I speak slowly, but I speak.
+~ Sonríe.
+= Smile.
+> Mi palabra favorita es «madrugada».
+= My favourite word is "madrugada" (the small hours of the night).
+> Gracias por escucharme. ¡Un aplauso, por favor!
+= Thank you for listening to me. A round of applause, please!
+
+[la-mosca]
+Un chiste: la mosca en la sopa
+= A joke: the fly in the soup
+? «Nada» significa dos cosas: «ninguna cosa» y «está en el agua y se mueve». Esa es la gracia.
+= "Nada" means two things: "nothing" and "it swims". That's the joke.
+> Un hombre pide una sopa en un restaurante.
+= A man orders soup in a restaurant.
+> Pero en la sopa hay una mosca.
+= But there's a fly in the soup.
+> El hombre llama al camarero.
+= The man calls the waiter.
+> ¡Camarero! ¿Qué hace esta mosca en mi sopa?
+= Waiter! What is this fly doing in my soup?
+~ Pon cara de enfado.
+= Look angry.
+> El camarero mira la sopa y dice:
+= The waiter looks at the soup and says:
+> Nada, señor. Nada.
+= Nothing, sir. It's swimming.
+~ En el segundo «nada», mueve los brazos como en el agua.
+= On the second "nada", move your arms as if you were in the water.
+
+[el-gato]
+Un cuento de miedo muy corto
+= A very short scary story
+? Cuéntalo despacio y en voz baja.
+= Tell it slowly and in a low voice.
+> Vivo en una casa muy vieja.
+= I live in a very old house.
+> Todas las noches oigo un ruido.
+= Every night I hear a noise.
+> No tengo miedo, porque es mi gato.
+= I'm not afraid, because it's my cat.
+> Esta noche oigo el ruido otra vez.
+= Tonight I hear the noise again.
+~ Espera un momento. Escucha.
+= Wait a moment. Listen.
+> Enciendo la luz.
+= I turn on the light.
+> Y el gato está aquí, conmigo, en la cama.
+= And the cat is here, with me, in the bed.
+~ Mira a tu público y no digas nada más.
+= Look at your audience and say nothing more.
+
+[tres-tigres]
+Un trabalenguas
+= A tongue twister
+? Primero, despacio. Después, cada vez más rápido.
+= First slowly. Then faster and faster.
+> Tres tristes tigres
+= Three sad tigers
+> tragaban trigo
+= were gulping down wheat
+> en un trigal.
+= in a wheat field.
+> Tres tristes tigres tragaban trigo en un trigal.
+= Three sad tigers were gulping down wheat in a wheat field.
+~ Tres veces, sin parar.
+= Three times, without stopping.

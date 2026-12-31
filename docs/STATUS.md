@@ -14,8 +14,9 @@ Articles and set phrases have rounds of their own, and so do the words that
 keep being missed. What the player hears and types in joins the sessions
 ("Mis palabras"). Multiple choice gives way to writing as a word sticks.
 There are grammar lessons and mini stories, and of each only the first is
-written: the plan has two stories for each of the three levels. The sections
-below say what changed.
+written: the plan has two stories for each of the three levels. "Vida real"
+has missions, small things to say to somebody, and party pieces to learn by
+heart. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -122,6 +123,27 @@ are as they are.
 - **Stories are written by Claude.** A second Claude reads each one for
   Spanish that nobody in Spain would say, and LanguageTool checks it, by hand:
   it needs Java, which the checks don't. No native speaker has read them.
+- **A mission is never accepted, late or failed.** One is on the page, and it
+  is said, changed or left there. A promise would be one more thing to feel
+  bad about. So nothing counts days, and Inicio brings one up only now and
+  then: not for three days after something was said, nor for a week after
+  "Ahora no".
+- **How it went changes nothing but the diary.** "Me ha costado" earns the
+  same 40 XP as "Muy bien": saying it to somebody is what counts, and a
+  player who is paid for a good answer learns to give that answer.
+- **Tilde believes the player.** It can't know whether a mission was said or a
+  toast was given, and asking for proof would spoil both. The XP can be had
+  for nothing by whoever wants it so.
+- **The missions are for anybody.** They take nothing for granted about who
+  there is to talk to: the places can be switched on and off, and "A solas"
+  needs nobody at all. None says "he" or "she" of anybody.
+- **The player's own piece is not corrected**, and the editor says so: a wrong
+  "right" would be learned by heart. It suggests asking somebody who speaks
+  Spanish, which is practice as well.
+- **The missions and party pieces are Claude's**, but for the tongue twister
+  and the toast with gestures, which everybody knows. LanguageTool found no
+  mistake. Nobody else has read them yet, neither a second reader nor a
+  native speaker.
 - **A sentence said aloud gets no marks.** Tilde can't tell a good *rr* from a
   bad one, and says nothing it doesn't know. The player hears both voices, one
   after the other, and is the judge. So it moves no review date either.
@@ -183,8 +205,8 @@ are as they are.
 - **What sounds alike is offered, never chosen.** Tilde can't hear what they
   heard: "caza" and "casa" are one to a learner. They pick.
 - **Frases gave its place in the nav to "Mis palabras"**, and is a link on
-  that page. Both are for words that come from outside Tilde, and the nav
-  is long enough.
+  that page. Both are for words that come from outside Tilde, and nine
+  links are the most that fit at 940x620.
 - **"Known" takes time.** A word counts as known at state 2 with stability
   of 21 days or more, so Inicio can say "0 palabras" after a first session.
   Badges count words answered at least once instead.

@@ -566,6 +566,99 @@ pub struct StoryDone {
 }
 
 // ---------------------------------------------------------------------------
+// Spanish in real life
+// ---------------------------------------------------------------------------
+
+/// A small thing to say in real life.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MissionInfo {
+    pub id: String,
+    /// "casa" | "mesa" | "fuera" | "aprender" | "solo"
+    pub place: String,
+    /// It is a good time for it once the player has met about this many words.
+    pub level: i64,
+    /// They have. Advice: any mission can be picked.
+    pub ready: bool,
+    pub when: Bilingual,
+    pub say: Bilingual,
+    /// What the other person may answer. Nothing for one said to oneself.
+    pub hear: Vec<Bilingual>,
+    /// What one can say then.
+    pub then: Option<Bilingual>,
+    /// When the player last said it, in Unix seconds.
+    pub said_at: Option<i64>,
+}
+
+/// Something the player has said in real life.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Said {
+    pub id: i64,
+    /// Unix seconds.
+    pub at: i64,
+    pub say: Bilingual,
+    /// "well" | "so_so" | "hard"
+    pub how: String,
+    /// What the player wrote down about it.
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Missions {
+    pub missions: Vec<MissionInfo>,
+    /// The one to show. None left is `None`, and so is no place wanted.
+    pub now: Option<String>,
+    /// Home may bring it up today.
+    pub propose: bool,
+    /// The places the player doesn't want missions for.
+    pub places_off: Vec<String>,
+    /// Newest first.
+    pub said: Vec<Said>,
+    pub audio_available: bool,
+}
+
+/// Something short to learn by heart and perform.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Piece {
+    pub id: String,
+    /// One of the player's own may have no English.
+    pub title: Bilingual,
+    pub about: Option<Bilingual>,
+    pub lines: Vec<PieceLine>,
+    /// The player wrote it.
+    pub own: bool,
+    /// It is about whoever says it: to be changed first.
+    pub yours: bool,
+    /// How often the player went through it from the first line to the last.
+    pub rehearsals: i64,
+    /// With how little of the text on the screen, at best: 0 is all of it,
+    /// 1 the first letters, 2 nothing.
+    pub least_help: Option<i64>,
+    /// When it was last performed in front of somebody, in Unix seconds.
+    pub performed_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceLine {
+    pub say: Bilingual,
+    /// What to do while saying it.
+    pub act: Option<Bilingual>,
+}
+
+/// What a mission said, a rehearsal or a performance earned.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifeDone {
+    pub xp: i64,
+    pub level_up: Option<LevelInfo>,
+    pub new_badges: Vec<Badge>,
+}
+
+// ---------------------------------------------------------------------------
 // Placement
 // ---------------------------------------------------------------------------
 
@@ -809,6 +902,9 @@ pub struct Settings {
     /// Whether ordinary sessions may ask for a sentence said aloud.
     #[serde(default = "yes")]
     pub speaking_enabled: bool,
+    /// Whether Home brings up a mission now and then.
+    #[serde(default = "yes")]
+    pub missions_enabled: bool,
     pub target_lang: String,
 }
 

@@ -102,6 +102,29 @@ const MIGRATIONS: &[&str] = &[
        given TEXT
      );
      ALTER TABLE reviews ADD COLUMN given TEXT;",
+    // Spanish away from the screen.
+    //   said    what the player told Tilde they had said, a row each time,
+    //           with its text: a later Tilde may word that mission in
+    //           another way, or have dropped it.
+    //   pieces  party pieces the player wrote. `lines` is JSON, a list of
+    //           `PieceLine`: they are only ever read and written together.
+    //           AUTOINCREMENT, because `finished` goes by the id, and a new
+    //           piece must not take over what was done with a deleted one.
+    "CREATE TABLE said(
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       ts INTEGER NOT NULL,
+       mission TEXT NOT NULL,
+       es TEXT NOT NULL,
+       en TEXT NOT NULL,
+       how TEXT NOT NULL,
+       note TEXT
+     );
+     CREATE TABLE pieces(
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       ts INTEGER NOT NULL,
+       title TEXT NOT NULL,
+       lines TEXT NOT NULL
+     );",
     // What the player heard somewhere and typed in: a word of the dictionary,
     // by its id, or a text of their own, with the meaning they gave it. When
     // to ask about it isn't kept here: a word has its row in `cards`, and a
@@ -133,7 +156,9 @@ pub const TABLES: &[(&str, i64)] = &[
     ("items", 3),
     ("finished", 3),
     ("disputed", 3),
-    ("own", 4),
+    ("said", 4),
+    ("pieces", 4),
+    ("own", 5),
 ];
 
 /// The tables a database of this schema version must have: a restore refuses

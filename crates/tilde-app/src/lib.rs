@@ -9,6 +9,7 @@ pub mod db;
 pub mod deck;
 pub mod ear;
 pub mod lessons;
+pub mod life;
 pub mod own;
 pub mod phrases;
 pub mod reading;
@@ -22,6 +23,7 @@ mod tests;
 
 use content::ContentDb;
 use lessons::Lesson;
+use life::{missions, pieces};
 use rusqlite::Connection;
 use session::{Generated, Grades, Miss, Session};
 use serde::{Deserialize, Serialize};
@@ -35,6 +37,7 @@ use tilde_core::types::{
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
+    LifeDone, Missions, Piece, PieceLine,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -123,8 +126,9 @@ struct EventMeta {
 }
 
 /// The events that are time spent on Spanish, as a condition on `events`: a
-/// session of any kind, or a story. Only the first two are sessions.
-const PRACTICE: &str = "kind IN ('session', 'sidecar', 'story')";
+/// session of any kind, a story, or Spanish away from the screen. Only the
+/// first two are sessions.
+const PRACTICE: &str = "kind IN ('session', 'sidecar', 'story', 'mission', 'piece')";
 
 // Helpers take the caller's `&Connection` rather than `&AppState`: commands
 // already hold the `state.user` lock, and `std::sync::Mutex` deadlocks if the
@@ -136,6 +140,7 @@ fn settings(conn: &Connection) -> Settings {
         session_length: db::get_setting(conn, "session_length").unwrap_or_else(|| "standard".into()),
         sound_enabled: db::get_setting(conn, "sound_enabled").map(|v| v == "1").unwrap_or(true),
         speaking_enabled: db::get_setting(conn, "speaking_enabled").map(|v| v == "1").unwrap_or(true),
+        missions_enabled: db::get_setting(conn, "missions_enabled").map(|v| v == "1").unwrap_or(true),
         target_lang: "es".into(),
     }
 }
@@ -620,6 +625,17 @@ fn save_session_event(conn: &Connection, live: &HashSet<i64>, session: &mut Sess
     Ok(())
 }
 
+/// The row in `events` for something that is no session: a story read, a
+/// mission said, a piece gone through.
+fn save_event(tx: &Connection, live: &HashSet<i64>, kind: &str, xp: i64, duration_s: i64) -> rusqlite::Result<()> {
+    let meta = serde_json::to_string(&EventMeta { words_known: deck::counts(tx, live).2, kind_label: kind.into() }).unwrap_or_default();
+    tx.execute(
+        "INSERT INTO events(ts, kind, xp, duration_s, meta) VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![deck::now() as i64, kind, xp, duration_s, meta],
+    )?;
+    Ok(())
+}
+
 fn match_round_id(r: &Round) -> i64 {
     match r {
         Round::NewWord { id, .. }
@@ -940,20 +956,182 @@ pub fn story_finish(state: &AppState, id: String, correct: usize, duration_ms: i
             "INSERT INTO finished(kind, id, ts, score) VALUES (?1, ?2, ?3, ?4)",
             rusqlite::params![stories::KIND, story.id, now, correct as f64 / questions as f64],
         )?;
-        let meta = serde_json::to_string(&EventMeta {
-            words_known: deck::counts(tx, content.word_ids()).2,
-            kind_label: stories::KIND.into(),
-        })
-        .unwrap_or_default();
-        tx.execute(
-            "INSERT INTO events(ts, kind, xp, duration_s, meta) VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![now, stories::KIND, xp, duration_ms.clamp(0, stories::MS_CAP) / 1000, meta],
-        )?;
+        save_event(tx, content.word_ids(), stories::KIND, xp, duration_ms.clamp(0, stories::MS_CAP) / 1000)?;
         Ok(session::level_up(before, total_xp(tx)))
     })
     .map_err(|e| db::user_error(&e))?;
     state.back_up(&conn);
     Ok(StoryDone { xp, level_up })
+}
+
+// --- Spanish in real life ---
+
+/// The missions, the one to show now, and what the player has said so far.
+pub fn missions_get(state: &AppState) -> Missions {
+    let conn = state.user.locked();
+    let met = deck::counts(&conn, state.content.locked().word_ids()).1;
+    let player = missions::Player::load(&conn, met);
+    let now = player.now(&conn);
+    // Not to a player who has only just arrived, nor one they aren't ready for.
+    let played = |conn: &Connection| conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM events WHERE {PRACTICE})"), [], |r| r.get(0));
+    let good = now.is_some_and(|m| m.level <= met);
+    let propose = good && settings(&conn).missions_enabled && player.is_time(&conn) && played(&conn).unwrap_or(false);
+    Missions {
+        missions: missions::all().iter().map(|m| player.info(m)).collect(),
+        now: now.map(|m| m.id.into()),
+        propose,
+        places_off: missions::places_off(&conn),
+        said: missions::diary(&conn),
+        audio_available: state.tts.available(),
+    }
+}
+
+fn mission(id: &str) -> Result<&'static missions::Mission, String> {
+    missions::by_id(id).ok_or_else(|| "No existe esa misión.".into())
+}
+
+/// What decides on missions asks this: `change` is handed the player's
+/// progress, and who they are. Answers with the missions as they are then.
+fn change_missions(state: &AppState, change: impl FnOnce(&Connection, &missions::Player) -> rusqlite::Result<()>) -> Result<Missions, String> {
+    {
+        let mut conn = state.user.locked();
+        let met = deck::counts(&conn, state.content.locked().word_ids()).1;
+        let player = missions::Player::load(&conn, met);
+        db::in_transaction(&mut conn, |tx| change(tx, &player)).map_err(|e| db::user_error(&e))?;
+    }
+    Ok(missions_get(state))
+}
+
+/// Shows this mission from now on; without one, another than now ("Otra").
+pub fn mission_pick(state: &AppState, id: Option<String>) -> Result<Missions, String> {
+    let picked = id.as_deref().map(mission).transpose()?;
+    change_missions(state, |tx, player| match picked {
+        Some(mission) => missions::pick(tx, mission),
+        None => missions::next(tx, player),
+    })
+}
+
+/// "Ahora no": Home says nothing about missions for a week.
+pub fn missions_rest(state: &AppState) -> Result<Missions, String> {
+    change_missions(state, |tx, player| missions::rest(tx, player, deck::now() as i64))
+}
+
+/// The places the player wants no missions for.
+pub fn missions_places(state: &AppState, off: Vec<String>) -> Result<Missions, String> {
+    change_missions(state, |tx, _| missions::set_places_off(tx, &off))
+}
+
+/// The player has said it. How it went is theirs to judge, and earns the
+/// same whatever they say.
+pub fn mission_done(state: &AppState, id: String, how: String) -> Result<LifeDone, String> {
+    let mission = mission(&id)?;
+    if !missions::HOW.contains(&how.as_str()) {
+        return Err("No entiendo cómo ha ido.".into());
+    }
+    life_done(state, missions::KIND, missions::XP, 0, |tx| {
+        missions::say(tx, mission, &how, deck::now() as i64)?;
+        let said: i64 = tx.query_row("SELECT COUNT(*) FROM said", [], |r| r.get(0))?;
+        Ok(if said >= 10 { vec!["first-mission", "missions-10"] } else { vec!["first-mission"] })
+    })
+}
+
+/// Writes down something about what was said; an empty note takes it away.
+pub fn said_note(state: &AppState, id: i64, note: String) -> Result<(), String> {
+    let note: String = note.trim().chars().take(missions::LONGEST_NOTE).collect();
+    let conn = state.user.locked();
+    conn.execute("UPDATE said SET note = NULLIF(?2, '') WHERE id = ?1", rusqlite::params![id, note])
+        .map(|_| ())
+        .map_err(|e| db::user_error(&e))
+}
+
+/// Takes it out of the diary. What it earned stays earned.
+pub fn said_remove(state: &AppState, id: i64) -> Result<(), String> {
+    let conn = state.user.locked();
+    conn.execute("DELETE FROM said WHERE id = ?1", [id]).map(|_| ()).map_err(|e| db::user_error(&e))
+}
+
+/// Saves something done away from the screen: what `work` writes, its XP and
+/// time, and the badges that `work` says are due.
+fn life_done(
+    state: &AppState,
+    kind: &str,
+    xp: i64,
+    duration_s: i64,
+    work: impl FnOnce(&Connection) -> rusqlite::Result<Vec<&'static str>>,
+) -> Result<LifeDone, String> {
+    let mut conn = state.user.locked();
+    let content = state.content.locked();
+    let done = db::in_transaction(&mut conn, |tx| {
+        let before = total_xp(tx);
+        let mut new_badges = Vec::new();
+        for id in work(tx)? {
+            if session::award_badge(tx, id)? {
+                new_badges.push(session::find_badge(id));
+            }
+        }
+        save_event(tx, content.word_ids(), kind, xp, duration_s)?;
+        Ok(LifeDone { xp, level_up: session::level_up(before, total_xp(tx)), new_badges })
+    })
+    .map_err(|e| db::user_error(&e))?;
+    state.back_up(&conn);
+    Ok(done)
+}
+
+/// The party pieces, the player's own first.
+pub fn pieces_list(state: &AppState) -> Vec<Piece> {
+    pieces::list(&state.user.locked())
+}
+
+/// Keeps a piece the player wrote: a new one, or in place of the one with
+/// this `id`. One of Tilde's is never changed; what they make of it is new.
+pub fn piece_save(state: &AppState, id: Option<String>, title: String, lines: Vec<PieceLine>) -> Result<Piece, String> {
+    let (title, lines) = pieces::tidy(&title, lines)?;
+    let conn = state.user.locked();
+    let number = id.as_deref().and_then(pieces::own_number);
+    let saved = pieces::save(&conn, number, &title, &lines, deck::now() as i64).map_err(|e| db::user_error(&e))?;
+    saved.and_then(|id| pieces::by_id(&conn, &id)).ok_or_else(no_piece)
+}
+
+fn no_piece() -> String {
+    "No existe ese texto.".into()
+}
+
+/// Deletes a piece the player wrote. Tilde's own can't be.
+pub fn piece_delete(state: &AppState, id: String) -> Result<(), String> {
+    let number = pieces::own_number(&id).ok_or_else(no_piece)?;
+    pieces::delete(&state.user.locked(), number).map_err(|e| db::user_error(&e))
+}
+
+/// The player went through a piece from the first line to the last, with so
+/// much of the text on the screen (`Piece::least_help`).
+pub fn piece_rehearsed(state: &AppState, id: String, help: i64, duration_ms: i64) -> Result<LifeDone, String> {
+    let score = help.clamp(0, pieces::HELP_LEVELS - 1) as f64 / (pieces::HELP_LEVELS - 1) as f64;
+    let seconds = duration_ms.clamp(0, pieces::MS_CAP) / 1000;
+    piece_done(state, id, pieces::REHEARSED, pieces::REHEARSAL_XP, seconds, Some(score), vec![])
+}
+
+/// They performed it in front of somebody.
+pub fn piece_performed(state: &AppState, id: String) -> Result<LifeDone, String> {
+    piece_done(state, id, pieces::PERFORMED, pieces::PERFORMANCE_XP, 0, None, vec!["performer"])
+}
+
+fn piece_done(
+    state: &AppState,
+    id: String,
+    kind: &str,
+    xp: i64,
+    seconds: i64,
+    score: Option<f64>,
+    badges: Vec<&'static str>,
+) -> Result<LifeDone, String> {
+    let piece = pieces::by_id(&state.user.locked(), &id).ok_or_else(no_piece)?;
+    life_done(state, pieces::KIND, xp, seconds, |tx| {
+        tx.execute(
+            "INSERT INTO finished(kind, id, ts, score) VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![kind, piece.id, deck::now() as i64, score],
+        )?;
+        Ok(badges)
+    })
 }
 
 // --- placement ---
@@ -1520,7 +1698,8 @@ pub fn settings_set(state: &AppState, settings: Settings) -> Result<Settings, St
         db::set_setting(tx, "definition_lang", &settings.definition_lang)?;
         db::set_setting(tx, "session_length", &settings.session_length)?;
         db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })?;
-        db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })
+        db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })?;
+        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })
     })
     .map_err(|e| db::user_error(&e))?;
     Ok(self::settings(&conn))

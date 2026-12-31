@@ -42,7 +42,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, tts, AppState};
-use tilde_core::types::{PlacementAnswer, RoundResult, SessionKind, Settings, UndoReason};
+use tilde_core::types::{PieceLine, PlacementAnswer, RoundResult, SessionKind, Settings, UndoReason};
 use tower_http::services::{ServeDir, ServeFile};
 
 /// What the request handlers share.
@@ -143,6 +143,18 @@ commands! {
     stories_list() Plain,
     story_get(id: String) Fallible,
     story_finish(id: String, correct: usize, duration_ms: i64) Fallible,
+    missions_get() Plain,
+    mission_pick(id: Option<String>) Fallible,
+    missions_rest() Fallible,
+    missions_places(off: Vec<String>) Fallible,
+    mission_done(id: String, how: String) Fallible,
+    said_note(id: i64, note: String) Fallible,
+    said_remove(id: i64) Fallible,
+    pieces_list() Plain,
+    piece_save(id: Option<String>, title: String, lines: Vec<PieceLine>) Fallible,
+    piece_delete(id: String) Fallible,
+    piece_rehearsed(id: String, help: i64, duration_ms: i64) Fallible,
+    piece_performed(id: String) Fallible,
     placement_status() Plain,
     placement_start() Plain,
     placement_submit(answers: Vec<PlacementAnswer>) Fallible,
