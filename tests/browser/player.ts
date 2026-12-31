@@ -80,7 +80,7 @@ export function player(page: Page, by: By) {
     await page.keyboard.type(text);
     await pressOr("Enter", button(/^Comprobar/));
   };
-  const next = (right: boolean) => (right ? pressOr("Enter", button(/^¡Lo tengo!/)) : press(button("Ya me la sé")));
+  const next = (right: boolean) => (right ? pressOr("Enter", button(/^¡Lo tengo!/)) : press(button(/^Ya me la sé/)));
 
   const answers: Answers = {
     new_word: (_, right) => next(right),
@@ -117,39 +117,74 @@ export function player(page: Page, by: By) {
       await pressOr("Enter", button(/^Comprobar/));
     },
     async review_card(_, right) {
-      await pressOr("Space", button("Revelar significado"));
+      await pressOr("Space", button(/^Revelar significado/));
       await pressOr(right ? "3" : "1", button(right ? /Bien/ : /Otra vez/));
     },
     async speak(_, right) {
-      if (!right) return press(button("Ahora no puedo hablar"));
-      await pressOr("Space", button("Grabar"));
-      await expect(button("Parar")).toBeVisible();
+      if (!right) return press(button(/^Ahora no puedo hablar/));
+      await pressOr("Space", button(/^Grabar/));
+      await expect(button(/^Parar/)).toBeVisible();
       // the pretend microphone beeps once a second
       await page.waitForTimeout(1500);
-      await pressOr("Space", button("Parar"));
+      await pressOr("Space", button(/^Parar/));
       await pressOr("Enter", button(/^Seguir/));
     },
   };
 
+  /** Answers the round on the screen. */
+  const answer = <K extends Kind>(round: Of<K>, right: boolean) => (answers[round.type] as Answers[K])(round, right);
+  /** Goes on after a miss, which waits for the player. */
+  const goOn = () => pressOr("Enter", button(/^Seguir/));
   return {
     press,
     button,
-    /** Answers the round on the screen. */
-    answer: <K extends Kind>(round: Of<K>, right: boolean) => (answers[round.type] as Answers[K])(round, right),
-    /** Goes on after a miss, which waits for the player. */
-    goOn: () => pressOr("Enter", button(/^Seguir/)),
+    answer,
+    goOn,
+    /** Plays a session as it comes, to its end, and misses one in four. */
+    async playAll(rounds: Round[]) {
+      for (const [i, round] of rounds.entries()) {
+        const box = await page.locator(".round-box > *").elementHandle();
+        expect(await flaws(page)).toEqual([]);
+        const right = i % 4 < 3 || !asks(round);
+        await answer(round, right);
+        if (!right) await goOn();
+        await box!.waitForElementState("hidden");
+      }
+      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible();
+    },
   };
 }
 
 /** What a miss of these is: they have an answer. */
 export const asks = (round: Round) => !["new_word", "new_phrase", "tricky_word", "speak"].includes(round.type);
 
-/** The page as it is when it has come to rest. */
+/**
+ * The page as it is when it has come to rest. On a phone a card that pops up
+ * makes it a few pixels wider for a moment, and it stays so for as long as
+ * there is confetti.
+ */
 export async function atRest(page: Page) {
   await page.evaluate(async () => {
-    const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
-    await Promise.race([Promise.allSettled(moving.map((a) => a.finished)), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    const frame = () => new Promise(requestAnimationFrame);
+    const late = performance.now() + 5000;
+    do {
+      // what has just come up begins to move a moment later
+      await frame();
+      await frame();
+      const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity && a.playState === "running");
+      if (moving.length === 0 && !document.querySelector("body > canvas")) return;
+      await Promise.race([Promise.allSettled(moving.map((a) => a.finished)), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    } while (performance.now() < late);
   });
+}
+
+/** Asks for all the English there is on the screen. */
+export async function showEnglish(page: Page, by: By = "mouse") {
+  const hidden = page.getByRole("button", { name: "En inglés", pressed: false });
+  for (let left = await hidden.count(); left > 0; left--) {
+    await (by === "touch" ? hidden.first().tap() : hidden.first().click());
+    await expect(hidden).toHaveCount(left - 1);
+  }
 }
 
 /**

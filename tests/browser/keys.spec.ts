@@ -49,10 +49,12 @@ test("Enter on an empty dictation in the side screen is no answer", async ({ pag
 
 test("the grades of a review card are in sight on a phone held sideways", async ({ page, grown }) => {
   await page.setViewportSize({ width: 844, height: 390 });
-  await deal(page, grown, ["review_card"]);
+  const { rounds } = await deal(page, grown, ["review_card"]);
+  // as most cards have
+  Object.assign(rounds[0], { exampleEs: "Los vi juntos en varias ocasiones.", exampleEn: "I saw them together several times." });
   await page.goto(`${grown.url}/play?kind=standard`);
   const robot = player(page, "mouse");
   await robot.press(robot.button("Revelar significado"));
   await expect(robot.button(/Bien/)).toBeVisible();
-  await stillBroken("LOOK-05", () => expect(robot.button(/Bien/)).toBeInViewport({ timeout: 1000 }));
+  await stillBroken("LOOK-05", () => expect(robot.button(/Bien/)).toBeInViewport({ ratio: 1, timeout: 1000 }));
 });

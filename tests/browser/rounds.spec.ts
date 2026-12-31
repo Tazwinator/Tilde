@@ -1,5 +1,5 @@
 import type { Kind, By } from "./player.ts";
-import { asks, deal, player, flaws } from "./player.ts";
+import { asks, deal, flaws, player, showEnglish } from "./player.ts";
 import { expect, stillBroken, test } from "./test.ts";
 
 // Every kind of question there is. TypeScript complains here and in player.ts
@@ -41,6 +41,11 @@ for (const { by, on, width, height } of PLAYERS) {
           await test.step(round.type, async () => {
             const box = await page.locator(".round-box > *").elementHandle();
             expect(await flaws(page)).toEqual([]);
+            // by hand: on the keyboard, the box to type in would lose the focus
+            if (by !== "keys") {
+              await showEnglish(page, by);
+              expect(await flaws(page)).toEqual([]);
+            }
             const before = answers.length;
             await robot.answer(round, right);
             if (round.type !== "speak" || right) {

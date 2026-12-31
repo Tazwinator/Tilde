@@ -2,7 +2,7 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Story } from "../../src/lib/contract.ts";
-import { flaws } from "./player.ts";
+import { flaws, showEnglish } from "./player.ts";
 import { expect, stillBroken, test } from "./test.ts";
 
 const ROUTES = join(import.meta.dirname, "../../src/routes");
@@ -48,6 +48,8 @@ for (const size of SIZES) {
         await isThere(page);
         const fits = async () => expect(await flaws(page)).toEqual([]);
         const known = KNOWN[`${size} ${path}`];
+        await (known ? stillBroken(known, fits) : fits());
+        await showEnglish(page, phone ? "touch" : "mouse");
         await (known ? stillBroken(known, fits) : fits());
       });
     }

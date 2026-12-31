@@ -1052,7 +1052,8 @@ the Rust side, and fails on a text, a hint in a box or an error without
 English, and on English that no button shows. What may stand without it is
 listed there, each with its reason. It can't tell whether the English is
 right, or notice a `Bilingual` drawn without its `.es`, which shows as
-`[object Object]`: open the screen and tap every "EN".
+`[object Object]`. The [robot player](#tests-and-ci) notices that one: it taps
+every "EN".
 
 The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 `data:` URLs.
@@ -1250,10 +1251,12 @@ About the robot player (`tests/browser/`):
   by keyboard alone and by touch on a phone. `deal` finds one real question of
   each kind; `player` knows how each is answered. TypeScript complains if a
   kind of round is missing there.
+- `sessions.spec.ts` plays one session of every kind to its end, as it comes.
+  TypeScript complains if a kind of session is missing there.
 - `screens.spec.ts` opens every screen in six sizes of window and looks for
-  what sticks out, lies behind something else or says "undefined". It reads
-  the screens from `src/routes`, so a new one is looked at without a line
-  being added.
+  what sticks out, lies behind something else or says "undefined", with the
+  English put away and with all of it shown. It reads the screens from
+  `src/routes`, so a new one is looked at without a line being added.
 - `first.spec.ts` is a new player's first five minutes. `keys.spec.ts` presses
   keys that are meant for something else.
 - Progress to play with is made by Tilde itself before the tests (`setup.ts`),

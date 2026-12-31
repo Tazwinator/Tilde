@@ -9,8 +9,9 @@ deliberate.
 A review in December 2026 found 716 issues, and most came from the same few
 habits. So ask of every change:
 
-1. **What happens when it fails?** The player sees it, in Spanish, with a way
-   on, and loses nothing. A failure is never a zero, a `null` or a success.
+1. **What happens when it fails?** The player sees it, in Spanish with its
+   English, with a way on, and loses nothing. A failure is never a zero, a
+   `null` or a success.
 2. **What is it like after a month away, with a year of words, and for
    somebody who gets one in three wrong?** If it touches what is asked or
    when, `crates/tilde-app/src/tests/year.rs` has to say something about it.

@@ -1,5 +1,5 @@
 import type { PlacementItem, SessionStart } from "../../src/lib/contract.ts";
-import { asks, player, flaws } from "./player.ts";
+import { flaws, player } from "./player.ts";
 import { expect, test } from "./test.ts";
 
 // The first five minutes of a new player: the placement quiz, Inicio, and a
@@ -30,14 +30,7 @@ for (const { by, width, height } of [
       await robot.press(robot.button(/Sesión rápida/));
       const { rounds } = (await (await start).json()) as SessionStart;
       expect(rounds.length).toBeGreaterThan(5);
-      for (const [i, round] of rounds.entries()) {
-        const box = await page.locator(".round-box > *").elementHandle();
-        const right = i % 4 < 3 || !asks(round);
-        await robot.answer(round, right);
-        if (!right) await robot.goOn();
-        await box!.waitForElementState("hidden");
-      }
-      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible();
+      await robot.playAll(rounds);
       await robot.press(robot.button(/Inicio/));
       await expect(robot.button(/Sesión rápida/)).toBeVisible();
     });
