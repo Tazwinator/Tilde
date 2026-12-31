@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Puts the newest Tilde on this server: fetches master, builds it here, and
+# Puts the newest Tilde on this server: asks GitHub (or a Forgejo) which
+# version on master is the last that passed its checks, builds it here, and
 # switches to it. deploy/install runs it first; then a timer does, every
 # night.
 #
@@ -131,10 +132,62 @@ own_clone() { # the clone used to belong to the user that builds
   if [ ! -e src ] && [ -e src.new ]; then mv src.new src; fi # cut off between the two below
   if [ "$(stat -c %U src)" = root ]; then return 0; fi
   # a new one, because that user could change anything in it
-  url=$(builder git -C "$ROOT/src" remote get-url origin </dev/null) &&
+  url=$(builder git -C "$ROOT/src" config remote.origin.url </dev/null) &&
     rm -rf src.new &&
     git clone --quiet --depth 1 --branch master "$url" src.new && sync &&
     mv src src.old && mv src.new src && rm -rf src.old
+}
+
+latest_commits() { # latest_commits DIR: master's last fifty commits, and none of their files
+  timeout 30 git clone --quiet --bare --depth 50 --filter=tree:0 --single-branch --branch master \
+    "$(git -C src config remote.origin.url)" "$1" 2>/dev/null
+}
+
+is_before() { # is_before A B: whether version A is older than B. No, if B is older than fifty commits
+  local commits answer=0
+  commits=$(mktemp -d)
+  if ! latest_commits "$commits"; then
+    rm -rf "$commits"
+    echo "Couldn't get the history of master." >&2
+    exit 1
+  fi
+  git -C "$commits" merge-base --is-ancestor "$1" "$2" 2>/dev/null || answer=1
+  rm -rf "$commits"
+  return $answer
+}
+
+fetch() { # the newest version there is for this server, into FETCH_HEAD
+  # The last one on master that passed the checks, by the list of whoever ran
+  # them: a branch or a tag for it could be moved by whoever can push one,
+  # however well master is protected. Without an address to ask at, it is the
+  # last one on master.
+  local repo host runs new=master tip
+  repo=$(git -C src config remote.origin.url)
+  repo=${repo%/}
+  repo=${repo%.git}
+  # "push", because a pull request from somebody's own "master" is on the list too
+  case $repo in
+    https://github.com/* | git@github.com:* | ssh://git@github.com/*)
+      runs="${TILDE_GITHUB_API:-https://api.github.com}/repos/${repo#*github.com[:/]}/actions/workflows/ci.yml/runs?branch=master&event=push&status=success&per_page=1"
+      ;;
+    https://* | http://*) # a Forgejo, from 15 on
+      host=${repo%/*/*}
+      runs="$host/api/v1/repos/${repo#"$host/"}/actions/runs?workflow_id=ci.yml&ref=refs/heads/master&event=push&status=success&page=1&limit=1"
+      ;;
+  esac
+  if [ -n "${runs:-}" ]; then
+    # by standard input, because the address may have a password in it
+    runs=$(printf 'url = "%s"\n' "$runs" | curl -fsSL --retry 3 --max-time 30 -K -) || return 1
+    # what one calls head_sha is commit_sha for the other
+    if ! [[ $runs =~ \"(head|commit)_sha\":\ *\"([0-9a-f]{40})\" ]]; then
+      echo "No version on master is known to have passed its checks." >&2
+      return 1
+    fi
+    new=${BASH_REMATCH[2]}
+    tip=$(git -C src ls-remote origin refs/heads/master | cut -f 1) || return 1
+    if [ "$tip" != "$new" ]; then echo "${tip:0:7} is on master, but has to wait: it hasn't passed its checks, or not yet."; fi
+  fi
+  git -C src fetch --quiet --depth 1 origin "$new"
 }
 
 main() {
@@ -145,8 +198,11 @@ main() {
   note fetch
   own_clone
   find src/.git -name '*.lock' -delete # from a run that was cut off: nobody else is at it
-  git -C src fetch --quiet --depth 1 origin master
+  fetch
   new=$(git -C src rev-parse FETCH_HEAD)
+  # What runs may be newer, if it came before anybody asked for checks. Going
+  # back could leave the progress in a form that the older one can't read.
+  if [ -n "$old" ] && [ "$new" != "$old" ] && is_before "$new" "$old"; then new=$old; fi
 
   if [ "$new" = "$old" ]; then
     note down "$old"
@@ -275,14 +331,11 @@ send() { # send PRIORITY TITLE MESSAGE: whether ntfy has it. 2 is silent, 3 norm
 }
 
 whats_new() { # whats_new OLD NEW: the titles of what was merged between them, newest first
-  local commits url format='%x1e%s%n%b'
+  local commits format='%x1e%s%n%b'
   own_clone || true
-  # The clone here has only the newest commit. This one has the latest fifty
-  # and none of their files.
-  commits=$(mktemp -d)
-  url=$(git -C src remote get-url origin)
+  commits=$(mktemp -d) # the clone here has only the newest commit
   {
-    { timeout 30 git clone --quiet --bare --depth 50 --filter=tree:0 --single-branch --branch master "$url" "$commits" &&
+    { latest_commits "$commits" &&
       git -C "$commits" log --first-parent --format="$format" "$1..$2"; } 2>/dev/null ||
       git -C src log -1 --format="$format" "$2"
   } | awk 'BEGIN { RS = "\036"; FS = "\n" }
