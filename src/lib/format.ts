@@ -1,5 +1,6 @@
-// Wording helpers for the UI's Spanish. No `$lib` imports, so `node --test`
-// can load this file as it is.
+// Wording helpers for the UI's Spanish. No `$lib` imports at runtime, so
+// `node --test` can load this file as it is.
+import type { Bilingual } from "./contract";
 
 /** The noun a count takes: the singular only for one (zero takes the plural). */
 function nounFor(n: number, one: string, many: string): string {
@@ -17,10 +18,11 @@ export function plural(n: number, one: string, many: string): string {
  * is: rounded to the nearest, the summary said 3 where Home then added 2.
  * Less than a minute is "<1", not 0.
  */
-export function sessionMinutes(minutes: number): { count: string; unit: string } {
-  if (minutes < 1) return { count: "<1", unit: "minuto" };
+export function sessionMinutes(minutes: number): { count: string; unit: Bilingual } {
   const n = Math.floor(minutes);
-  return { count: String(n), unit: nounFor(n, "minuto", "minutos") };
+  // "<1" is less than one, and takes the singular all the same
+  const one = Math.max(1, n);
+  return { count: minutes < 1 ? "<1" : String(n), unit: { es: nounFor(one, "minuto", "minutos"), en: nounFor(one, "minute", "minutes") } };
 }
 
 /**
@@ -35,10 +37,11 @@ export function accuracyRing(rounds: number, accuracy: number): { label: string;
 }
 
 /** When a card comes up again, from days as a fraction: "ya", "en 5 h", "en 2 días", "en 6 meses". */
-export function dueIn(days: number): string {
-  if (days < 1 / 24) return "ya";
-  if (days < 1) return `en ${Math.max(1, Math.round(days * 24))} h`;
-  if (days < 30) return `en ${plural(Math.max(1, Math.round(days)), "día", "días")}`;
-  if (days < 365) return `en ${plural(Math.round(days / 30), "mes", "meses")}`;
-  return `en ${plural(Math.round(days / 365), "año", "años")}`;
+export function dueIn(days: number): Bilingual {
+  if (days < 1 / 24) return { es: "ya", en: "now" };
+  const say = (n: number, es: [string, string], en: [string, string]) => ({ es: `en ${plural(n, ...es)}`, en: `in ${plural(n, ...en)}` });
+  if (days < 1) return say(Math.max(1, Math.round(days * 24)), ["h", "h"], ["h", "h"]);
+  if (days < 30) return say(Math.max(1, Math.round(days)), ["día", "días"], ["day", "days"]);
+  if (days < 365) return say(Math.round(days / 30), ["mes", "meses"], ["month", "months"]);
+  return say(Math.round(days / 365), ["año", "años"], ["year", "years"]);
 }

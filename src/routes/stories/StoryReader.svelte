@@ -3,9 +3,12 @@
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
   import { playRoundAudio, stopAudio } from "$lib/audio";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import SlowButton from "$lib/components/SlowButton.svelte";
   import type { Bilingual, Story, StoryDone, WordHit } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { createReadAloud } from "$lib/readAloud";
   import { sfx } from "$lib/sfx";
@@ -22,9 +25,10 @@
   let slowSpeech = $state(false);
   let done = $state<StoryDone | null>(null);
 
-  /** the sentences whose English is showing, by number; the instructions and the title have their own */
+  // of the title, the instructions and the bar above them
+  ownEnglish();
+  /** the sentences whose English is showing, by number */
   let english = $state<Record<number, boolean>>({});
-  let helpInEnglish = $state(false);
   /** the word on the panel */
   let picked = $state<NumberedPiece | null>(null);
   let panelHeight = $state(0);
@@ -208,7 +212,7 @@
         class="pressable rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
         onclick={() => sfx.click()}
       >
-        ← Historias
+        ← Historias<En text="Stories" plain small />
       </a>
       {#if story.audioAvailable}
         <div class="flex items-center gap-3">
@@ -218,25 +222,17 @@
               {heard === null ? 'bg-gradient-to-r from-tubo-500 to-grape-500 hover:brightness-110' : 'bg-white/15 hover:bg-white/25'}"
             onclick={listen}
           >
-            {heard === null ? "🔊 Escuchar" : "⏹ Parar"}
+            {heard === null ? "🔊 Escuchar" : "⏹ Parar"}<En text={heard === null ? "Listen" : "Stop"} plain small />
           </button>
         </div>
       {/if}
     </div>
 
     <header class="mt-4">
-      <h1 class="text-3xl font-extrabold">{story.info.title.es}</h1>
-      {#if helpInEnglish}
-        <p class="text-lg text-tubo-500/90" lang="en">{story.info.title.en}</p>
-      {/if}
+      <h1 class="text-3xl font-extrabold">{story.info.title.es}<En text={story.info.title.en} /></h1>
       <div class="mt-2 flex items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <p class="text-base text-white/60">{HELP.es}</p>
-          {#if helpInEnglish}
-            <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{HELP.en}</p>
-          {/if}
-        </div>
-        <EnglishButton bind:shown={helpInEnglish} />
+        <p class="min-w-0 flex-1 text-base"><English text={HELP} class="text-white/60" /></p>
+        <EnglishButton />
       </div>
     </header>
 

@@ -5,20 +5,32 @@
   import { api, inBrowser } from "$lib/api";
   import { playRoundAudio, stopAudio } from "$lib/audio";
   import { copyText } from "$lib/clipboard";
-  import { GAME_LABELS } from "$lib/defs";
+  import { gameLabel } from "$lib/defs";
   import { describeDisputed, disputedAsText } from "$lib/disputed";
+  import { reportError } from "$lib/errors.svelte";
+  import { errorInEnglish } from "$lib/errors";
   import { canRecord } from "$lib/mic";
   import { setSfxEnabled } from "$lib/sfx";
+  import En from "$lib/components/En.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import EnglishPart from "$lib/components/EnglishPart.svelte";
   import Modal from "$lib/components/Modal.svelte";
-  import type { BackupFolder, BackupInfo, BackupKind, Disputed, Settings, TtsInfo } from "$lib/contract";
+  import Section from "$lib/components/Section.svelte";
+  import type { BackupFolder, BackupInfo, BackupKind, Bilingual, Disputed, Settings, TtsInfo } from "$lib/contract";
 
-  const KIND_LABEL: Record<BackupKind, string> = {
-    manual: "Exportada",
-    auto: "Automática",
-    "before-reset": "Antes de reiniciar",
-    "before-restore": "Antes de restaurar",
-    "before-update": "Antes de actualizar",
+  const KIND_LABEL: Record<BackupKind, Bilingual> = {
+    manual: { es: "Exportada", en: "Exported" },
+    auto: { es: "Automática", en: "Automatic" },
+    "before-reset": { es: "Antes de reiniciar", en: "Before starting over" },
+    "before-restore": { es: "Antes de restaurar", en: "Before restoring" },
+    "before-update": { es: "Antes de actualizar", en: "Before an update" },
   };
+  type Switch = "soundEnabled" | "slowSpeech" | "speakingEnabled" | "missionsEnabled";
+  const LENGTHS = [
+    { id: "quick", es: "Rápida · 3 min", en: "Quick" },
+    { id: "standard", es: "Normal · 6 min", en: "Normal" },
+    { id: "deep", es: "Profunda · 12 min", en: "Deep" },
+  ];
 
   let settings = $state<Settings | null>(null);
   let tts = $state<TtsInfo | null>(null);
@@ -29,11 +41,10 @@
   let copiedFlash = $state(false);
   let backupPath = $state<string | null>(null);
   let savedFlash = $state(false);
-  let errorMsg = $state<string | null>(null);
-  let restoreFrom = $state<{ label: string; run: () => Promise<void> } | null>(null);
+  let restoreFrom = $state<{ label: Bilingual; run: () => Promise<void> } | null>(null);
   let showReset = $state(false);
   let showReset2 = $state(false);
-  let overlay = $state<string | null>(null);
+  let overlay = $state<Bilingual | null>(null);
   let fileInput: HTMLInputElement | undefined = $state();
 
   const shownBackups = $derived(folder ? (showAllBackups ? folder.backups : folder.backups.slice(0, 5)) : []);
@@ -50,9 +61,8 @@
 
   onDestroy(stopAudio);
 
-  function showError(e: unknown) {
-    errorMsg = String(e);
-    setTimeout(() => (errorMsg = null), 6000);
+  function kindOf(b: BackupInfo): Bilingual {
+    return KIND_LABEL[b.kind] ?? { es: b.kind, en: b.kind };
   }
 
   function whenAt(unixSeconds: number): string {
@@ -72,19 +82,19 @@
       savedFlash = true;
       setTimeout(() => (savedFlash = false), 1500);
     } catch (e) {
-      showError(e);
+      reportError(e);
       // never show a value that isn't saved
       settings = await api.getSettings();
     }
   }
 
   function asText(d: Disputed): string {
-    return disputedAsText(d, GAME_LABELS[d.roundType] ?? d.roundType, whenAt(d.at));
+    return disputedAsText(d, gameLabel(d.roundType).es, whenAt(d.at));
   }
 
   async function copyDisputed(which: Disputed[]) {
     if (!(await copyText(which.map(asText).join("\n\n")))) {
-      showError("No se ha podido copiar.");
+      reportError("No se ha podido copiar.");
       return;
     }
     copiedFlash = true;
@@ -96,7 +106,7 @@
       await api.removeDisputed(d.id);
       disputed = disputed.filter((other) => other.id !== d.id);
     } catch (e) {
-      showError(e);
+      reportError(e);
     }
   }
 
@@ -106,7 +116,7 @@
     try {
       folder = await api.setBackupFolder(dir);
     } catch (e) {
-      showError(e);
+      reportError(e);
     }
   }
 
@@ -114,7 +124,7 @@
     try {
       folder = await api.setBackupFolder(null);
     } catch (e) {
-      showError(e);
+      reportError(e);
     }
   }
 
@@ -132,7 +142,7 @@
       if (inBrowser) download(backupPath);
       folder = await api.backupFolder();
     } catch (e) {
-      showError(e);
+      reportError(e);
     }
   }
 
@@ -142,7 +152,7 @@
     input.value = "";
     if (!file) return;
     restoreFrom = {
-      label: file.name,
+      label: { es: file.name, en: file.name },
       run: async () => api.importBackup(new Uint8Array(await file.arrayBuffer())),
     };
   }
@@ -154,10 +164,10 @@
     try {
       await pending.run();
     } catch (e) {
-      showError(e);
+      reportError(e);
       return;
     }
-    overlay = "Progreso restaurado ✓";
+    overlay = { es: "Progreso restaurado ✓", en: "Progress restored" };
     setTimeout(() => (location.href = "/"), 1400);
   }
 
@@ -166,27 +176,50 @@
     try {
       await api.resetProgress();
     } catch (e) {
-      showError(e);
+      reportError(e);
       return;
     }
-    overlay = "Empezando de cero… 🌱";
+    overlay = { es: "Empezando de cero… 🌱", en: "Starting from zero…" };
     setTimeout(() => (location.href = "/"), 1600);
+  }
+
+  function flip(key: Switch) {
+    if (!settings) return;
+    settings[key] = !settings[key];
+    void save();
   }
 </script>
 
+{#snippet toggle(key: Switch, label: string)}
+  {@const on = settings?.[key] ?? false}
+  <button
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    class="relative h-9 w-16 shrink-0 rounded-full transition-colors {on ? 'bg-lime-500' : 'bg-white/15'}"
+    onclick={() => flip(key)}
+  >
+    <span class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {on ? 'left-8' : 'left-1'}"></span>
+  </button>
+{/snippet}
+
 <div class="flex flex-col gap-6">
-  <header>
-    <h1 class="text-4xl font-extrabold">Ajustes ⚙️</h1>
-    <p class="mt-1 text-lg text-white/60">Afinemos tu tilde.</p>
-  </header>
+  <EnglishPart>
+    <header class="flex items-start gap-3">
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold">Ajustes ⚙️<En text="Settings" /></h1>
+      <span class="mt-1.5"><EnglishButton /></span>
+    </header>
+  </EnglishPart>
 
   {#if settings}
     <!-- Definition language -->
-    <section class="card p-6 phone:p-5">
-      <h2 class="text-2xl font-extrabold">Idioma de definiciones</h2>
+    <Section title={{ es: "Idioma de las definiciones", en: "Language of the definitions" }}>
       <p class="mt-1 text-base text-white/60">
         ¿Traducciones en inglés o definiciones en español? Las definiciones vienen del Wikcionario; si una palabra aún no
         tiene, sale en inglés.
+        <En
+          text="What a word means can be said in English or in Spanish. The Spanish definitions come from Wiktionary; a word that has none yet shows its English."
+        />
       </p>
       <div class="mt-4 flex gap-3 max-sm:flex-col">
         <button
@@ -197,7 +230,7 @@
             void save();
           }}
         >
-          🇬🇧 English primero
+          🇬🇧 Inglés primero<En text="English first" plain small />
         </button>
         <button
           class="pressable rounded-2xl px-6 py-3 text-lg font-extrabold transition-colors
@@ -207,16 +240,15 @@
             void save();
           }}
         >
-          🇪🇸 Español primero
+          🇪🇸 Español primero<En text="Spanish first" plain small />
         </button>
       </div>
-    </section>
+    </Section>
 
     <!-- Session length -->
-    <section class="card p-6 phone:p-5">
-      <h2 class="text-2xl font-extrabold">Sesión por defecto</h2>
+    <Section title={{ es: "Sesión por defecto", en: "The session that «Jugar» starts" }}>
       <div class="mt-4 flex gap-3 max-sm:flex-col">
-        {#each [{ id: "quick", label: "Rápida · 3 min" }, { id: "standard", label: "Normal · 6 min" }, { id: "deep", label: "Profunda · 12 min" }] as opt (opt.id)}
+        {#each LENGTHS as opt (opt.id)}
           <button
             class="pressable rounded-2xl px-5 py-3 text-lg font-bold transition-colors
               {settings.sessionLength === opt.id ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
@@ -225,166 +257,107 @@
               void save();
             }}
           >
-            {opt.label}
+            {opt.es}<En text={opt.en} plain small />
           </button>
         {/each}
       </div>
-    </section>
+    </Section>
 
     <!-- Sound -->
-    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
-      <div>
-        <h2 class="text-2xl font-extrabold">🔊 Sonidos</h2>
-        <p class="mt-1 text-base text-white/60">Chispitas sintéticas al acertar (100% local).</p>
-      </div>
-      <button
-        role="switch"
-        aria-checked={settings.soundEnabled}
-        aria-label="Activar o desactivar sonidos"
-        class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.soundEnabled ? 'bg-lime-500' : 'bg-white/15'}"
-        onclick={() => {
-          settings!.soundEnabled = !settings!.soundEnabled;
-          void save();
-        }}
-      >
-        <span
-          class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.soundEnabled ? 'left-8' : 'left-1'}"
-        ></span>
-      </button>
-    </section>
+    <Section title={{ es: "🔊 Sonidos", en: "Sounds" }}>
+      {#snippet control()}{@render toggle("soundEnabled", "Activar o desactivar sonidos")}{/snippet}
+      <p class="mt-1 text-base text-white/60">Chispitas al acertar, y un sonido suave al fallar.<En text="A little sparkle when you are right, and a soft sound when you are not." /></p>
+    </Section>
 
     <!-- Pace of the voice -->
-    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
-      <div>
-        <h2 class="text-2xl font-extrabold">🐢 Voz más lenta</h2>
-        <p class="mt-1 text-base text-white/60">
-          Tilde habla más despacio en todas partes. En las historias y al escuchar en una sesión, la 🐢 hace lo mismo.
-        </p>
-        <button
-          class="pressable mt-3 rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
-          onclick={() => playRoundAudio(null, "¿Así me entiendes mejor, o hablo demasiado rápido?")}
-        >
-          🔊 Probar
-        </button>
-      </div>
+    <Section title={{ es: "🐢 Voz más lenta", en: "Slower voice" }}>
+      {#snippet control()}{@render toggle("slowSpeech", "Activar o desactivar la voz más lenta")}{/snippet}
+      <p class="mt-1 text-base text-white/60">
+        Tilde habla más despacio en todas partes. En las historias y al escuchar en una sesión, la 🐢 hace lo mismo.
+        <En text="Tilde speaks more slowly everywhere. In the stories, and when you listen in a session, the 🐢 does the same." />
+      </p>
       <button
-        role="switch"
-        aria-checked={settings.slowSpeech}
-        aria-label="Activar o desactivar la voz más lenta"
-        class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.slowSpeech ? 'bg-lime-500' : 'bg-white/15'}"
-        onclick={() => {
-          settings!.slowSpeech = !settings!.slowSpeech;
-          void save();
-        }}
+        class="pressable mt-3 rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
+        onclick={() => playRoundAudio(null, "¿Así me entiendes mejor, o hablo demasiado rápido?")}
       >
-        <span
-          class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.slowSpeech ? 'left-8' : 'left-1'}"
-        ></span>
+        🔊 Probar<En text="Try it" plain small />
       </button>
-    </section>
+    </Section>
 
     <!-- Speaking -->
-    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
-      <div>
-        <h2 class="text-2xl font-extrabold">🎙️ Hablar en las sesiones</h2>
-        <p class="mt-1 text-base text-white/60">
-          {#if canRecord}
-            A veces Tilde te pide decir una frase en voz alta. La grabación no se guarda.
-          {:else if inBrowser}
-            Aquí no hay micrófono. El navegador solo lo da si la dirección empieza por «https».
-          {:else}
-            Por ahora solo funciona con Tilde en el navegador.
-          {/if}
-        </p>
-      </div>
-      {#if canRecord}
-        <button
-          role="switch"
-          aria-checked={settings.speakingEnabled}
-          aria-label="Activar o desactivar las frases en voz alta"
-          class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.speakingEnabled ? 'bg-lime-500' : 'bg-white/15'}"
-          onclick={() => {
-            settings!.speakingEnabled = !settings!.speakingEnabled;
-            void save();
-          }}
-        >
-          <span
-            class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.speakingEnabled ? 'left-8' : 'left-1'}"
-          ></span>
-        </button>
-      {/if}
-    </section>
+    <Section title={{ es: "🎙️ Hablar en las sesiones", en: "Speaking in the sessions" }}>
+      {#snippet control()}{#if canRecord}{@render toggle("speakingEnabled", "Activar o desactivar las frases en voz alta")}{/if}{/snippet}
+      <p class="mt-1 text-base text-white/60">
+        {#if canRecord}
+          A veces Tilde te pide decir una frase en voz alta. La grabación no se guarda.
+          <En text="Now and then Tilde asks you to say a sentence aloud. The recording isn't kept." />
+        {:else if inBrowser}
+          Aquí no hay micrófono. El navegador solo lo da si la dirección empieza por «https».
+          <En text="There is no microphone here. The browser only gives one if the address starts with «https»." />
+        {:else}
+          Por ahora solo funciona con Tilde en el navegador.<En text="For now this only works with Tilde in the browser." />
+        {/if}
+      </p>
+    </Section>
 
     <!-- Missions -->
-    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
-      <div>
-        <h2 class="text-2xl font-extrabold">🗣️ Misiones en Inicio</h2>
-        <p class="mt-1 text-base text-white/60">
-          De vez en cuando, Inicio te propone algo pequeño para decir en la vida real. En «Vida real» están siempre.
-        </p>
-      </div>
-      <button
-        role="switch"
-        aria-checked={settings.missionsEnabled}
-        aria-label="Activar o desactivar las misiones en Inicio"
-        class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.missionsEnabled ? 'bg-lime-500' : 'bg-white/15'}"
-        onclick={() => {
-          settings!.missionsEnabled = !settings!.missionsEnabled;
-          void save();
-        }}
-      >
-        <span
-          class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.missionsEnabled ? 'left-8' : 'left-1'}"
-        ></span>
-      </button>
-    </section>
+    <Section title={{ es: "🗣️ Misiones en Inicio", en: "Missions on Home" }}>
+      {#snippet control()}{@render toggle("missionsEnabled", "Activar o desactivar las misiones en Inicio")}{/snippet}
+      <p class="mt-1 text-base text-white/60">
+        De vez en cuando, Inicio te propone algo pequeño para decir en la vida real. En «Vida real» están siempre.
+        <En text="Now and then Home suggests something small to say in real life. They are always there under «Vida real»." />
+      </p>
+    </Section>
 
-    <!-- Target language + TTS -->
-    <section class="card p-6 phone:p-5">
-      <h2 class="text-2xl font-extrabold">🌍 Idioma objetivo</h2>
-      <p class="mt-2 inline-block rounded-full bg-tubo-500/15 px-4 py-1.5 text-lg font-bold text-tubo-500">Español (España)</p>
-      <p class="mt-2 text-base text-white/50">más idiomas pronto…</p>
-      <div class="mt-4 border-t border-white/10 pt-4">
-        <h3 class="text-lg font-extrabold">Voz (TTS)</h3>
-        <p class="text-base text-white/60">
-          Motor: <strong>{tts?.engine ?? "…"}</strong> · Voz: <strong>{tts?.voice ?? "…"}</strong>
-        </p>
-      </div>
-    </section>
+    <!-- Voice -->
+    <Section title={{ es: "🔈 La voz de Tilde", en: "Tilde's voice" }}>
+      <p class="mt-1 text-base text-white/60">
+        {#if tts?.engine === "none"}
+          No hay ninguna voz instalada.<En text="There is no voice installed." />
+        {:else}
+          Español de España · Motor: <strong>{tts?.engine ?? "…"}</strong> · Voz: <strong>{tts?.voice ?? "…"}</strong>
+          <En text="Spanish from Spain · engine and voice" />
+        {/if}
+      </p>
+    </Section>
 
     <!-- Backup -->
-    <section class="card p-6 phone:p-5">
-      <h2 class="text-2xl font-extrabold">💾 Copias de seguridad</h2>
+    <Section title={{ es: "💾 Copias de seguridad", en: "Backups" }}>
       <p class="mt-1 text-base text-white/60">
         Tilde guarda una copia sola al terminar cada sesión (se quedan las 10 últimas) y otra antes de restaurar, de
         reiniciar o de que una versión nueva cambie tu progreso.
+        <En
+          text="Tilde makes a backup by itself at the end of every session (the last 10 are kept), and another before restoring, before starting over and before a new version changes your progress."
+        />
       </p>
 
       {#if folder}
         <div class="mt-4 rounded-2xl bg-white/5 p-4">
-          <p class="text-sm font-bold uppercase tracking-wide text-white/40">Carpeta</p>
+          <p class="text-sm font-bold uppercase tracking-wide text-white/40">Carpeta<En text="Folder" small /></p>
           <p class="mt-1 break-all font-mono text-base">{folder.dir}</p>
           {#if inBrowser}
             <p class="mt-2 text-sm text-white/50">
-              Está en el servidor de Tilde. Para guardarla en otro sitio, monta ahí un volumen.
+              Está en el servidor de Tilde. Para tener una copia en otro sitio, descárgala aquí abajo.
+              <En text="It is on Tilde's server. To have a backup somewhere else too, download it below." small />
             </p>
           {:else}
             <p class="mt-2 text-sm text-white/50">
               ¿Tu progreso en todos tus equipos? Elige una carpeta sincronizada (Syncthing, Nextcloud, Dropbox…).
+              <En text="Your progress on all your computers? Choose a folder that is synced (Syncthing, Nextcloud, Dropbox…)." small />
             </p>
             <div class="mt-3 flex flex-wrap gap-2">
               <button class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20" onclick={chooseFolder}>
-                📂 Cambiar carpeta
+                📂 Cambiar carpeta<En text="Change folder" plain small />
               </button>
               <button
                 class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20"
-                onclick={() => void revealItemInDir(folder!.dir).catch(showError)}
+                onclick={() => void revealItemInDir(folder!.dir).catch(reportError)}
               >
-                Mostrar
+                Mostrar<En text="Show it" plain small />
               </button>
               {#if !folder.isDefault}
                 <button class="pressable rounded-xl px-4 py-2 font-bold text-white/60 hover:bg-white/10" onclick={useDefaultFolder}>
-                  Volver a la predeterminada
+                  Volver a la predeterminada<En text="Back to the usual one" plain small />
                 </button>
               {/if}
             </div>
@@ -394,11 +367,11 @@
 
       <div class="mt-4 flex flex-wrap gap-3">
         <button class="pressable rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20" onclick={exportBackup}>
-          ⬆️ Exportar ahora
+          ⬆️ Exportar ahora<En text="Make a backup now" plain small />
         </button>
         <input bind:this={fileInput} type="file" accept=".zip" class="hidden" aria-label="Archivo de copia de seguridad" onchange={onRestoreFile} />
         <button class="pressable rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20" onclick={() => fileInput?.click()}>
-          ⬇️ Restaurar desde archivo…
+          ⬇️ Restaurar desde archivo…<En text="Go back to one from a file…" plain small />
         </button>
       </div>
       {#if backupPath}
@@ -408,16 +381,17 @@
       {#if folder?.lastError}
         <p class="mt-4 break-words rounded-2xl bg-coral-500/15 p-3 text-base font-bold text-coral-500" role="alert">
           ⚠️ La última copia automática no se pudo guardar ({whenAt(folder.lastError.at)}): {folder.lastError.message}
+          <En text={`The last automatic backup could not be saved: ${errorInEnglish(folder.lastError.message) ?? folder.lastError.message}`} plain />
         </p>
       {/if}
 
       {#if folder && folder.backups.length > 0}
-        <h3 class="mt-6 text-lg font-extrabold">Copias en la carpeta</h3>
+        <h3 class="mt-6 text-lg font-extrabold">Copias en la carpeta<En text="Backups in the folder" /></h3>
         <ul class="mt-2 flex flex-col gap-2">
           {#each shownBackups as b (b.path)}
             <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/5 px-4 py-2.5">
               <span class="font-bold">{when(b)}</span>
-              <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{KIND_LABEL[b.kind] ?? b.kind}</span>
+              <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{kindOf(b).es}<En text={kindOf(b).en} plain small /></span>
               <span class="ml-auto flex gap-3">
                 {#if inBrowser}
                   <a
@@ -425,14 +399,14 @@
                     href={api.backupDownloadUrl(b.path)}
                     download
                   >
-                    Descargar
+                    Descargar<En text="Download" plain small />
                   </a>
                 {/if}
                 <button
                   class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5"
-                  onclick={() => (restoreFrom = { label: `${KIND_LABEL[b.kind] ?? b.kind} · ${when(b)}`, run: () => api.restoreBackup(b.path) })}
+                  onclick={() => (restoreFrom = { label: { es: `${kindOf(b).es} · ${when(b)}`, en: `${kindOf(b).en} · ${when(b)}` }, run: () => api.restoreBackup(b.path) })}
                 >
-                  Restaurar
+                  Restaurar<En text="Restore" plain small />
                 </button>
               </span>
             </li>
@@ -440,25 +414,28 @@
         </ul>
         {#if folder.backups.length > 5}
           <button class="mt-2 text-base font-bold text-white/50 hover:text-white/80 phone:py-2.5" onclick={() => (showAllBackups = !showAllBackups)}>
-            {showAllBackups ? "Ver menos" : `Ver todas (${folder.backups.length})`}
+            {showAllBackups ? "Ver menos" : `Ver todas (${folder.backups.length})`}<En text={showAllBackups ? "Show fewer" : "Show all"} plain small />
           </button>
         {/if}
       {/if}
-    </section>
+    </Section>
 
     {#if disputed.length > 0}
       <!-- Questions the player found unfair -->
-      <section class="card p-6 phone:p-5">
-        <h2 class="text-2xl font-extrabold">🙋 Preguntas dudosas</h2>
+      <Section title={{ es: "🙋 Preguntas dudosas", en: "Doubtful questions" }}>
         <p class="mt-1 text-base text-white/60">
-          Las que marcaste con «No ha sido culpa mía». No cuentan como fallos. Cópialas para avisar del error, o quítalas.
+          Las que marcaste con «Mi respuesta también vale» o «No se oía bien». No cuentan como fallos. Cópialas para avisar
+          del error, o quítalas.
+          <En
+            text="The ones you marked with «My answer is right too» or «I couldn't hear it well». They don't count as misses. Copy them to report the mistake, or take them off the list."
+          />
         </p>
         {#if disputed.length > 1}
           <button
             class="pressable mt-4 rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20"
             onclick={() => void copyDisputed(disputed)}
           >
-            📋 Copiar todas ({disputed.length})
+            📋 Copiar todas ({disputed.length})<En text="Copy them all" plain small />
           </button>
         {/if}
         <ul class="mt-4 flex flex-col gap-2">
@@ -466,57 +443,56 @@
             {@const t = describeDisputed(d)}
             <li class="rounded-2xl bg-white/5 px-4 py-3">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span class="font-bold">{GAME_LABELS[d.roundType] ?? d.roundType}</span>
+                <span class="font-bold">{gameLabel(d.roundType).es}<En text={gameLabel(d.roundType).en} small /></span>
                 <span class="text-sm text-white/50">{whenAt(d.at)}</span>
-                <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{t.reason}</span>
+                <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{t.reason.es}<En text={t.reason.en} plain small /></span>
                 <span class="ml-auto flex gap-1">
                   <button class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5" onclick={() => void copyDisputed([d])}>
-                    Copiar
+                    Copiar<En text="Copy" plain small />
                   </button>
                   <button class="pressable rounded-xl px-3 py-1.5 font-bold text-white/60 hover:bg-white/10 phone:py-2.5" onclick={() => void removeDisputed(d)}>
-                    Quitar
+                    Quitar<En text="Take off" plain small />
                   </button>
                 </span>
               </div>
-              {#if t.asked}<p class="mt-1 break-words text-lg">{t.asked}</p>{/if}
+              {#if t.asked.es}<p class="mt-1 break-words text-lg">{t.asked.es}<En text={t.asked.en} /></p>{/if}
               {#if t.expected}
-                <p class="break-words text-base text-white/60">Tilde esperaba: <strong class="text-lime-500">{t.expected}</strong></p>
+                <p class="break-words text-base text-white/60">
+                  Tilde esperaba: <strong class="text-lime-500">{t.expected}</strong><En text="what Tilde expected" small />
+                </p>
               {/if}
               {#if t.given}
-                <p class="break-words text-base text-white/60">Tu respuesta: <strong class="text-white/90">{t.given}</strong></p>
+                <p class="break-words text-base text-white/60">
+                  Tu respuesta: <strong class="text-white/90">{t.given}</strong><En text="your answer" small />
+                </p>
               {/if}
             </li>
           {/each}
         </ul>
-      </section>
+      </Section>
     {/if}
 
     {#if credits}
-      <section class="card p-6 phone:p-5">
-        <h2 class="text-2xl font-extrabold">📚 Créditos de los datos</h2>
-        <p class="mt-2 text-base text-white/60 [overflow-wrap:anywhere]">{credits}</p>
-      </section>
+      <Section title={{ es: "📚 De dónde vienen los datos", en: "Where the data comes from" }}>
+        <p class="mt-2 text-base text-white/60 [overflow-wrap:anywhere]" lang="en">{credits}</p>
+      </Section>
     {/if}
 
     <!-- Danger zone -->
-    <section class="card border-coral-500/40 p-6 phone:p-5">
-      <h2 class="text-2xl font-extrabold text-coral-500">⚠️ Zona de peligro</h2>
-      <p class="mt-1 text-base text-white/60">Borra todo tu progreso. Antes guardamos una copia en tu carpeta, por si cambias de idea.</p>
+    <Section title={{ es: "⚠️ Zona de peligro", en: "Danger zone" }} danger>
+      <p class="mt-1 text-base text-white/60">
+        Borra todo tu progreso. Antes guardamos una copia en tu carpeta, por si cambias de idea.
+        <En text="Deletes all your progress. A backup is saved in your folder first, in case you change your mind." />
+      </p>
       <button
         class="pressable mt-4 rounded-2xl bg-coral-500 px-6 py-3 text-lg font-extrabold text-white hover:brightness-110"
         onclick={() => (showReset = true)}
       >
-        Reiniciar progreso
+        Reiniciar progreso<En text="Start over" plain small />
       </button>
-    </section>
+    </Section>
   {:else}
     <p class="text-lg text-white/50">Cargando ajustes…</p>
-  {/if}
-
-  {#if errorMsg}
-    <div class="anim-pop fixed bottom-[calc(2rem+var(--bottom))] left-1/2 z-50 w-max max-w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 rounded-3xl bg-coral-500 px-8 py-3 text-lg font-bold text-white shadow-2xl phone:px-5" role="alert">
-      {errorMsg}
-    </div>
   {/if}
 
   {#if savedFlash || copiedFlash}
@@ -526,27 +502,32 @@
   {/if}
 </div>
 
-<Modal open={restoreFrom !== null} title="¿Restaurar copia de seguridad?" onclose={() => (restoreFrom = null)}>
+<Modal open={restoreFrom !== null} title={{ es: "¿Restaurar esta copia?", en: "Restore this backup?" }} onclose={() => (restoreFrom = null)}>
   <p class="text-lg text-white/70">
-    Se reemplazará tu progreso actual por el de <strong>{restoreFrom?.label}</strong>. Antes guardaremos una copia de lo que tienes ahora, por si acaso.
+    Se reemplazará tu progreso actual por el de <strong>{restoreFrom?.label.es}</strong>. Antes guardaremos una copia de lo que tienes ahora, por si acaso.
+    <En text={`Your progress as it is now will be replaced by the one in: ${restoreFrom?.label.en}. A backup of what you have now is saved first, just in case.`} />
   </p>
   <div class="mt-6 flex gap-3">
     <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (restoreFrom = null)}>
-      Cancelar
+      Cancelar<En text="Cancel" plain small />
     </button>
     <button class="pressable flex-1 rounded-2xl bg-lime-500 py-3 text-lg font-extrabold text-night-900 hover:brightness-110" onclick={doRestore}>
-      Restaurar
+      Restaurar<En text="Restore" plain small />
     </button>
   </div>
 </Modal>
 
-<Modal open={showReset} title="¿Reiniciar todo el progreso?" onclose={() => (showReset = false)} danger>
+<Modal open={showReset} title={{ es: "¿Reiniciar todo el progreso?", en: "Start all over?" }} onclose={() => (showReset = false)} danger>
   <p class="text-lg text-white/70">
-    Esto borra todas tus palabras aprendidas, XP e insignias. Preferimos que sigas jugando… pero es tu decisión. ¿Confirmas?
+    Esto borra todo lo que Tilde sabe de ti: palabras y repasos, XP, insignias, misiones, tus textos, tus frases, las
+    preguntas dudosas y los ajustes. Nos gustaría que siguieras jugando, pero es tu decisión. ¿Confirmas?
+    <En
+      text="This deletes everything Tilde knows about you: words and reviews, XP, badges, missions, your own texts, your sentences, the doubtful questions and the settings. We'd like you to go on playing, but it is up to you. Are you sure?"
+    />
   </p>
   <div class="mt-6 flex gap-3">
     <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (showReset = false)}>
-      Mejor no
+      Mejor no<En text="Better not" plain small />
     </button>
     <button
       class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110"
@@ -555,25 +536,28 @@
         showReset2 = true;
       }}
     >
-      Sí, confirmo
+      Sí, confirmo<En text="Yes, I'm sure" plain small />
     </button>
   </div>
 </Modal>
 
-<Modal open={showReset2} title="Última confirmación" onclose={() => (showReset2 = false)} danger>
-  <p class="text-lg text-white/70">De verdad, de verdad. Solo podrás volver atrás restaurando la copia «Antes de reiniciar».</p>
+<Modal open={showReset2} title={{ es: "Última confirmación", en: "Last check" }} onclose={() => (showReset2 = false)} danger>
+  <p class="text-lg text-white/70">
+    De verdad, de verdad. Solo podrás volver atrás restaurando la copia «Antes de reiniciar».
+    <En text="Really, really. The only way back will be to restore the backup called «Antes de reiniciar» (before starting over)." />
+  </p>
   <div class="mt-6 flex gap-3">
     <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (showReset2 = false)}>
-      ¡Cancelar!
+      ¡Cancelar!<En text="Cancel!" plain small />
     </button>
     <button class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110" onclick={doReset}>
-      Borrar todo
+      Borrar todo<En text="Delete everything" plain small />
     </button>
   </div>
 </Modal>
 
 {#if overlay}
   <div class="fixed inset-0 z-[9500] flex items-center justify-center bg-night-900/90">
-    <p class="anim-pop text-3xl font-extrabold text-white/80">{overlay}</p>
+    <p class="anim-pop text-center text-3xl font-extrabold text-white/80">{overlay.es}<En text={overlay.en} shown /></p>
   </div>
 {/if}

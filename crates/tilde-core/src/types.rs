@@ -13,6 +13,12 @@ pub struct Bilingual {
     pub en: String,
 }
 
+impl Bilingual {
+    pub fn new(es: &str, en: &str) -> Bilingual {
+        Bilingual { es: es.into(), en: en.into() }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Profile / gamification
 // ---------------------------------------------------------------------------
@@ -22,7 +28,7 @@ pub struct Bilingual {
 pub struct Profile {
     pub xp: i64,
     pub level: i32,
-    pub level_name: String,
+    pub level_name: Bilingual,
     pub level_progress: f32,
     pub words_known: i64,
     pub words_learning: i64,
@@ -49,7 +55,7 @@ pub struct Profile {
 #[serde(rename_all = "camelCase")]
 pub struct LevelInfo {
     pub level: i32,
-    pub name: String,
+    pub name: Bilingual,
     pub xp_into_level: i64,
     pub xp_for_next: i64,
     /// What reaching it brings. The first level brings nothing, and neither
@@ -77,8 +83,8 @@ pub struct Gift {
 #[serde(rename_all = "camelCase")]
 pub struct Badge {
     pub id: String,
-    pub name: String,
-    pub description: String,
+    pub name: Bilingual,
+    pub description: Bilingual,
     pub earned_at: Option<i64>,
 }
 
@@ -134,7 +140,7 @@ pub enum Round {
         /// The player heard it somewhere and typed it in.
         own: bool,
         /// The topic that brought it, if one did: "🏠 En casa".
-        topic: Option<String>,
+        topic: Option<Bilingual>,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -207,6 +213,8 @@ pub enum Round {
         /// The Spanish the audio says, for speaking it when no audio came
         /// with the round (options may be meanings, not the word itself).
         es: String,
+        /// What it means, for whoever wants to know once it is answered.
+        en: Option<String>,
         audio_base64: Option<String>,
         options: Vec<String>,
         answer_index: i32,
@@ -216,6 +224,8 @@ pub enum Round {
         id: i64,
         word_id: i64,
         sentence_es: String,
+        /// What it says, for whoever wants to know once it is answered.
+        sentence_en: Option<String>,
         /// The word being practised as the sentence has it ("comió"), in
         /// lowercase. The word is graded by whether this was written, the
         /// round by the whole sentence.
@@ -270,6 +280,7 @@ pub enum Round {
         id: i64,
         word_id: i64,
         verb: String,
+        verb_en: Option<String>,
         tense: String,
         person: String,
         answer: String,

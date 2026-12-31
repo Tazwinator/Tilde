@@ -1,8 +1,12 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { celebrate } from "$lib/celebrate.svelte";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { StoryPiece, WordHit } from "$lib/contract";
   import { articleNote, glossText, posLabel } from "$lib/defs";
+  import { ownEnglish } from "$lib/english.svelte";
   import { sfx } from "$lib/sfx";
 
   // What a word of a story means, at the foot of the screen. The story stays
@@ -26,6 +30,8 @@
     onChange: (change: Pick<WordHit, "known" | "inDeck">) => void;
     onClose: () => void;
   } = $props();
+
+  ownEnglish();
 
   let busy = $state(false);
   // Only a word that had no card before gets "Deshacer": taking the card
@@ -77,7 +83,7 @@
     <div class="flex items-start gap-3">
       <div class="min-w-0 flex-1">
         {#if form !== word.lemma}
-          <p class="text-sm text-white/55">«{form}» viene de</p>
+          <p class="text-sm text-white/55">«{form}» viene de<En text={`“${form}” comes from`} small /></p>
         {/if}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 class="text-2xl font-black [overflow-wrap:anywhere]">
@@ -87,7 +93,7 @@
             class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-bold
               {word.known ? 'bg-lime-500/20 text-lime-500' : word.inDeck ? 'bg-tubo-500/15 text-tubo-500' : 'bg-white/10 text-white/60'}"
           >
-            {word.known ? "✓ conocida" : word.inDeck ? "aprendiendo" : "nueva"}
+            {word.known ? "✓ conocida" : word.inDeck ? "aprendiendo" : "nueva"}<En text={word.known ? "known" : word.inDeck ? "learning" : "new"} plain small />
           </span>
         </div>
       </div>
@@ -109,12 +115,18 @@
       </button>
     </div>
 
-    <p class="mt-1 text-lg font-semibold">
-      {glossText(word, definitionLang)}
-      {#if word.pos}<span class="text-sm font-normal text-white/50">· {posLabel(word.pos, word.gender)}</span>{/if}
-    </p>
+    <div class="mt-1 flex items-start gap-3">
+      <p class="min-w-0 flex-1 text-lg font-semibold">
+        {glossText(word, definitionLang)}
+        {#if word.pos}
+          <span class="text-sm font-normal text-white/50">· {posLabel(word.pos, word.gender).es}</span>
+          <En text={posLabel(word.pos, word.gender).en} small />
+        {/if}
+      </p>
+      <EnglishButton />
+    </div>
     {#if note}
-      <p class="text-sm font-semibold text-tubo-500">{note}</p>
+      <p class="text-sm font-semibold"><English text={note} class="text-tubo-500" small /></p>
     {/if}
     {#if piece.note}
       <p class="mt-2 rounded-2xl bg-white/[0.07] px-3 py-2 text-base">
@@ -131,7 +143,7 @@
             disabled={busy}
             onclick={() => change(add, { known: false, inDeck: true })}
           >
-            + Añadir a mis palabras
+            + Añadir a mis palabras<En text="Add to my words" plain small />
           </button>
         {/if}
         {#if !word.known}
@@ -140,7 +152,7 @@
             disabled={busy}
             onclick={() => change(api.markWordKnown, { known: true, inDeck: true })}
           >
-            ✓ Ya me la sé
+            ✓ Ya me la sé<En text="I know it already" plain small />
           </button>
         {/if}
         {#if changed.includes(word.wordId)}
@@ -149,7 +161,7 @@
             disabled={busy}
             onclick={() => change(undo, { known: false, inDeck: false })}
           >
-            ↺ Deshacer
+            ↺ Deshacer<En text="Undo" plain small />
           </button>
         {/if}
       </div>

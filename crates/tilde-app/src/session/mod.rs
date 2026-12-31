@@ -590,6 +590,7 @@ fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
                 id,
                 word_id: w.word_id,
                 es: w.lemma.clone(),
+                en: w.gloss_en.clone(),
                 audio_base64: ctx.audio(&w.lemma),
                 options,
                 answer_index,

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import type { Round } from "$lib/contract";
   import { articleNote, fitWord, phraseSize, textSize } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
@@ -18,12 +20,13 @@
 
   let flipped = $state(false);
   let graded = $state<number | null>(null);
+  const note = $derived(articleNote(round));
 
   const GRADES = [
-    { q: 1, label: "Otra vez", emoji: "😶", style: "from-slate-500 to-slate-600" },
-    { q: 2, label: "Difícil", emoji: "😅", style: "from-coral-500 to-rose-600" },
-    { q: 3, label: "Bien", emoji: "🙂", style: "from-grape-500 to-fuchsia-600" },
-    { q: 4, label: "Fácil", emoji: "😄", style: "from-lime-500 to-emerald-600" },
+    { q: 1, label: "Otra vez", en: "Again", emoji: "😶", style: "from-slate-500 to-slate-600" },
+    { q: 2, label: "Difícil", en: "Hard", emoji: "😅", style: "from-coral-500 to-rose-600" },
+    { q: 3, label: "Bien", en: "Good", emoji: "🙂", style: "from-grape-500 to-fuchsia-600" },
+    { q: 4, label: "Fácil", en: "Easy", emoji: "😄", style: "from-lime-500 to-emerald-600" },
   ] as const;
 
   function grade(q: number) {
@@ -58,7 +61,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Repaso flash 🔁</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Repaso flash 🔁<En text="Flash card" /></h1>
 
   <button
     class="@container card pressable block w-full p-10 text-center phone:p-5"
@@ -67,9 +70,12 @@
     aria-label={flipped ? round.en : "Revelar significado"}
   >
     {#if !flipped}
-      <p class="text-sm font-bold uppercase tracking-widest text-white/40">Toca para revelar</p>
+      <p class="text-sm font-bold uppercase tracking-widest text-white/40">Toca para revelar<En text="Tap to reveal" small /></p>
       <p class="anim-pop mt-4 font-black {round.phrase ? phraseSize(round.es) : 'text-6xl'}"><span class="fit-word" style={fitWord(round.es)}>{round.es}</span></p>
-      <p class="mt-4 text-lg text-white/40">🔊 Escucha <span class="key-hint">· Espacio o Enter para girar</span></p>
+      <p class="mt-4 text-lg text-white/40">
+        🔊 Escucha <span class="key-hint">· Espacio o Enter para girar</span>
+        <En text="Listen" /><span class="key-hint"><En text="Space or Enter to turn it over" /></span>
+      </p>
     {:else}
       <!-- the article only now: which one it takes is worth recalling too -->
       <p class="anim-pop font-black text-balance text-grape-400 {round.phrase ? phraseSize(round.es) : 'text-5xl'}">
@@ -77,8 +83,8 @@
           {#if round.article}<span class="opacity-60">{round.article}</span>{" "}{/if}{round.es}
         </span>
       </p>
-      {#if articleNote(round)}
-        <p class="mt-1 text-base font-semibold text-tubo-500">{articleNote(round)}</p>
+      {#if note}
+        <p class="mt-1 text-base font-semibold"><English text={note} class="text-tubo-500" /></p>
       {/if}
       <p class="anim-pop mt-3 font-bold text-lime-500 [overflow-wrap:anywhere] {round.phrase ? textSize(round.en) : 'text-3xl phone:text-2xl'}">{round.en}</p>
       {#if round.exampleEs}
@@ -94,6 +100,7 @@
     <div class="anim-rise mt-6">
       <p class="mb-3 text-center text-base text-white/50">
         Sé honesto: tu memoria decide cuándo volver a verla 🧠
+        <En text="Be honest: your memory decides when you see it again" />
       </p>
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {#each GRADES as g, i (g.q)}
@@ -104,7 +111,7 @@
             onclick={() => grade(g.q)}
           >
             <span aria-hidden="true">{g.emoji}</span>
-            {g.label}
+            {g.label}<En text={g.en} plain small />
             <span class="key-hint mt-0.5 block text-xs font-bold opacity-60">tecla {i + 1}</span>
           </button>
         {/each}

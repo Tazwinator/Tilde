@@ -217,7 +217,7 @@ pub fn profile_get(state: &AppState) -> Profile {
     Profile {
         xp,
         level,
-        level_name: name.to_string(),
+        level_name: name,
         level_progress: (xp % 500) as f32 / 500.0,
         words_known: known,
         words_learning: learning,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
   import { fitWord } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
@@ -36,7 +37,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Completa la frase 📝</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Completa la frase 📝<En text="Complete the sentence" /></h1>
   <div class="card mb-6 p-6 text-center phone:mb-4 phone:p-4">
     <p class="text-2xl font-bold leading-relaxed [overflow-wrap:anywhere] phone:text-xl">{round.sentenceEs}</p>
     <!-- There from the start, as in Build: without it "No ___ sorprende"

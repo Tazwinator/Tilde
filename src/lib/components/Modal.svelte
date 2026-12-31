@@ -1,5 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import En from "$lib/components/En.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import type { Bilingual } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
 
   let {
     open,
@@ -10,7 +14,7 @@
     returnFocus,
   }: {
     open: boolean;
-    title: string;
+    title: Bilingual;
     onclose: () => void;
     children: Snippet;
     danger?: boolean;
@@ -19,6 +23,9 @@
   } = $props();
 
   let panel = $state<HTMLDivElement>();
+  let content = $state<HTMLDivElement>();
+
+  const english = ownEnglish();
 
   // While open, every key press belongs to the dialog. Stopping it on its way
   // down, at the window, keeps it from the window listeners the page behind
@@ -38,14 +45,15 @@
     }
   }
 
-  // Focus starts on the first button, which is always the safe choice, and
-  // goes back where it was when the dialog closes. A page can name another
+  // Focus starts on the first button of what it holds, which is always the
+  // safe choice, and goes back where it was when the dialog closes. A page can name another
   // place: after play's exit dialog the keys belong to the round again, not
   // to the ✕ that opened it (Enter there would open the dialog once more).
   $effect(() => {
-    if (!open || !panel) return;
+    if (!open || !content) return;
     const before = document.activeElement;
-    panel.querySelector("button")?.focus();
+    english.shown = false;
+    content.querySelector("button")?.focus();
     return () => {
       const target = returnFocus ? returnFocus() : before;
       if (target instanceof HTMLElement && target.isConnected) target.focus();
@@ -56,7 +64,7 @@
 <svelte:window {onkeydowncapture} />
 
 {#if open}
-  <div class="fixed inset-0 z-[9000] flex items-center justify-center" role="dialog" aria-modal="true" aria-label={title}>
+  <div class="fixed inset-0 z-[9000] flex items-center justify-center" role="dialog" aria-modal="true" aria-label={title.es}>
     <button
       type="button"
       tabindex="-1"
@@ -65,8 +73,11 @@
       onclick={onclose}
     ></button>
     <div class="card anim-pop modal-panel relative max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto p-6" bind:this={panel}>
-      <h2 class="mb-4 text-2xl font-extrabold" class:text-coral-500={danger}>{title}</h2>
-      {@render children()}
+      <div class="mb-4 flex items-start gap-3">
+        <h2 class="min-w-0 flex-1 text-2xl font-extrabold" class:text-coral-500={danger}>{title.es}<En text={title.en} /></h2>
+        <span class="mt-0.5"><EnglishButton /></span>
+      </div>
+      <div bind:this={content}>{@render children()}</div>
     </div>
   </div>
 {/if}

@@ -4,11 +4,13 @@
   import { api } from "$lib/api";
   import { playRoundAudio, stopAudio } from "$lib/audio";
   import { celebrate } from "$lib/celebrate.svelte";
+  import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import GiftCard from "$lib/components/GiftCard.svelte";
   import { confettiCenter } from "$lib/confetti";
   import type { Bilingual, LifeDone, Piece } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { HELPS, pieceMarks, type Help } from "$lib/life";
   import { createReadAloud } from "$lib/readAloud";
@@ -20,7 +22,7 @@
 
   let piece = $state<Piece | null>(null);
   let audio = $state(false);
-  let english = $state(false);
+  ownEnglish();
   let help = $state<Help>(0);
   /** the line being read aloud */
   let heard = $state<number | null>(null);
@@ -114,36 +116,36 @@
 
 {#if piece && rehearsing}
   {#key run}
-    <Rehearsal {piece} {audio} bind:help bind:english onLeave={() => void back()} onAgain={rehearse} />
+    <Rehearsal {piece} {audio} bind:help onLeave={() => void back()} onAgain={rehearse} />
   {/key}
 {:else if piece}
   <div class="flex flex-col gap-5">
-    <a href="/life" class="pressable w-fit rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20" onclick={() => sfx.click()}>← Vida real</a>
+    <a href="/life" class="pressable w-fit rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20" onclick={() => sfx.click()}>← Vida real<En text="Real life" plain small /></a>
 
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <h1 class="[overflow-wrap:anywhere]"><English text={piece.title} shown={english} class="text-3xl font-extrabold phone:text-2xl" /></h1>
+        <h1 class="[overflow-wrap:anywhere]"><English text={piece.title} class="text-3xl font-extrabold phone:text-2xl" /></h1>
         {#if piece.about}
-          <p class="mt-1"><English text={piece.about} shown={english} class="text-lg text-white/70" /></p>
+          <p class="mt-1"><English text={piece.about} class="text-lg text-white/70" /></p>
         {/if}
         {#if pieceMarks(piece).length > 0}
           <p class="mt-2 flex flex-wrap gap-2 text-sm font-semibold">
             {#each pieceMarks(piece) as mark (mark.emoji)}
-              <span class="rounded-full bg-lime-500/20 px-2.5 py-0.5 text-lime-500">{mark.emoji} {english ? mark.text.en : mark.text.es}</span>
+              <span class="rounded-full bg-lime-500/20 px-2.5 py-0.5 text-lime-500">{mark.emoji} {mark.text.es}<En text={mark.text.en} plain small /></span>
             {/each}
           </p>
         {/if}
       </div>
-      <EnglishButton bind:shown={english} />
+      <EnglishButton />
     </header>
 
     {#if piece.yours}
       <div class="card flex flex-wrap items-center gap-3 border-mango-500/40 p-5">
-        <p class="min-w-[12rem] flex-1"><English text={MAKE_IT_YOURS} shown={english} class="text-lg" /></p>
+        <p class="min-w-[12rem] flex-1"><English text={MAKE_IT_YOURS} class="text-lg" /></p>
         <a
           href="/life?edit={encodeURIComponent(piece.id)}"
           class="pressable rounded-2xl bg-mango-500 px-5 py-2.5 text-lg font-extrabold text-night-900 hover:brightness-110"
-          onclick={() => sfx.click()}>✏️ Cambiar</a
+          onclick={() => sfx.click()}>✏️ Cambiar<En text="Change it" plain small /></a
         >
       </div>
     {/if}
@@ -165,9 +167,9 @@
               </button>
             {/if}
             <p class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-              <English text={line.say} shown={english} class="text-xl font-bold phone:text-lg" />
+              <English text={line.say} class="text-xl font-bold phone:text-lg" />
               {#if line.act}
-                <English text={{ es: `👉 ${line.act.es}`, en: line.act.en }} shown={english} small class="text-base text-mango-500/90" />
+                <English text={{ es: `👉 ${line.act.es}`, en: line.act.en }} small class="text-base text-mango-500/90" />
               {/if}
             </p>
           </li>
@@ -175,13 +177,13 @@
       </ol>
       {#if audio}
         <button class="pressable mt-4 w-full rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20" onclick={listen}>
-          {heard === null ? "🔊 Escuchar todo" : "⏹ Parar"}
+          {heard === null ? "🔊 Escuchar todo" : "⏹ Parar"}<En text={heard === null ? "Hear all of it" : "Stop"} plain small />
         </button>
       {/if}
     </article>
 
     <section class="card p-5" aria-labelledby="rehearse">
-      <h2 id="rehearse"><English text={HOW_MUCH} shown={english} class="text-xl font-extrabold" /></h2>
+      <h2 id="rehearse"><English text={HOW_MUCH} class="text-xl font-extrabold" /></h2>
       <div class="mt-3 grid grid-cols-3 gap-2">
         {#each HELPS as option (option.id)}
           <button
@@ -193,17 +195,17 @@
               help = option.id;
             }}
           >
-            <English text={option.name} shown={english} small />
+            <English text={option.name} small />
           </button>
         {/each}
       </div>
-      <p class="mt-2"><English text={HELPS[help].about} shown={english} class="text-base text-white/60" /></p>
+      <p class="mt-2"><English text={HELPS[help].about} class="text-base text-white/60" /></p>
       <button
         class="pressable mt-4 w-full rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 px-5 py-3 text-xl font-extrabold hover:brightness-110"
         onclick={() => rehearse(help)}
       >
         Practicar
-        {#if english}<span class="block text-sm font-semibold text-white/80" lang="en">Practise</span>{/if}
+        <En text="Practise" plain small />
       </button>
     </section>
 
@@ -212,15 +214,17 @@
         <p class="anim-pop text-2xl font-extrabold">¡Bravo! 👏👏👏</p>
         <p class="mt-1 text-xl font-black text-grape-400">⚡ {performed.xp} XP</p>
         {#if performed.levelUp}
-          <p class="mt-2 text-xl font-black text-mango-500">🎉 ¡Nivel {performed.levelUp.level}! {performed.levelUp.name}</p>
+          <p class="mt-2 text-xl font-black text-mango-500">
+            🎉 ¡Nivel {performed.levelUp.level}! {performed.levelUp.name.es}<En text={`Level ${performed.levelUp.level}: ${performed.levelUp.name.en}`} />
+          </p>
           {#if performed.levelUp.gift}
             <div class="mt-3"><GiftCard gift={performed.levelUp.gift} compact /></div>
           {/if}
         {/if}
       {:else}
-        <p><English text={IN_PUBLIC} shown={english} class="text-lg text-white/80" /></p>
+        <p><English text={IN_PUBLIC} class="text-lg text-white/80" /></p>
         <button class="pressable mt-3 rounded-2xl bg-white/10 px-6 py-2.5 text-lg font-extrabold hover:bg-white/20" disabled={busy} onclick={() => void onStage()}>
-          🎤 ¡Sí!
+          🎤 ¡Sí!<En text="Yes!" plain small />
         </button>
       {/if}
     </section>
@@ -231,7 +235,7 @@
         class="pressable mx-auto rounded-2xl px-5 py-2.5 text-lg font-bold text-white/60 hover:bg-white/10 hover:text-white"
         onclick={() => sfx.click()}
       >
-        ✏️ {piece.own ? "Cambiar el texto" : "Hacer mi versión"}
+        ✏️ {piece.own ? "Cambiar el texto" : "Hacer mi versión"}<En text={piece.own ? "Change the text" : "Make my own version"} plain small />
       </a>
     {/if}
   </div>

@@ -3,7 +3,7 @@
 use crate::content::ContentDb;
 use crate::reading::Reader;
 use crate::topics::{self, Topic};
-use tilde_core::types::{TopicShare, WordCard};
+use tilde_core::types::{Bilingual, TopicShare, WordCard};
 
 /// How far down the list of the commonest words to look for one that has a
 /// sentence the player can read. Nearly all have one, so it is rarely far.
@@ -29,8 +29,8 @@ pub struct NextWords {
 
 /// What there is to teach of a topic.
 struct Unmet {
-    /// "🏠 En casa"
-    name: String,
+    /// "🏠 En casa", "At home"; one of the player's own has no English.
+    name: Bilingual,
     words: Vec<WordCard>,
     /// How many of its words the player has met, of one.
     met: f64,
@@ -41,7 +41,7 @@ struct Unmet {
 pub struct Next {
     pub word: WordCard,
     /// The topic that brought it, if one did.
-    pub topic: Option<String>,
+    pub topic: Option<Bilingual>,
 }
 
 impl NextWords {
@@ -63,7 +63,8 @@ impl NextWords {
             let mut words = topic.words;
             words.retain(|word| !reader.has_met(word.word_id));
             let met = (all - words.len()) as f64 / all.max(1) as f64;
-            Unmet { name: format!("{} {}", topic.icon, topic.title.es), words, met, taught: 0 }
+            let name = Bilingual { es: format!("{} {}", topic.icon, topic.title.es), en: if topic.own { String::new() } else { topic.title.en } };
+            Unmet { name, words, met, taught: 0 }
         };
         let topics: Vec<Unmet> = topics.into_iter().map(unmet).filter(|topic| !topic.words.is_empty()).collect();
         let of_topics = if topics.is_empty() { 0 } else { topics::places(share, self.left, super::random()) };
