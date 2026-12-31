@@ -1,0 +1,16 @@
+icon: 🛍️
+es: Compras y ropa
+en: Shopping and clothes
+
+# shops
+tienda mercado supermercado panadería carnicería farmacia librería zapatería quiosco mostrador escaparate caja cajero vendedor cliente cola carrito cesta bolsa
+comprar vender pagar cobrar costar gastar ahorrar elegir devolver cambiar probar regalar envolver
+compra venta precio dinero euro moneda billete tarjeta oferta rebaja descuento recibo factura regalo gratis caro barato
+talla tamaño marca calidad kilo gramo litro docena paquete lata
+# clothes
+ropa camisa camiseta blusa jersey sudadera chaqueta abrigo cazadora impermeable traje vestido falda pantalón vaquero corbata cinturón calcetín zapato zapatilla bota sandalia tacón
+gorra sombrero gorro bufanda guante bañador bikini pijama sujetador calzoncillos braga bolsillo botón cremallera manga cuello
+gafas anillo collar pulsera pendiente reloj bolso cartera paraguas joya
+llevar quitar vestir combinar coser
+nuevo usado bonito feo elegante cómodo ancho estrecho largo corto grande pequeño ajustado suelto
+color blanco negro rojo azul verde amarillo gris marrón rosa morado naranja algodón lana cuero seda raya

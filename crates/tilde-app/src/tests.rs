@@ -15,6 +15,7 @@ mod progression;
 mod speaking;
 mod stories;
 mod tenses;
+mod topics;
 mod tricky_words;
 mod undo;
 mod update;
@@ -149,7 +150,7 @@ fn round_wire_format_matches_contract_ts() {
         ipa: None,
     };
     let samples = vec![
-        Round::NewWord { id: 0, word: word.clone(), own: false, example_es: None, example_en: None, audio_base64: None },
+        Round::NewWord { id: 0, word: word.clone(), own: false, topic: None, example_es: None, example_en: None, audio_base64: None },
         Round::Choice {
             id: 0,
             word_id: 1,
@@ -2816,6 +2817,9 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         let samples = [
             ("OwnWord", added["word"].clone()),
             ("OwnAdded", added),
+            ("Topics", serde_json::to_value(topics_list(app.state())).unwrap()),
+            ("TopicInfo", serde_json::to_value(topics_list(app.state())).unwrap()["topics"][0].clone()),
+            ("TopicDetail", serde_json::to_value(topic_get(app.state(), "casa".into()).unwrap()).unwrap()),
             ("OwnLookup", serde_json::to_value(own_lookup(app.state(), "pasar".into())).unwrap()),
             ("Lasted", progress["lasted"][0].clone()),
             ("ReadNow", progress["sentences"][0].clone()),

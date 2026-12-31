@@ -1,0 +1,17 @@
+icon: 💬
+es: Charlar
+en: Small talk
+
+# hello and goodbye
+hola adiós gracias perdón favor saludo saludar presentar encantado bienvenido despedida despedir bienvenida
+nombre llamar conocer
+# keeping it going
+hablar charlar conversar conversación charla preguntar pregunta contestar responder respuesta explicar entender comprender repetir significar pronunciar traducir palabra idioma acento
+vale claro bueno pues exacto exactamente seguro quizá ojalá luego efectivamente precisamente francamente sinceramente
+además entonces aunque sino embargo mientras todavía incluso apenas casi
+# what one talks about
+tiempo clima calor frío lluvia nieve viento sol nube tormenta llover nevar soleado nublado
+semana hoy ayer mañana noche plan novedad
+opinión opinar creer pensar parecer acuerdo razón idea tema
+broma bromear chiste reír risa sonreír gracioso divertido aburrido interesante genial estupendo fantástico maravilloso horrible terrible
+alegrar encantar gustar apetecer preferir interesar importar

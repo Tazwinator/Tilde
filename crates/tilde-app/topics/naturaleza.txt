@@ -1,0 +1,15 @@
+icon: 🌿
+es: Animales y naturaleza
+en: Animals and nature
+
+# animals
+animal mascota perro gato cachorro gatito pájaro ave pez caballo burro vaca toro oveja cabra cerdo gallina gallo pollo pato conejo ratón rata ardilla erizo zorro lobo oso ciervo
+león tigre elefante mono jirafa serpiente lagarto tortuga rana sapo cocodrilo tiburón ballena delfín pulpo cangrejo
+mosca mosquito abeja avispa mariposa hormiga araña gusano caracol cucaracha murciélago búho águila paloma gaviota loro cisne
+cola pata ala pico pluma pelo garra colmillo nido jaula collar ladrar morder arañar volar nadar cazar
+# plants and places
+naturaleza planta árbol flor rosa hierba césped hoja rama raíz semilla tronco arbusto bosque selva campo prado granja huerto jardín parque
+montaña monte colina valle río lago arroyo cascada mar océano playa costa ola arena isla desierto cueva roca piedra tierra barro
+cielo sol luna estrella nube lluvia nieve viento tormenta rayo trueno niebla hielo arcoíris amanecer atardecer sombra aire
+primavera verano otoño invierno estación clima temperatura calor frío húmedo seco sequía inundación incendio terremoto
+crecer plantar regar florecer salvaje peligroso ecológico contaminación reciclar

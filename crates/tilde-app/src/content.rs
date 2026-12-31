@@ -285,6 +285,17 @@ impl ContentDb {
             .unwrap_or_default()
     }
 
+    /// The teachable words among these.
+    pub fn teachable_called(&self, lemmas: &HashSet<&str>) -> Vec<WordCard> {
+        if lemmas.is_empty() {
+            return Vec::new();
+        }
+        let mut stmt = self.conn.prepare(&format!("SELECT {WORD} FROM words WHERE {TEACHABLE}")).unwrap();
+        stmt.query_map([], word_from_row)
+            .map(|rows| rows.flatten().filter(|word| lemmas.contains(word.lemma.as_str())).collect())
+            .unwrap_or_default()
+    }
+
     /// Ids of the teachable words more frequent than `max_rank`: the ones
     /// placement marks as known.
     pub fn teachable_below(&self, max_rank: i64) -> Vec<i64> {

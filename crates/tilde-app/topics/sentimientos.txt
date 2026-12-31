@@ -1,0 +1,15 @@
+icon: 💛
+es: Sentimientos
+en: Feelings
+
+sentimiento emoción sentir ánimo humor carácter
+# good ones
+alegría felicidad amor cariño ilusión esperanza orgullo calma tranquilidad placer entusiasmo gratitud pasión ternura alivio confianza risa
+feliz contento alegre tranquilo orgulloso ilusionado emocionado entusiasmado agradecido enamorado satisfecho relajado animado aliviado cariñoso
+# others
+tristeza miedo rabia ira enfado odio preocupación ansiedad estrés nervio celos envidia vergüenza culpa soledad pena dolor decepción angustia pánico terror aburrimiento asco nostalgia arrepentimiento
+triste enfadado furioso nervioso preocupado asustado celoso solitario deprimido decepcionado frustrado avergonzado culpable cansado agotado harto aburrido confundido confuso sorprendido desesperado estresado ansioso dolido herido
+# what one does with them
+querer amar odiar extrañar llorar reír sonreír gritar suspirar abrazar temblar
+preocupar enfadar asustar alegrar calmar tranquilizar relajar animar consolar emocionar molestar aburrir cansar sorprender decepcionar arrepentir perdonar disculpar soportar aguantar sufrir disfrutar
+lágrima abrazo beso sonrisa suspiro grito apoyo consuelo

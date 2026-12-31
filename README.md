@@ -47,6 +47,11 @@ on two evidence-based ideas:
   only in English. A whole sentence, or a word that no dictionary has, is
   kept with the meaning you give it. What you add comes up in your next
   sessions, before anything else that is new.
+- **Topics** — home, food, family, gossip and ten more. Turn on as many as
+  you like and their words come up sooner; you say whether that is a little,
+  half or most of what is new. Take words out, put others in, or make a topic
+  of your own. Turn them all off and the commonest words come first, as
+  before. What you have learned is never touched.
 - **Tricky words** — up to ten words you keep missing, shown again and then
   asked in two ways. If you take one word for another, you see the two side
   by side.
