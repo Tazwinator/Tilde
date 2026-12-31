@@ -12,7 +12,7 @@ fn lemmas(words: &[WordHit]) -> Vec<&str> {
     words.iter().map(|w| w.lemma.as_str()).collect()
 }
 
-fn add(app: &TestApp, lemma: &str) -> i64 {
+pub(super) fn add(app: &TestApp, lemma: &str) -> i64 {
     let word_id = word_id(app, lemma);
     own_add_word(app.state(), word_id, None).unwrap();
     word_id
@@ -31,7 +31,7 @@ fn text_card(app: &TestApp, es: &str) -> Option<deck::Card> {
 }
 
 /// A player who has met the commonest `n` words, none of them due.
-fn knows(app: &TestApp, n: usize) {
+pub(super) fn knows(app: &TestApp, n: usize) {
     let words: Vec<i64> = teachable(app)[..n].iter().map(|w| w.word_id).collect();
     user(app, |conn| words.iter().try_for_each(|id| deck::mark_known(conn, *id))).unwrap();
 }

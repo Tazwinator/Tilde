@@ -1,0 +1,14 @@
+icon: 🩺
+es: Cuerpo y salud
+en: Body and health
+
+# the body
+cuerpo cabeza cara ojo oreja oído nariz boca labio diente muela lengua garganta cuello pelo cabello ceja mejilla barbilla barba bigote frente
+hombro brazo codo muñeca mano dedo uña pecho espalda cintura cadera barriga estómago ombligo pierna muslo rodilla tobillo pie talón
+piel hueso músculo sangre corazón pulmón hígado riñón cerebro nervio vena
+# ill and well
+salud enfermedad enfermo sano dolor fiebre tos resfriado gripe catarro alergia alérgico infección virus herida moretón cicatriz quemadura fractura mareo náusea vómito diarrea embarazo
+médico doctor enfermero dentista paciente hospital clínica farmacia urgencia ambulancia cita receta medicina medicamento pastilla jarabe vacuna inyección operación cirugía venda tirita análisis
+doler curar sanar toser estornudar respirar vomitar marear sangrar romper torcer caer mejorar empeorar recuperar cuidar descansar operar tragar
+# keeping well
+ejercicio gimnasio dieta peso adelgazar engordar sudar estirar dormir sueño cansancio cansado débil delgado gordo embarazado

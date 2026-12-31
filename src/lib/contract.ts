@@ -82,7 +82,7 @@ export interface MixedUp {
  * `phrase`, where there can be a word instead: what the round asks about, a
  * set phrase or a text of the player's own. */
 export type Round =
-  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; topic: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "new_phrase"; id: number; phrase: PhraseCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; grammar: GrammarNote | null; phrase: PhraseCard | null })
@@ -433,6 +433,37 @@ export interface OwnLookup {
   parts: WordHit[];
   /** what it says in English, if a sentence that Tilde has says just that */
   meaning: string | null;
+}
+
+/** How many of the new words are from the player's topics: one, two or three
+ * in four. */
+export type TopicShare = "little" | "half" | "most";
+
+/** The topics to pick from, and what is picked. */
+export interface Topics {
+  topics: TopicInfo[];
+  share: TopicShare;
+}
+
+export interface TopicInfo {
+  key: string;
+  /** an emoji */
+  icon: string;
+  title: Bilingual;
+  /** the player made it */
+  own: boolean;
+  on: boolean;
+  /** how many words it has, and how many of those they have met */
+  total: number;
+  met: number;
+}
+
+/** A topic and its words, the commonest first. */
+export interface TopicDetail {
+  topic: TopicInfo;
+  words: WordHit[];
+  /** the words that the player took out of it */
+  leftOut: WordHit[];
 }
 
 /** What came of adding something. */

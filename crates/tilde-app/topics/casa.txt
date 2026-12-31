@@ -1,0 +1,16 @@
+icon: 🏠
+es: En casa
+en: At home
+
+# rooms and what they are made of
+casa hogar piso apartamento habitación dormitorio cocina baño salón pasillo entrada escalera puerta ventana pared techo suelo rincón
+terraza balcón jardín garaje sótano ático ascensor portal tejado chimenea
+# what is in them
+mueble mesa silla sofá sillón cama armario cajón estante estantería lámpara luz espejo alfombra cortina cojín almohada manta sábana colchón
+llave cerradura timbre enchufe bombilla cuadro reloj florero
+nevera horno microondas lavadora lavavajillas plancha ducha bañera grifo lavabo váter toalla jabón champú papelera cubo escoba fregona aspiradora calefacción
+# what is done there
+vivir dormir despertar levantar duchar bañar vestir cocinar limpiar barrer fregar lavar planchar ordenar recoger tender secar colgar encender apagar
+abrir cerrar guardar arreglar mudar alquilar descansar regar
+# how it is
+limpio sucio ordenado cómodo acogedor vacío alquiler vecino vecindario mudanza basura desorden polvo

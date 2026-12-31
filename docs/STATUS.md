@@ -12,11 +12,12 @@ Since then the word database was rebuilt from more and newer sources
 sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
 keep being missed. What the player hears and types in joins the sessions
-("Mis palabras"). Multiple choice gives way to writing as a word sticks.
-There are grammar lessons and mini stories, and of each only the first is
-written: the plan has two stories for each of the three levels. "Vida real"
-has missions, small things to say to somebody, and party pieces to learn by
-heart. The sections below say what changed.
+("Mis palabras"), and topics bring the words they care about forward. Multiple
+choice gives way to writing as a word sticks. There are grammar lessons and
+mini stories, and of each only the first is written: the plan has two stories
+for each of the three levels. "Vida real" has missions, small things to say to
+somebody, and party pieces to learn by heart. The sections below say what
+changed.
 
 ## What the round of fixes covered
 
@@ -195,6 +196,18 @@ are as they are.
   them, so they have a use for it, and they may hear it again tomorrow. It
   doesn't get every place for a new word, or a long list would hold up the
   words that sentences are made of.
+- **A topic changes the order of new words and nothing else.** Any number can
+  be on, or none, and none is the start. So there is nothing to lose by
+  trying one, and no wrong choice to undo.
+- **Topics never get every place.** Three in four at most: the commonest words
+  are what sentences are made of, and a word whose sentences can't be read is
+  learned from a card alone.
+- **The lists of the topics are written by hand**, and checked against the
+  dictionary by a test. The dictionary has no subject labels worth using.
+  Words so common that they come soon anyway (*decir*, *poner*) are left out
+  of a topic, or it would start with nothing of its own. *sed* (thirst) is in
+  none: the dictionary takes it for a form of *ser*, which is for the next
+  rebuild to mend.
 - **Nothing asks for more words.** An empty list says that there is no hurry.
   There is no goal, no count of days, and the one badge is for the first
   word. Something can be on the list without a meaning for as long as they

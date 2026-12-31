@@ -45,7 +45,7 @@
 <!-- the `short:` spacing makes up for the second button's height: in the
   smallest window the card still ends above the bottom edge -->
 <div class="@container card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
-  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{round.own ? "⭐ Palabra tuya" : "✨ Palabra nueva"}</p>
+  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{round.own ? "⭐ Palabra tuya" : (round.topic ?? "✨ Palabra nueva")}</p>
   <h1 class="anim-pop my-5 text-6xl font-black tracking-tight text-balance short:my-3">
     <span class="fit-word" style={fitWord(round.word.lemma)}>
       {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}

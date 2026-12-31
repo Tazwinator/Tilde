@@ -1211,7 +1211,7 @@ fn new_words_come_with_a_sentence_and_with_things_to_talk_about() {
     let mut taught: Vec<WordCard> = Vec::new();
     let mut without_a_sentence = 0;
     for _ in 0..120 {
-        let w = words.next(&reader).unwrap();
+        let w = words.next(&reader).unwrap().word;
         assert!(!reader.has_met(w.word_id), "{} is taught twice", w.lemma);
         without_a_sentence += usize::from(!reader.could_meet(w.word_id));
         reader.meet(w.word_id);
@@ -1234,7 +1234,7 @@ fn new_words_come_with_a_sentence_and_with_things_to_talk_about() {
     let mut reader = Reader::new(&index, met.iter().copied().collect(), tenses::TenseSet::ALL);
     let mut words = NextWords::new(&content, &reader, 6);
     let mut last = Vec::new();
-    while let Some(w) = words.next(&reader) {
+    while let Some(teach::Next { word: w, .. }) = words.next(&reader) {
         reader.meet(w.word_id);
         last.push(w.word_id);
     }

@@ -1,0 +1,8 @@
+icon: 📱
+es: Móvil e internet
+en: Phones and the internet
+
+móvil teléfono ordenador portátil tableta pantalla teclado ratón tecla botón cable cargador batería cámara altavoz auricular micrófono enchufe impresora máquina aparato robot
+internet red wifi web página enlace buscador correo mensaje archivo carpeta vídeo foto imagen contraseña usuario cuenta perfil aplicación programa versión sistema dato señal conexión blog canal virus nube
+llamar llamada contestar colgar marcar enviar recibir escribir borrar guardar buscar descargar subir bajar compartir publicar comentar seguidor bloquear cargar encender apagar conectar desconectar funcionar instalar actualizar actualización grabar copiar pegar imprimir navegar pulsar
+digital virtual electrónico inalámbrico automático tecnología inteligencia artificial privacidad anuncio

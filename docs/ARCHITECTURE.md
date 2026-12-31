@@ -32,6 +32,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  lessons.rs  grammar lessons      (texts in lessons/)     │
  │  stories.rs  mini stories         life/  Spanish away     │
  │  own.rs, ear.rs  their own words         from the screen  │
+ │  topics.rs   topics to pick       (word lists in topics/) │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -53,6 +54,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
 | `crates/tilde-app/stories/` | The mini stories, a text file each |
 | `crates/tilde-app/life/` | The missions and the party pieces, a text file for each kind |
+| `crates/tilde-app/topics/` | The words of the topics, a text file each |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
@@ -152,6 +154,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Placement | `placement_status`, `placement_start`, `placement_submit` |
 | Words | `word_search`, `phrase_search`, `word_detail`, `word_mark_known`, `word_reset` |
 | Their own words | `own_list`, `own_lookup`, `own_add_word`, `own_add_text`, `own_edit_text`, `own_remove` |
+| Topics | `topics_list`, `topics_choose`, `topic_get`, `topic_set_word`, `topic_create`, `topic_rename`, `topic_delete` |
 | Speech | `tts_speak`, `tts_info` |
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
@@ -256,7 +259,7 @@ progress is in this one file, which is why backups are simple.
 | `own` | What the player typed in ("Mis palabras"), and when: a word of the dictionary (`word_id`, with what they typed in `es`), or a text of their own (`es`) with its meaning (`en`), which may be missing. How well they know it is in `cards` or `items` |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
-| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, the mission shown and the places left out, the placement result and the rank it cut at |
+| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, the mission shown and the places left out, the placement result and the rank it cut at, and which topics are on and what the player changed in them (`topics`, as JSON) |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
 `PRAGMA user_version` records how many have run. Today there are five: the
@@ -390,6 +393,15 @@ to both.
   read goes first. And every third is a noun or an adjective, or the first
   weeks would be all *de*, *que* and *no*. When none of them has a sentence,
   as for the first word of all, the commonest is taught without one.
+- **Topics bring some new words forward** (`topics.rs`). While any is on, one,
+  two or three in four of the new words are from those (`topics::places`),
+  and the rest are the commonest, as above. The topics take turns, starting
+  with the one the player has met least of, and within a topic the commonest
+  word that has a sentence to read goes first. The card says which topic
+  brought it (`Round::NewWord.topic`). A topic only decides what is *new*: it
+  never touches a card, so switching costs nothing. The choice is one row of
+  `settings`: which are on, the share, the words the player put in or took out
+  by topic, and the topics they made. Words are kept there by id.
 - **What the player typed in comes first** (`own.rs`, `session/own.rs`): the
   last thing they added, and then what has waited longest. It takes up to two
   in three of a session's places for new words. The rest stay with the
@@ -863,6 +875,7 @@ deletes it in one transaction.
 | `/stories` | "Historias": the mini stories, and how many of its words the player knows of each |
 | `/stories?id=` | One story, on the same page: the text, what a tapped word means, reading aloud, and the questions |
 | `/words` | "Mis palabras": what the player heard and typed in, and how far they are with each. `?add=` opens it ready to type, and `?add=nevera` with that looked up |
+| `/words/topics` | "Temas": the topics to switch on and off, how many of the new words are to come from them, and a way to make one. With `?id=`, the words of one of them, to take out or put in |
 | `/life` | "Vida real": a mission, the places to have them for, the diary of what was said, and the party pieces |
 | `/life?piece=`, `/life?edit=` | On the same page, a party piece and its rehearsal, and the editor for one of the player's own |
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
@@ -886,6 +899,7 @@ Shared pieces in `src/lib/`:
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
 | `own.ts` | What "Mis palabras" says about each entry, and what it asks about a text that isn't on the list |
+| `topics.ts` | What "Temas" says about the topics and the share |
 | `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
 | `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
 | `components/English.svelte` | A Spanish text with its English under it while "EN" is on |
@@ -1134,7 +1148,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` |
 | `npm run check` | Svelte and TypeScript types |
 
 About the Rust tests:
@@ -1196,6 +1210,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
 | A new story | A file in `crates/tilde-app/stories/` and its line in `FILES` (`stories.rs`), then `cargo test -p tilde-app --lib stories`. `cargo test -p tilde-app --lib -- stories::show --ignored --nocapture` prints the words outside its level, and what a tap on each word says |
 | A new mission or party piece | An entry in `crates/tilde-app/life/missions.txt` or `pieces.txt`, then `cargo test -p tilde-app --lib life`. An `id` that players have never changes |
+| A topic, or its words | A file in `crates/tilde-app/topics/`, written as the top of `topics.rs` says, and its line in `topics::FILES`. Its name is its key, which is stored: never rename one. `cargo test -p tilde-app --lib topics` finds words that the dictionary doesn't have or doesn't teach |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |

@@ -42,7 +42,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
 use tilde_app::{backup, tts, AppState};
-use tilde_core::types::{PieceLine, PlacementAnswer, RoundResult, SessionKind, Settings, UndoReason};
+use tilde_core::types::{PieceLine, PlacementAnswer, RoundResult, SessionKind, Settings, TopicShare, UndoReason};
 use tower_http::services::{ServeDir, ServeFile};
 
 /// What the request handlers share.
@@ -169,6 +169,13 @@ commands! {
     own_add_text(es: String, en: Option<String>) Fallible,
     own_edit_text(id: i64, es: String, en: Option<String>) Fallible,
     own_remove(id: i64) Fallible,
+    topics_list() Plain,
+    topics_choose(on: Vec<String>, share: TopicShare) Fallible,
+    topic_get(key: String) Fallible,
+    topic_set_word(key: String, word_id: i64, belongs: bool) Fallible,
+    topic_create(name: String, icon: String) Fallible,
+    topic_rename(key: String, name: String, icon: String) Fallible,
+    topic_delete(key: String) Fallible,
     tts_speak(text: String) Plain,
     tts_info() Plain,
     content_credits() Plain,

@@ -5,10 +5,11 @@
   import { api } from "$lib/api";
   import { celebrate } from "$lib/celebrate.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
-  import type { Bilingual, OwnAdded, OwnLookup, OwnWord } from "$lib/contract";
+  import type { Bilingual, OwnAdded, OwnLookup, OwnWord, TopicInfo } from "$lib/contract";
   import { spanishOf, waiting } from "$lib/own";
   import { onPhone } from "$lib/screen";
   import { sfx } from "$lib/sfx";
+  import { whatIsOn } from "$lib/topics";
   import Found from "./Found.svelte";
   import OwnRow from "./OwnRow.svelte";
 
@@ -16,6 +17,7 @@
   // and comes up in their sessions.
 
   let list = $state<OwnWord[] | null>(null);
+  let topics = $state<TopicInfo[] | null>(null);
   let query = $state("");
   let found = $state<OwnLookup | null>(null);
   let looking = $state(false);
@@ -124,6 +126,7 @@
 
   $effect(() => {
     void load();
+    void api.listTopics().then((all) => (topics = all.topics));
     void api.getSettings().then((s) => (definitionLang = s.definitionLang));
   });
 
@@ -213,6 +216,18 @@
       {/if}
     </div>
   </section>
+
+  {#if topics && query.trim() === ""}
+    <a href="/words/topics" class="card card-hover pressable flex items-center gap-4 p-4" onclick={() => sfx.click()}>
+      <span class="text-3xl" aria-hidden="true">🎯</span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-lg font-extrabold">Temas</span>
+        <span class="block text-base text-white/60">{whatIsOn(topics) ?? "Elige qué palabras salen antes: casa, comida, cotilleo…"}</span>
+        {#if english}<span class="block text-base text-tubo-500/90" lang="en">Pick which words come first: home, food, gossip…</span>{/if}
+      </span>
+      <span class="text-2xl text-white/30" aria-hidden="true">→</span>
+    </a>
+  {/if}
 
   {#if list && query.trim() === ""}
     {#if list.length === 0}
