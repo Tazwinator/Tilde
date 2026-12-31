@@ -3,7 +3,7 @@
 //! model, which scripts/setup-hearing.sh installs. Without them, or if they
 //! stop working, everything else about speaking works as it did.
 //!
-//! The model takes seconds to load and about 300 MB, so it lives in a
+//! The model takes seconds to load and about 270 MB, so it lives in a
 //! process of its own: this same program, started as `<program> hear <dir>`
 //! (see `serve`). It is started when the player is about to speak, stays for
 //! the next sentence, and ends by itself when nothing has been said for a
@@ -65,7 +65,7 @@ impl Recording {
                 b"data" => {
                     let rate = rate?;
                     let data = bytes.get(body..body.checked_add(len)?)?;
-                    let samples: Vec<i16> = data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+                    let samples = samples(data);
                     return (samples.len() <= rate as usize * LONGEST_S).then_some(Recording { rate, samples });
                 }
                 _ => {}
@@ -91,13 +91,17 @@ impl Recording {
         from.read_exact(&mut number).ok()?;
         let mut data = vec![0; u32::from_le_bytes(number) as usize * 2];
         from.read_exact(&mut data).ok()?;
-        Some(Recording { rate, samples: data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect() })
+        Some(Recording { rate, samples: samples(&data) })
     }
 
     /// Nothing to listen to, only a sign that something is about to come.
     fn wake_up() -> Recording {
         Recording { rate: 0, samples: Vec::new() }
     }
+}
+
+fn samples(bytes: &[u8]) -> Vec<i16> {
+    bytes.as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect()
 }
 
 /// A line from the process: what was understood each time it listened, or
@@ -280,7 +284,6 @@ pub fn serve(dir: &Path) -> Result<(), String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
     use std::time::Instant;
 
     fn wav(rate: u32, samples: &[i16]) -> Vec<u8> {
@@ -325,10 +328,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tilde_hearing_{}_{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let program = dir.join("listener");
-        std::fs::write(&program, format!("#!/bin/sh\ncd '{}'\necho x >> starts\n{body}\n", dir.display())).unwrap();
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (Hearing { program: Some((program, Vec::new())), timeout: Duration::from_secs(5), ..Hearing::off() }, dir)
+        // not from a file: right after it is written, it can still be "busy"
+        let script = format!("cd '{}'\necho x >> starts\n{body}\n", dir.display());
+        let program = Some(("/bin/sh".into(), vec!["-c".into(), script.into()]));
+        (Hearing { program, timeout: Duration::from_secs(5), ..Hearing::off() }, dir)
     }
 
     fn starts(dir: &Path) -> usize {
