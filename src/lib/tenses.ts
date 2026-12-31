@@ -46,7 +46,7 @@ export const TENSE_TEXTS: Record<string, TenseText> = {
     example: { es: "Comería pan, pero no hay.", en: "I would eat bread, but there isn't any." },
   },
   imperativo: {
-    name: { es: "Imperativo", en: "Commands" },
+    name: { es: "Imperativo", en: "Imperative" },
     use: { es: "Para decir a alguien que haga algo.", en: "To tell somebody to do something." },
     example: { es: "¡Come pan!", en: "Eat bread!" },
   },
@@ -55,6 +55,32 @@ export const TENSE_TEXTS: Record<string, TenseText> = {
     use: { es: "Para deseos, dudas y emociones, casi siempre después de «que».", en: "For wishes, doubts and feelings, nearly always after “que”." },
     example: { es: "Quiero que comas pan.", en: "I want you to eat bread." },
   },
+};
+
+/** The forms that content.db has under another name than TENSE_TEXTS, or that aren't practised. */
+const OTHER_FORMS: Record<string, string> = {
+  "subjuntivo presente": "present subjunctive",
+  "subjuntivo imperfecto": "imperfect subjunctive",
+  gerundio: "gerund, the -ing form",
+  participio: "past participle",
+};
+
+/** The English of a tense by the Spanish name that a round and a word's page give it. */
+export function tenseEnglish(name: string): string {
+  const known = Object.values(TENSE_TEXTS).find((text) => text.name.es.toLowerCase() === name);
+  return known?.name.en.toLowerCase() ?? OTHER_FORMS[name] ?? name;
+}
+
+/** The persons of a verb, as the forms in content.db name them. */
+export const PERSONS: Record<string, string> = {
+  yo: "I",
+  tú: "you (a friend)",
+  "él/ella/usted": "he, she, you (formal)",
+  usted: "you (formal)",
+  nosotros: "we",
+  vosotros: "you all (friends)",
+  "ellos/ellas/ustedes": "they, you all (formal)",
+  ustedes: "you all (formal)",
 };
 
 /** The name of a tense in the middle of a sentence: "el pretérito perfecto". */
@@ -101,12 +127,12 @@ export function waitingFor(list: TenseList, tense: TenseInfo): Bilingual {
 }
 
 /** What the summary of a check says. */
-export function checkResult(key: string, passed: boolean, correct: number): { title: string; text: Bilingual } {
+export function checkResult(key: string, passed: boolean, correct: number): { title: Bilingual; text: Bilingual } {
   const name = tenseNamed(key);
   const en = TENSE_TEXTS[key]?.name.en.toLowerCase() ?? key;
   if (passed) {
     return {
-      title: "¡Tiempo abierto! 🔓",
+      title: { es: "¡Tiempo abierto! 🔓", en: "Tense open!" },
       text: {
         es: `Ya tienes abierto ${name}. Desde ahora sale en las frases y en los juegos.`,
         en: `The ${en} is open now. From now on it comes up in the sentences and in the games.`,
@@ -114,10 +140,10 @@ export function checkResult(key: string, passed: boolean, correct: number): { ti
     };
   }
   return {
-    title: "Todavía no 🌱",
+    title: { es: "Todavía no 🌱", en: "Not yet" },
     text: {
       es: `${correct} de 5. Puedes probar otra vez, o abrir ${name} de todos modos en Gramática.`,
-      en: `${correct} out of 5. You can try again, or open the ${en} anyway in Gramática.`,
+      en: `${correct} out of 5. You can try again, or open the ${en} anyway in Grammar.`,
     },
   };
 }

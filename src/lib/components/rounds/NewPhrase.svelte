@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { phraseSize, textSize } from "$lib/defs";
@@ -41,7 +42,9 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="card anim-pop mx-auto max-w-xl p-8 text-center short:p-6 phone:p-5">
-  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">{round.own ? "⭐ De tus palabras" : "✨ Frase hecha nueva"}</p>
+  <p class="text-lg font-bold uppercase tracking-widest text-tubo-500">
+    {round.own ? "⭐ De tus palabras" : "✨ Frase hecha nueva"}<En text={round.own ? "One of your own" : "A new set phrase"} />
+  </p>
   <h1 class="anim-pop my-5 font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3 {phraseSize(round.phrase.es)}">{round.phrase.es}</h1>
   <p class="font-bold text-grape-400 [overflow-wrap:anywhere] {textSize(round.phrase.en)}">{round.phrase.en}</p>
 
@@ -67,13 +70,13 @@
     class="pressable mt-8 w-full rounded-3xl bg-gradient-to-r from-lime-500 to-emerald-500 py-4 text-2xl font-extrabold text-night-900 shadow-xl shadow-lime-500/30 hover:brightness-110 short:mt-5"
     onclick={() => answer()}
   >
-    ¡Lo tengo! 💪 <span class="key-hint ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span>
+    ¡Lo tengo! 💪 <span class="key-hint ml-1 text-base font-bold text-night-900/50" aria-hidden="true">Enter</span><En text="Got it!" plain />
   </button>
   <!-- no key of its own, as on NewWord -->
   <button
     class="pressable mt-2.5 rounded-2xl bg-white/5 px-5 py-1.5 text-base font-bold text-white/60 hover:bg-white/15 hover:text-white phone:py-2.5"
     onclick={() => answer(KNOWN_ALREADY)}
   >
-    Ya me la sé
+    Ya me la sé<En text="I know it already" plain small />
   </button>
 </div>

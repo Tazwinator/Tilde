@@ -124,6 +124,7 @@ pub(super) fn listen_round(ctx: &GenCtx, id: i64, w: &WordCard) -> Option<(Round
             id,
             word_id: w.word_id,
             es: w.lemma.clone(),
+            en: w.gloss_en.clone(),
             audio_base64: ctx.audio(&w.lemma),
             options,
             answer_index,
@@ -143,7 +144,7 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
     if !ctx.tts.available() {
         return None;
     }
-    let Example { id: sid, es, form, .. } = ctx.unused_examples(w.word_id, DICTATION_MAX_CHARS).next()?;
+    let Example { id: sid, es, en, form, .. } = ctx.unused_examples(w.word_id, DICTATION_MAX_CHARS).next()?;
     ctx.used_sentences.insert(sid);
     Some((
         Round::ListenType {
@@ -153,6 +154,7 @@ pub(super) fn dictation_round(ctx: &mut GenCtx, id: i64, w: &WordCard) -> Option
             audio_base64: ctx.audio(&es),
             answer: es.clone(),
             sentence_es: es,
+            sentence_en: en.filter(|en| !en.trim().is_empty()),
         },
         "listen_type",
     ))

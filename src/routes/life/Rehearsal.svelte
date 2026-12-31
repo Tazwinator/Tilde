@@ -3,6 +3,7 @@
   import { api } from "$lib/api";
   import { playRoundAudio, stopAudio } from "$lib/audio";
   import { celebrate } from "$lib/celebrate.svelte";
+  import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import GiftCard from "$lib/components/GiftCard.svelte";
@@ -23,7 +24,6 @@
     piece,
     audio,
     help = $bindable(),
-    english = $bindable(),
     onLeave,
     onAgain,
   }: {
@@ -31,7 +31,6 @@
     /** there is a voice to hear the lines from */
     audio: boolean;
     help: Help;
-    english: boolean;
     onLeave: () => void;
     onAgain: (help: Help) => void;
   } = $props();
@@ -110,12 +109,15 @@
 {#if done}
   {@const less = lessHelp(most)}
   <div class="mx-auto flex max-w-xl flex-col items-center gap-5 text-center">
-    <h1 bind:this={heading} tabindex="-1" class="anim-pop text-3xl font-extrabold outline-none">¡De principio a fin! 👏</h1>
+    <h1 bind:this={heading} tabindex="-1" class="anim-pop text-3xl font-extrabold outline-none">¡De principio a fin! 👏<En text="From start to finish!" /></h1>
+    <EnglishButton />
     <div class="card w-full p-6">
-      <p class="text-xl font-bold [overflow-wrap:anywhere]">{piece.title.es}</p>
+      <p class="text-xl font-bold [overflow-wrap:anywhere]">{piece.title.es}<En text={piece.title.en} /></p>
       <p class="mt-2 text-2xl font-black text-grape-400">⚡ {done.xp} XP</p>
       {#if done.levelUp}
-        <p class="mt-2 text-xl font-black text-mango-500">🎉 ¡Nivel {done.levelUp.level}! {done.levelUp.name}</p>
+        <p class="mt-2 text-xl font-black text-mango-500">
+            🎉 ¡Nivel {done.levelUp.level}! {done.levelUp.name.es}<En text={`Level ${done.levelUp.level}: ${done.levelUp.name.en}`} />
+          </p>
         {#if done.levelUp.gift}
           <div class="mt-3"><GiftCard gift={done.levelUp.gift} compact /></div>
         {/if}
@@ -128,11 +130,16 @@
       >
         Otra vez, con menos ayuda
         <span class="block text-base font-semibold text-white/80">{HELPS[less].name.es}</span>
+        <En text={`Again, with less help: ${HELPS[less].name.en}`} plain small />
       </button>
     {/if}
     <div class="flex w-full gap-3">
-      <button class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-3.5 text-lg font-extrabold hover:bg-white/20" onclick={() => onAgain(most)}>Otra vez igual</button>
-      <button class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-3.5 text-lg font-extrabold hover:bg-white/20" onclick={onLeave}>Terminar</button>
+      <button class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-3.5 text-lg font-extrabold hover:bg-white/20" onclick={() => onAgain(most)}>
+        Otra vez igual<En text="The same again" plain small />
+      </button>
+      <button class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-3.5 text-lg font-extrabold hover:bg-white/20" onclick={onLeave}>
+        Terminar<En text="Finish" plain small />
+      </button>
     </div>
   </div>
 {:else}
@@ -144,7 +151,7 @@
           <span class="h-2 min-w-0 flex-1 rounded-full {i <= at ? 'bg-grape-400' : 'bg-white/10'}"></span>
         {/each}
       </div>
-      <EnglishButton bind:shown={english} />
+      <EnglishButton />
     </div>
 
     <div class="grid grid-cols-3 gap-2">
@@ -159,7 +166,7 @@
             peeked = false;
           }}
         >
-          <English text={option.name} shown={english} small />
+          <English text={option.name} small />
         </button>
       {/each}
     </div>
@@ -174,23 +181,21 @@
         <span class="block text-3xl font-extrabold leading-snug text-balance phone:text-2xl" lang="es">
           {peeked ? line.say.es : shownWith(help, line.say.es)}
         </span>
-        {#if english && line.say.en}
-          <span class="mt-2 block text-xl text-tubo-500/90 phone:text-lg" lang="en">{line.say.en}</span>
-        {/if}
+        <En text={line.say.en} />
       </span>
       {#if line.act}
-        <span class="block"><English text={{ es: `👉 ${line.act.es}`, en: line.act.en }} shown={english} class="text-lg text-mango-500/90" /></span>
+        <span class="block"><English text={{ es: `👉 ${line.act.es}`, en: line.act.en }} class="text-lg text-mango-500/90" /></span>
       {/if}
     </button>
 
     {#if recording}
-      <SayAloud text={line.say.es} {english} doneLabel="Listo" leaveLabel="Cerrar" onDone={() => (recording = false)} onLeave={() => (recording = false)} />
+      <SayAloud text={line.say.es} doneLabel={{ es: "Listo", en: "Done" }} leaveLabel={{ es: "Cerrar", en: "Close" }} onDone={() => (recording = false)} onLeave={() => (recording = false)} />
     {:else}
-      <p class="text-center"><English text={HELPS[help].about} shown={english} class="text-base text-white/60" /></p>
+      <p class="text-center"><English text={HELPS[help].about} class="text-base text-white/60" /></p>
       {#if audio}
         <div class="flex justify-center gap-3">
           <button class="pressable rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 phone:px-4 phone:text-base" onclick={() => playRoundAudio(null, line.say.es)}>
-            🔊 Escuchar
+            🔊 Escuchar<En text="Listen" plain small />
           </button>
           {#if canRecord}
             <button
@@ -200,7 +205,7 @@
                 recording = true;
               }}
             >
-              🎙️ Grabarme
+              🎙️ Grabarme<En text="Record myself" plain small />
             </button>
           {/if}
         </div>
@@ -216,7 +221,7 @@
           class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold hover:brightness-110"
           onclick={() => void goOn()}
         >
-          {last ? "¡Terminar!" : "Siguiente"} <span class="key-hint">(Enter)</span>
+          {last ? "¡Terminar!" : "Siguiente"} <span class="key-hint">(Enter)</span><En text={last ? "Finish!" : "Next"} plain small />
         </button>
       </div>
     {/if}

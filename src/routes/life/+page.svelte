@@ -4,8 +4,10 @@
   import PieceEditor from "./PieceEditor.svelte";
   import PieceList from "./PieceList.svelte";
   import PiecePage from "./PiecePage.svelte";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Bilingual } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
 
   // Missions and party pieces, or with `?piece=` one of the pieces, or with
   // `?edit=` a piece being written: "new", or the one to start from. One page
@@ -17,7 +19,7 @@
     es: "Aquí el español sale de la pantalla. Todo es opcional: haz lo que quieras, cuando quieras.",
     en: "Here Spanish leaves the screen. All of it is optional: do what you like, when you like.",
   };
-  let english = $state(false);
+  ownEnglish();
 </script>
 
 {#if edit !== null}
@@ -32,13 +34,10 @@
   <div class="flex flex-col gap-8">
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <h1 class="text-3xl font-extrabold">Vida real 🗣️</h1>
-        <p class="mt-2 text-lg text-white/70">{INTRO.es}</p>
-        {#if english}
-          <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{INTRO.en}</p>
-        {/if}
+        <h1 class="text-3xl font-extrabold">Vida real 🗣️<En text="Real life" /></h1>
+        <p class="mt-2 text-lg text-white/70">{INTRO.es}<En text={INTRO.en} /></p>
       </div>
-      <EnglishButton bind:shown={english} />
+      <EnglishButton />
     </header>
     <Missions />
     <PieceList />

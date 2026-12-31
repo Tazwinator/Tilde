@@ -7,7 +7,7 @@ use tilde_core::types::{TopicInfo, TopicShare};
 /// The new words of a session: each with the topic that brought it.
 fn new_words(start: &SessionStart) -> Vec<(String, Option<String>)> {
     let new = start.rounds.iter().filter_map(|round| match round {
-        Round::NewWord { word, topic, .. } => Some((word.lemma.clone(), topic.clone())),
+        Round::NewWord { word, topic, .. } => Some((word.lemma.clone(), topic.as_ref().map(|topic| topic.es.clone()))),
         _ => None,
     });
     new.collect()

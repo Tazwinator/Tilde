@@ -53,6 +53,12 @@ are as they are.
   can swallow a syllable, a finger can slip. So every round waits after a
   miss, and "No ha sido culpa mía" is believed without asking why. Saying
   why is a favour: it lists the question in Ajustes, to be looked into.
+- **The screens stay in Spanish, and the English is a tap away.** There is no
+  switch to an English Tilde: reading the buttons is practice, and with a
+  switch nobody would go back. In a session "EN" goes off again with every
+  question, so that the Spanish is read first each time; in the placement
+  quiz it stays on, because whoever needs it there is only starting. The
+  buttons that start the quiz always show theirs.
 - **An undo keeps the XP and the time**, because a level reached with them
   has been shown already. It leaves the accuracy as if the round had never
   been asked: not a miss, and not a right answer either.

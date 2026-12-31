@@ -13,8 +13,13 @@ test("switching one topic leaves the others as they are", () => {
 
 test("what is on fits in a line", () => {
   assert.equal(whatIsOn([topic("casa", false)]), null);
-  assert.equal(whatIsOn([topic("casa", true), topic("comida", false), topic("viajes", true)]), "• casa · • viajes");
-  assert.equal(whatIsOn(["a", "b", "c", "d", "e"].map((key) => topic(key, true))), "• a · • b · y 3 más");
+  assert.equal(whatIsOn([topic("casa", true), topic("comida", false), topic("viajes", true)]).es, "• casa · • viajes");
+  assert.deepEqual(whatIsOn(["a", "b", "c", "d", "e"].map((key) => topic(key, true))), {
+    es: "• a · • b · y 3 más",
+    en: "• a · • b · and 3 more",
+  });
+  // one of the player's own has no other name
+  assert.equal(whatIsOn([{ ...topic("mine", true), title: { es: "La oficina", en: "" } }]).en, "• La oficina");
 });
 
 test("the share is said in both languages", () => {

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { playRoundAudio, stopAudio } from "$lib/audio";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
-  import type { Bilingual, Profile, Progress } from "$lib/contract";
+  import type { Profile, Progress } from "$lib/contract";
+  import { englishHere } from "$lib/english.svelte";
   import { plural } from "$lib/format";
   import { mineFirst, nearest, slides, soFar, tiles, waitingForAnotherDay } from "$lib/progress";
   import { sfx } from "$lib/sfx";
@@ -14,8 +16,8 @@
   const all = $derived(slides(progress, Date.now() / 1000));
   let at = $state(0);
   const now = $derived(all[at % all.length]);
-  /** of the whole card */
-  let english = $state(false);
+  /** Home's, for the card and what is right below it */
+  const english = englishHere();
 
   const numbers = $derived(tiles(progress));
   const waiting = $derived(waitingForAnotherDay(progress));
@@ -32,15 +34,9 @@
     stopAudio();
     at += 1;
     // the new sentence is there to be read first
-    english = false;
+    english.shown = false;
   }
 </script>
-
-{#snippet inEnglish(text: Bilingual, look: string)}
-  {#if english}
-    <span class="block font-semibold text-tubo-500/90 {look}" lang="en">{text.en}</span>
-  {/if}
-{/snippet}
 
 <header class="card anim-rise flex flex-col gap-5 p-6 phone:gap-4 phone:p-5">
   <div class="flex items-start gap-4">
@@ -52,9 +48,9 @@
       {#if now.isNew}
         <span class="anim-pop ml-1 inline-block rounded-full bg-lime-500 px-2.5 py-0.5 align-middle text-sm font-extrabold tracking-normal text-night-900">¡Nuevo!</span>
       {/if}
-      {@render inEnglish(now.lead ? { es: "", en: `${now.lead.en.replace("…", "")} ${now.title.en}` } : now.title, "text-base tracking-normal")}
+      <En text={(now.isNew ? "New! " : "") + (now.lead ? `${now.lead.en.replace("…", "")} ${now.title.en}` : now.title.en)} />
     </h1>
-    <EnglishButton bind:shown={english} />
+    <EnglishButton />
   </div>
 
   {#if now.sentence}
@@ -70,7 +66,7 @@
         </button>
         <p class="min-w-0 flex-1 text-2xl font-bold leading-snug [overflow-wrap:anywhere] max-sm:text-xl">
           «{sentence.es}»
-          {@render inEnglish(sentence, "text-base")}
+          <En text={sentence.en} />
         </p>
         {#if all.length > 1}
           <button
@@ -79,14 +75,14 @@
             title="Otra"
             onclick={another}
           >
-            ↻<span class="ml-1.5 max-sm:hidden">Otra</span>
+            ↻<span class="ml-1.5 max-sm:hidden">Otra</span><En text="Another" plain small />
           </button>
         {/if}
       </div>
       {#if now.note}
         <p class="mt-2 text-base text-white/60">
           {now.note.es}
-          {@render inEnglish(now.note, "text-sm")}
+          <En text={now.note.en} small />
         </p>
       {/if}
     </div>
@@ -108,14 +104,14 @@
         <span class="block rounded-2xl bg-white/5 px-4 py-3 hover:bg-white/10 phone:px-3 phone:py-2.5">
           <span class="block text-3xl font-black text-lime-500 max-sm:text-2xl">{count}</span>
           <span class="block text-base leading-snug text-white/70 max-sm:text-sm">{text.es}</span>
-          {@render inEnglish(text, "text-sm leading-snug")}
+          <En text={text.en} small />
         </span>
       {/each}
     </a>
   {:else if waiting}
     <p class="text-lg text-white/70 max-sm:text-base">
       {waiting.es}
-      {@render inEnglish(waiting, "text-base")}
+      <En text={waiting.en} />
     </p>
   {/if}
 
@@ -124,25 +120,28 @@
       {#each named as situation (situation.id)}
         <li class="rounded-2xl bg-lime-500/15 px-3 py-1 text-lime-500">
           ✓ {situation.title.es}
-          {@render inEnglish(situation.title, "text-sm")}
+          <En text={situation.title.en} small />
         </li>
       {/each}
       {#if next}
         <li class="rounded-2xl bg-white/5 px-3 py-1 text-white/60">
           ○ {next.title.es} · {soFar(next).es}
-          {@render inEnglish({ es: "", en: `${next.title.en} · ${soFar(next).en}` }, "text-sm")}
+          <En text={`${next.title.en} · ${soFar(next).en}`} small />
         </li>
       {/if}
       <li>
         <a href="/progress" class="pressable inline-block px-2 py-1 text-grape-400 hover:underline" onclick={() => sfx.click()}>
           {mine.length > named.length ? `y ${mine.length - named.length} más →` : "Verlo todo →"}
+          <En text={mine.length > named.length ? `and ${mine.length - named.length} more` : "See it all"} small />
         </a>
       </li>
     </ul>
   {/if}
 
   <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/10 pt-4 text-sm font-semibold text-white/60 phone:pt-3">
-    <span class="font-extrabold text-grape-400">Nivel {profile.level} · {profile.levelName}</span>
+    <span class="font-extrabold text-grape-400">
+      Nivel {profile.level} · {profile.levelName.es}<En text={`Level ${profile.level} · ${profile.levelName.en}`} small />
+    </span>
     <div
       class="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-white/10"
       role="progressbar"
@@ -160,10 +159,10 @@
     <span class="whitespace-nowrap" title="Minutos totales">⏱ {profile.minutesTotal} min</span>
     {#if progress.gifts > 0}
       <a href="/progress#gifts" class="pressable whitespace-nowrap font-bold text-mango-500 hover:underline" onclick={() => sfx.click()}>
-        🎁 {plural(progress.gifts, "regalo", "regalos")} →
+        🎁 {plural(progress.gifts, "regalo", "regalos")} →<En text={plural(progress.gifts, "gift", "gifts")} small />
       </a>
     {:else if progress.nextGift !== null}
-      <span class="whitespace-nowrap">🎁 En el nivel {progress.nextGift} hay un regalo</span>
+      <span class="whitespace-nowrap">🎁 En el nivel {progress.nextGift} hay un regalo<En text={`There is a gift at level ${progress.nextGift}`} small /></span>
     {/if}
   </div>
 </header>

@@ -10,7 +10,7 @@ export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_on
 
 export interface LevelInfo {
   level: number;
-  name: string;
+  name: Bilingual;
   xpIntoLevel: number;
   xpForNext: number;
   /** what reaching it brings; the first level and those after the last gift bring nothing */
@@ -33,15 +33,15 @@ export interface Gift {
 
 export interface Badge {
   id: string;
-  name: string;
-  description: string;
+  name: Bilingual;
+  description: Bilingual;
   earnedAt: number | null;
 }
 
 export interface Profile {
   xp: number;
   level: number;
-  levelName: string;
+  levelName: Bilingual;
   levelProgress: number;
   wordsKnown: number;
   wordsLearning: number;
@@ -98,18 +98,18 @@ export interface MixedUp {
  * `phrase`, where there can be a word instead: what the round asks about, a
  * set phrase or a text of the player's own. */
 export type Round =
-  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; topic: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; topic: Bilingual | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "new_phrase"; id: number; phrase: PhraseCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "article"; id: number; wordId: number; noun: string; gloss: string; article: string; gender: string; ending: string | null; exception: boolean; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })
-  | ({ type: "listen"; id: number; wordId: number; es: string; audioBase64: string | null; options: string[]; answerIndex: number })
-  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
+  | ({ type: "listen"; id: number; wordId: number; es: string; en: string | null; audioBase64: string | null; options: string[]; answerIndex: number })
+  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; form: string; audioBase64: string | null; answer: string })
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string; phrase: PhraseCard | null })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "write"; id: number; wordId: number; meaning: string; sentenceEs: string | null; sentenceEn: string | null; answer: string; hint: string; audioBase64: string | null; phrase: PhraseCard | null })
-  | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
+  | ({ type: "conjugation"; id: number; wordId: number; verb: string; verbEn: string | null; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
   | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null; phrase: PhraseCard | null });
 
