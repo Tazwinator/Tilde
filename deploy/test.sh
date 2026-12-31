@@ -56,7 +56,7 @@ if [ "${1:-}" != --inside ]; then
   if "$engine" exec "$machine" /test/tilde/deploy/test.sh --inside && comes_back; then
     echo "All good."
   else
-    echo "FAILED. What the machine logged last:" >&2
+    echo "FAILED, on Linux $(uname -r). What the machine logged last:" >&2
     "$engine" exec "$machine" journalctl -n 40 --no-pager >&2 || true
     exit 1
   fi
@@ -299,7 +299,9 @@ for _ in $(seq 60); do
   if grep -qx broken /var/lib/tilde/tilde_user.db 2>/dev/null; then break; fi
   sleep 1
 done
-systemctl kill --signal KILL tilde-update
+# Only the script. When all of the service's processes were killed, GitHub's
+# machine sent no message, as if `tell` had gone with them.
+systemctl kill --kill-whom=main --signal KILL tilde-update
 wait $! && fail "nothing was cut off"
 [ "$(basename "$(readlink /opt/tilde/current)")" = "$newest" ] || fail "it was cut off too late"
 told 4 '"title":"Tilde no funciona"'
