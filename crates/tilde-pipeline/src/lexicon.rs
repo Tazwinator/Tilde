@@ -64,7 +64,6 @@ static LEMMAS: List = List::new(include_str!("../curation/lemmas.txt"));
 static INFLECTIONS: List = List::new(include_str!("../curation/inflections.txt"));
 static EXCLUDE: List = List::new(include_str!("../curation/exclude.txt"));
 static UNCOUNTED: List = List::new(include_str!("../curation/uncounted.txt"));
-static VULGAR: List = List::new(include_str!("../curation/vulgar.txt"));
 static NOT_REGIONAL: List = List::new(include_str!("../curation/not_regional.txt"));
 
 /// `curation/spellings.tsv`: a spelling Wiktionary files its entry under →
@@ -128,10 +127,33 @@ fn uncounted(form: &str) -> bool {
     UNCOUNTED.words().contains(form)
 }
 
-/// Words whose everyday meaning is vulgar although Wiktionary also lists an
-/// innocent sense.
-fn vulgar_listed(word: &str) -> bool {
-    VULGAR.words().contains(word)
+/// `curation/registers.tsv`: how rude a word is, where Wiktionary doesn't
+/// tell. A word in it that is `None` is a plain one.
+pub fn curated_registers() -> &'static HashMap<&'static str, Option<&'static str>> {
+    static REGISTERS: OnceLock<HashMap<&'static str, Option<&'static str>>> = OnceLock::new();
+    REGISTERS.get_or_init(|| {
+        let mut registers = HashMap::new();
+        for line in include_str!("../curation/registers.tsv").lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            let row = line
+                .split_once('\t')
+                .and_then(|(word, register)| match register {
+                    "vulgar" | "slur" => Some((word, Some(register))),
+                    "plain" => Some((word, None)),
+                    _ => None,
+                });
+            let (word, register) = row.unwrap_or_else(|| {
+                panic!("registers.tsv: expected a word and vulgar, slur or plain: {line:?}")
+            });
+            assert!(
+                registers.insert(word, register).is_none(),
+                "registers.tsv lists {word} twice"
+            );
+        }
+        registers
+    })
 }
 
 /// Words standard in Spain whose senses Wiktionary labels Latin-American.
@@ -336,6 +358,8 @@ struct Sense<'a> {
     regional: bool,
     spain: bool,
     marginal: bool,
+    /// Marginal for being out of use, not for where or how it is said.
+    dated: bool,
     vulgar: bool,
     /// Slang or an insult: only the gloss when there's nothing plainer, so
     /// "perro" is "dog", not "dog; asshole". (Colloquial senses stay: in
@@ -384,14 +408,20 @@ fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
     let regional = !has("Spain")
         && !not_regional(word)
         && s.tags.iter().any(|t| REGION_TAGS.contains(&t.as_str()));
-    let vulgar = has("vulgar") || has("slur") || (has("offensive") && !has("mildly"));
+    let vulgar = has("vulgar")
+        || has("slur")
+        || (has("offensive") && !has("mildly"))
+        // most rude senses are only labelled as colloquial, or not at all
+        || (!curated_registers().contains_key(word) && crate::unfit::is_rude(gloss));
+    let dated = s.tags.iter().any(|t| MARGINAL_TAGS.contains(&t.as_str()));
     let lower = gloss.to_lowercase();
     Some(Sense {
         kind,
         gloss,
         regional,
         spain: has("Spain"),
-        marginal: regional || vulgar || s.tags.iter().any(|t| MARGINAL_TAGS.contains(&t.as_str())),
+        marginal: regional || vulgar || dated,
+        dated,
         vulgar,
         informal: ["slang", "derogatory", "pejorative", "offensive"]
             .iter()
@@ -734,8 +764,8 @@ pub struct Lemma {
     pub synonyms: Vec<String>,
     /// "latam" when every sense is labelled as used outside Spain.
     pub region: Option<&'static str>,
-    /// "vulgar" when what we'd teach is vulgar, or the word is listed in
-    /// curation/vulgar.txt.
+    /// "vulgar" when what we'd teach is, and "slur" when it insults people for
+    /// what they are: words for the 18+ sessions (see curation/registers.tsv).
     pub register: Option<&'static str>,
     /// (form, tag): tag is "" for the lemma or an untagged inflection,
     /// "plural"/"feminine plural"/…, "participio", or "tense|person" for verbs.
@@ -802,6 +832,8 @@ pub struct Phrase {
     pub text: String,
     pub pos: String,
     pub gloss: String,
+    /// Only for the 18+ sessions: rude in every sense it has.
+    pub adult: bool,
 }
 
 /// What the second pass finds.
@@ -904,16 +936,20 @@ fn phrase(e: &FullEntry) -> Option<Phrase> {
     if !KINDS.contains(&e.pos.as_str()) || !e.word.split(' ').all(is_word) {
         return None;
     }
-    let first = e.senses.iter().find_map(|raw| {
-        sense(raw, &e.word).filter(|s| {
-            s.kind == Kind::Lemma && !s.marginal && !s.informal && !descriptive(s.gloss)
+    let first_that = |fits: fn(&Sense) -> bool| {
+        e.senses.iter().find_map(|raw| {
+            sense(raw, &e.word)
+                .filter(|s| s.kind == Kind::Lemma && fits(s) && !descriptive(s.gloss))
         })
-    })?;
+    };
+    let first = first_that(|s| !s.marginal && !s.informal)
+        .or_else(|| first_that(|s| s.vulgar && !s.regional && !s.dated))?;
     let gloss = clean_gloss(first.gloss).filter(|g| !g.ends_with(CUT) && !descriptive(g))?;
     Some(Phrase {
         text: e.word.clone(),
         pos: e.pos.clone(),
         gloss,
+        adult: first.vulgar,
     })
 }
 
@@ -1056,8 +1092,10 @@ fn build_lemma(
     // a curated gloss is the curator's wording, whatever Wiktionary leads with
     let teaches_vulgar =
         curated.is_none() && primary.as_ref().is_some_and(|(_, _, vulgar)| *vulgar);
-    let register = (index.register(word).is_some() || teaches_vulgar || vulgar_listed(word))
-        .then_some("vulgar");
+    let register = curated_registers()
+        .get(word)
+        .copied()
+        .unwrap_or_else(|| (index.register(word).is_some() || teaches_vulgar).then_some("vulgar"));
     // "militar" the adjective has a verb homograph: its table would show under
     // the adjective, and the app only drills words whose pos is verb
     let verb = pos == "verb";
@@ -2452,6 +2490,48 @@ mod tests {
     }
 
     #[test]
+    fn what_curation_says_of_a_word_goes_before_its_labels_and_its_meaning() {
+        let register = |word: &str, senses: &str| {
+            let entry =
+                format!(r#"{{"word":"{word}","pos":"noun","lang_code":"es","senses":[{senses}]}}"#);
+            detail(word, &[&entry]).unwrap().register
+        };
+        // rude, whatever its label
+        let vulgar = r#"{"glosses":["ass"],"tags":["vulgar"]}"#;
+        assert_eq!(register("culo", vulgar), None);
+        assert_eq!(register("nalgada", vulgar), Some("vulgar"));
+        // an insult for what somebody is
+        let plain = r#"{"glosses":["ladybug"]}"#;
+        assert_eq!(register("marica", plain), Some("slur"));
+        assert_eq!(register("mariquita", plain), None);
+        // rude by its meaning alone, which Wiktionary calls colloquial
+        let colloquial = r#"{"glosses":["penis"],"tags":["colloquial"]}"#;
+        assert_eq!(register("nabo", colloquial), Some("vulgar"));
+        let doctor = r#"{"glosses":["penis"]}"#;
+        assert_eq!(register("pene", doctor), None);
+    }
+
+    #[test]
+    fn a_phrase_is_for_the_adult_sessions_when_it_has_no_plainer_meaning() {
+        let read = |senses: &str| {
+            let entry = format!(
+                r#"{{"word":"hacer eso","pos":"verb","lang_code":"es","senses":[{senses}]}}"#
+            );
+            phrase(&serde_json::from_str(&entry).unwrap()).map(|p| (p.gloss, p.adult))
+        };
+        let rude = r#"{"glosses":["to jerk off"],"tags":["vulgar"]}"#;
+        let plain = r#"{"glosses":["to do that"]}"#;
+        assert_eq!(read(rude), Some(("to jerk off".into(), true)));
+        let both = format!("{rude},{plain}");
+        assert_eq!(read(&both), Some(("to do that".into(), false)));
+        // rude, and not said in Spain or no longer
+        for tag in ["Mexico", "dated"] {
+            let far = rude.replace("\"vulgar\"", &format!("\"vulgar\",\"{tag}\""));
+            assert_eq!(read(&far), None);
+        }
+    }
+
+    #[test]
     fn excluded_forms_count_for_nothing_and_never_become_words() {
         // "lindar" is listed for the sake of "lindo", "charles" as a name
         let idx = index(&[
@@ -2645,7 +2725,6 @@ mod tests {
         let lists = [
             ("lemmas.txt", &LEMMAS),
             ("inflections.txt", &INFLECTIONS),
-            ("vulgar.txt", &VULGAR),
             ("not_regional.txt", &NOT_REGIONAL),
             ("exclude.txt", &EXCLUDE),
             ("uncounted.txt", &UNCOUNTED),
@@ -2669,6 +2748,13 @@ mod tests {
                 .flat_map(str::split_whitespace)
                 .count();
             assert_eq!(entries, list.words().len(), "{file} lists a word twice");
+        }
+        for word in curated_registers().keys() {
+            assert!(is_word(word), "registers.tsv: {word:?} is not a word");
+            assert!(
+                !excluded(word),
+                "{word} is in exclude.txt and registers.tsv"
+            );
         }
         for (word, curated) in &glosses {
             assert!(is_word(word), "glosses.tsv: {word:?} is not a word");

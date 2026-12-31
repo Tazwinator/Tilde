@@ -1,13 +1,16 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { api, inBrowser } from "$lib/api";
+  import { playRoundAudio, stopAudio } from "$lib/audio";
   import { copyText } from "$lib/clipboard";
   import { gameLabel } from "$lib/defs";
   import { describeDisputed, disputedAsText } from "$lib/disputed";
   import { reportError } from "$lib/errors.svelte";
   import { errorInEnglish } from "$lib/errors";
   import { canRecord } from "$lib/mic";
+  import { PACES } from "$lib/pace";
   import { setSfxEnabled } from "$lib/sfx";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -56,6 +59,8 @@
       disputed = await api.disputedList();
     })();
   });
+
+  onDestroy(stopAudio);
 
   function kindOf(b: BackupInfo): Bilingual {
     return KIND_LABEL[b.kind] ?? { es: b.kind, en: b.kind };
@@ -263,6 +268,35 @@
     <Section title={{ es: "🔊 Sonidos", en: "Sounds" }}>
       {#snippet control()}{@render toggle("soundEnabled", "Activar o desactivar sonidos")}{/snippet}
       <p class="mt-1 text-base text-white/60">Chispitas al acertar, y un sonido suave al fallar.<En text="A little sparkle when you are right, and a soft sound when you are not." /></p>
+    </Section>
+
+    <!-- Pace of the voice -->
+    <Section title={{ es: "🐢 Velocidad de la voz", en: "Speed of the voice" }}>
+      <p class="mt-1 text-base text-white/60">
+        Tilde habla así en todas partes. En las historias y al escuchar en una sesión, puedes cambiarla con la&nbsp;🐢.
+        <En text="Tilde speaks like this everywhere. In the stories, and when you listen in a session, you can change it with the 🐢." />
+      </p>
+      <div class="mt-4 flex gap-3 max-sm:flex-col">
+        {#each PACES as pace (pace.id)}
+          <button
+            class="pressable rounded-2xl px-5 py-3 text-lg font-bold transition-colors
+              {settings.speechPace === pace.id ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
+            aria-pressed={settings.speechPace === pace.id}
+            onclick={() => {
+              settings!.speechPace = pace.id;
+              void save();
+            }}
+          >
+            {pace.name.es}<En text={pace.name.en} plain small />
+          </button>
+        {/each}
+      </div>
+      <button
+        class="pressable mt-3 rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
+        onclick={() => playRoundAudio(null, "¿Así me entiendes mejor, o hablo demasiado rápido?")}
+      >
+        🔊 Probar<En text="Try it" plain small />
+      </button>
     </Section>
 
     <!-- Speaking -->

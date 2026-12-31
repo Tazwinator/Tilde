@@ -845,17 +845,13 @@ fn every_logged_round_type_has_a_label() {
 #[cfg(unix)]
 #[test]
 fn starting_a_session_does_not_wait_for_speech() {
-    use std::os::unix::fs::PermissionsExt;
     // a voice that takes half a second per phrase, like Piper on a cold start
     let slow_voice = |app_dir: &std::path::Path| {
-        let script = app_dir.join("slow-espeak");
-        std::fs::write(
-            &script,
-            "#!/bin/sh\nout=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-w\" ]; then out=\"$2\"; shift; fi\n  shift\ndone\nsleep 0.5\ncat > \"$out\"\n",
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        tts::Tts::with_espeak(app_dir, script)
+        let espeak = tts::script(
+            &app_dir.join("slow-espeak"),
+            "out=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"-w\" ]; then out=\"$2\"; shift; fi\n  shift\ndone\nsleep 0.5\ncat > \"$out\"",
+        );
+        tts::Tts::with_espeak(app_dir, espeak)
     };
     with(
         move || mock_app_speaking(slow_voice),
@@ -872,10 +868,54 @@ fn starting_a_session_does_not_wait_for_speech() {
             let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
             let state = app.state();
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
-            while state.tts.cached(&word.lemma).is_none() {
+            while state.tts.cached(&word.lemma, Pace::Normal).is_none() {
                 assert!(std::time::Instant::now() < deadline, "audio for {} never arrived", word.lemma);
                 std::thread::sleep(Duration::from_millis(50));
             }
+        },
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_slower_pace_holds_for_whatever_tilde_says() {
+    use base64::Engine;
+    // a voice whose clips say at what pace they were made
+    let voice = |app_dir: &std::path::Path| {
+        tts::Tts::with_espeak(app_dir, tts::script(&app_dir.join("espeak"), r#"echo "$4 $(cat) $(printf %0999d 0)" > "$7""#))
+    };
+    let said = |b64: Option<String>| {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(b64.expect("audio")).unwrap();
+        String::from_utf8(bytes).unwrap().split_once(" 000").unwrap().0.to_string()
+    };
+    with(
+        move || mock_app_speaking(voice),
+        move |app| {
+            let state = app.state();
+            let settings = settings_get(state);
+            assert_eq!(settings.speech_pace, Pace::Normal, "until another is picked");
+            // what is asked for from now on
+            for (pace, words) in [(Pace::Normal, "150"), (Pace::Slow, "105"), (Pace::Slower, "80")] {
+                let saved = settings_set(state, Settings { speech_pace: pace, ..settings.clone() }).unwrap();
+                assert_eq!((saved.speech_pace, settings_get(state).speech_pace), (pace, pace));
+                assert_eq!(said(tts_speak(state, "hola".into())), format!("{words} hola"));
+            }
+            // what is made ready for a session, and what comes along with one
+            let start = session_start(state, SessionKind::Quick);
+            let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            while state.tts.cached(&word.lemma, Pace::Slower).is_none() {
+                assert!(std::time::Instant::now() < deadline, "audio for {} never arrived", word.lemma);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(state.tts.cached(&word.lemma, Pace::Normal), None);
+            let again = session_start(state, SessionKind::Quick);
+            let Round::NewWord { word, audio_base64, .. } = &again.rounds[0] else { panic!("first round is an intro") };
+            assert_eq!(said(audio_base64.clone()), format!("80 {}", word.lemma));
+
+            // a page of an older Tilde, still open, doesn't know of the setting
+            let old = r#"{"definitionLang":"en","sessionLength":"quick","soundEnabled":true,"targetLang":"es"}"#;
+            assert_eq!(serde_json::from_str::<Settings>(old).unwrap().speech_pace, Pace::Normal);
         },
     );
 }
@@ -1214,6 +1254,36 @@ fn a_backup_from_before_versioning_restores_at_the_current_version() {
         assert_eq!(count(app, "cards"), 6);
         let state = app.state();
         assert_eq!(db::schema_version(&state.user.lock().unwrap()).unwrap(), db::SCHEMA_VERSION);
+    });
+}
+
+/// The file is what the first version that ran on a server (288ed39, with
+/// SQLite 3.50.2 and zip 6) saved after a week of play, so this fails if a
+/// newer SQLite or zip, or a migration, stops reading what players have.
+#[test]
+fn a_backup_of_the_first_server_still_restores() {
+    let old = include_bytes!("tests/backup-of-the-first-server.zip").to_vec();
+    with_app(move |app| {
+        backup_import(app.state(), old).unwrap();
+        let rows = ["cards", "reviews", "round_log", "events", "badges", "mined", "mined_words"].map(|table| count(app, table));
+        assert_eq!(rows, [60, 315, 321, 12, 4, 1, 3]);
+        let card: (f64, f64, f64, i64, i64) = app
+            .state()
+            .user
+            .lock()
+            .unwrap()
+            .query_row("SELECT stability, difficulty, due_ts, reps, lapses FROM cards WHERE word_id = 3", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap();
+        assert_eq!(card, (0.30789288878440857, 9.837053298950195, 1794014602.1659744, 14, 4));
+        assert_eq!(db::schema_version(&app.state().user.lock().unwrap()).unwrap(), db::SCHEMA_VERSION);
+        play_one_round(app);
+        assert_eq!(count(app, "round_log"), 322);
+        // and what is saved from it restores too
+        let again = std::fs::read(backup_export(app.state()).unwrap()).unwrap();
+        backup_import(app.state(), again).unwrap();
+        assert_eq!(count(app, "round_log"), 322);
     });
 }
 
@@ -2056,6 +2126,8 @@ fn committed_content_matches_the_word_id_registry() {
     let mut used = HashSet::new();
     for line in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (lemma, id) = line.split_once('\t').unwrap_or_else(|| panic!("no tab in {line:?}"));
+        // a renamed word has its former lemma behind the id
+        let id = id.split('\t').next().unwrap_or(id);
         let id: i64 = id.parse().unwrap_or_else(|_| panic!("bad id in {line:?}"));
         assert!(registered.insert(lemma, id).is_none(), "{lemma} is registered twice");
         assert!(used.insert(id), "id {id} is registered twice");
@@ -2313,17 +2385,17 @@ fn words_matched_in_one_sentence_are_not_added_for_another() {
 
 #[test]
 fn stats_days_are_local_and_keep_the_year() {
-    use chrono::{FixedOffset, TimeZone, Utc};
-    let at = |y, mo, d, h, mi| Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap().timestamp();
+    use jiff::{civil::datetime, tz};
+    let at = |y, mo, d, h, mi| datetime(y, mo, d, h, mi, 0, 0).to_zoned_datetime(TimeZone::UTC).unwrap().timestamp().as_second();
     let labels = |points: &[SeriesPoint]| points.iter().map(|p| p.label.clone()).collect::<Vec<_>>();
 
     // the same day a year apart is two points, told apart by the year
-    let years = words_by_day(&[(at(2025, 10, 5, 12, 0), 40), (at(2026, 10, 5, 12, 0), 90)], &Utc);
+    let years = words_by_day(&[(at(2025, 10, 5, 12, 0), 40), (at(2026, 10, 5, 12, 0), 90)], &TimeZone::UTC);
     assert_eq!(labels(&years), ["2025-10-05", "2026-10-05"]);
 
     // 02:30 UTC is already the next day in a Madrid summer (UTC+2): there it
     // is 04:30, and a day starts at 04:00
-    let madrid = FixedOffset::east_opt(2 * 3600).unwrap();
+    let madrid = TimeZone::fixed(tz::offset(2));
     let rows = [
         (at(2026, 10, 5, 12, 0), 10),
         (at(2026, 10, 5, 23, 30), 11),
@@ -2337,7 +2409,7 @@ fn stats_days_are_local_and_keep_the_year() {
 
     // a later moment with an earlier date (clocks put back across the hour a
     // day starts at) doesn't make the chart turn round
-    let back = words_by_day(&[(at(2026, 10, 6, 4, 10), 20), (at(2026, 10, 6, 3, 40), 21)], &Utc);
+    let back = words_by_day(&[(at(2026, 10, 6, 4, 10), 20), (at(2026, 10, 6, 3, 40), 21)], &TimeZone::UTC);
     assert_eq!(labels(&back), ["2026-10-06"]);
     assert_eq!(back[0].value, 21.0);
 }

@@ -81,8 +81,13 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    missing one or a better example. It is not when the changes are only
    rare words or rewording: then `git checkout crates/tilde-pipeline/sources.tsv`
    and go to step 6. Look hard at the words that *left*: a player's cards
-   for them are kept but no longer shown. An `ERROR` about a word's id means
-   stop.
+   for them are kept but no longer shown. The report also says how many
+   sentences each word of `curation/unfit.tsv` kept out, and which lines of
+   the curation files no longer find anything.
+
+   A build that stops with "changes the id of published words" has written
+   nothing: `curation/word_ids.tsv` was damaged, or a word renamed without
+   what its header asks for. New sources never cause it.
 
 4. **Play a few lessons with it.** What reads well in a table can still be a
    poor first example. [STATUS.md](STATUS.md#finding-data-problems) lists
@@ -113,3 +118,4 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
 | --- | --- | --- | --- |
 | 2026-11-11 | 2026-10-30 | not noted | Built `content-db-c49f992f8158` |
 | 2026-12-30 | 2026-10-30, unchanged | 2026-12-18 | Rebuilt with everything the sources have: YouTube word counts, Tatoeba as of 2026-12-26, genders, pronunciation, synonyms and phrases |
+| 2026-12-31 | not looked at | not looked at | Rebuilt from the same sources, with the rude words, sentences and set phrases marked for the 18+ sessions, and without the example sentences that are only horrific |

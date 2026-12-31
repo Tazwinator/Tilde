@@ -30,6 +30,7 @@ mod tests;
 use base64::Engine;
 use content::ContentDb;
 use lessons::Lesson;
+use jiff::tz::TimeZone;
 use life::{missions, pieces};
 use rusqlite::Connection;
 use session::{Generated, Grades, Miss, Session};
@@ -44,7 +45,7 @@ use tilde_core::types::{
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
-    LifeDone, Missions, Piece, PieceLine, SaidWord,
+    LifeDone, Missions, Pace, Piece, PieceLine, SaidWord,
     Gift, Progress, StuckWord,
 };
 
@@ -152,8 +153,14 @@ fn settings(conn: &Connection) -> Settings {
         sound_enabled: db::get_setting(conn, "sound_enabled").map(|v| v == "1").unwrap_or(true),
         speaking_enabled: db::get_setting(conn, "speaking_enabled").map(|v| v == "1").unwrap_or(true),
         missions_enabled: db::get_setting(conn, "missions_enabled").map(|v| v == "1").unwrap_or(true),
+        speech_pace: pace(conn),
         target_lang: "es".into(),
     }
+}
+
+/// How fast the player wants Tilde to speak.
+fn pace(conn: &Connection) -> Pace {
+    db::get_setting(conn, "speech_pace").and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default()
 }
 
 fn total_xp(conn: &Connection) -> i64 {
@@ -262,9 +269,10 @@ fn begin(
     if !generated.to_speak.is_empty() {
         let tts = Arc::clone(&state.tts);
         let texts = generated.to_speak;
+        let pace = pace(&state.user.locked());
         std::thread::spawn(move || {
             for text in texts {
-                tts.speak(&text);
+                tts.speak(&text, pace);
             }
         });
     }
@@ -1520,7 +1528,8 @@ pub fn topic_delete(state: &AppState, key: String) -> Result<(), String> {
 // --- tts ---
 
 pub fn tts_speak(state: &AppState, text: String) -> Option<String> {
-    state.tts.speak(&text)
+    let pace = pace(&state.user.locked());
+    state.tts.speak(&text, pace)
 }
 
 pub fn tts_info(state: &AppState) -> TtsInfo {
@@ -1723,8 +1732,8 @@ fn add_sentence_words(tx: &Connection, id: i64, es: &str, word_ids: &[i64]) -> r
 /// One point per day where the player is (the day's last count), labelled
 /// YYYY-MM-DD so points from different years never share a label. `rows` are
 /// `(ts, words known)`, oldest first.
-fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<SeriesPoint> {
-    let mut days: Vec<(chrono::NaiveDate, i64)> = Vec::new();
+fn words_by_day(rows: &[(i64, i64)], tz: &TimeZone) -> Vec<SeriesPoint> {
+    let mut days: Vec<(jiff::civil::Date, i64)> = Vec::new();
     for &(ts, words) in rows {
         let day = day::of(ts as f64, tz);
         match days.last_mut() {
@@ -1737,7 +1746,7 @@ fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<Serie
     }
     days.into_iter()
         .map(|(day, words)| SeriesPoint {
-            label: day.format("%Y-%m-%d").to_string(),
+            label: day.to_string(),
             value: words as f64,
         })
         .collect()
@@ -1796,7 +1805,7 @@ pub fn stats_get(state: &AppState) -> StatsData {
         })
         .unwrap_or_default()
     };
-    let cumulative_words = words_by_day(&cumulative, &chrono::Local);
+    let cumulative_words = words_by_day(&cumulative, &TimeZone::system());
 
     // NULL with no graded round yet: that is "nothing to say", not 0%
     let accuracy_all_time: Option<f32> = conn
@@ -1845,12 +1854,14 @@ pub fn settings_get(state: &AppState) -> Settings {
 /// Returns the settings as stored, which is what the form should show.
 pub fn settings_set(state: &AppState, settings: Settings) -> Result<Settings, String> {
     let mut conn = state.user.locked();
+    let pace = serde_json::to_string(&settings.speech_pace).map_err(|e| e.to_string())?;
     db::in_transaction(&mut conn, |tx| {
         db::set_setting(tx, "definition_lang", &settings.definition_lang)?;
         db::set_setting(tx, "session_length", &settings.session_length)?;
         db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })?;
         db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })?;
-        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })
+        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })?;
+        db::set_setting(tx, "speech_pace", &pace)
     })
     .map_err(|e| db::user_error(&e))?;
     Ok(self::settings(&conn))
@@ -1996,9 +2007,7 @@ pub fn set_aside_message(aside: &Path, recovered: Option<&BackupInfo>) -> String
 
 /// When a backup was made, as the player's clock has it.
 pub fn backup_time(backup: &BackupInfo) -> String {
-    chrono::DateTime::from_timestamp(backup.created_at, 0)
-        .map(|t| t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
-        .unwrap_or_default()
+    day::clock(backup.created_at, &TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string()
 }
 
 /// Takes this data directory for one running Tilde. `Err` means another one

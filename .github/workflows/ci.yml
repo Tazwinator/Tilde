@@ -54,8 +54,8 @@ jobs:
       - name: Word database
         run: ./scripts/fetch-content-db.sh
 
-      # The tests run against the real word data; the pipeline's own tests
-      # use fixtures and download nothing.
+      # The tests run against the real word data; the pipeline's own use
+      # fixtures, but for the one that looks for what isn't fit to show in it.
       - name: Rust tests
         run: cargo test --workspace
 

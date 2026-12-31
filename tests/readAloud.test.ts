@@ -100,6 +100,35 @@ test("one sentence is read alone, and the reading goes on from there", async () 
   assert.equal(t.at, 1);
 });
 
+test("at a new pace all is made again, and the sentence that is read starts over", async () => {
+  let pace = "fast";
+  const t = setup(undefined, { tts: (text) => Promise.resolve(`${pace}:${text}`) });
+  t.reader.play();
+  await settle();
+  await t.next();
+  pace = "slow";
+  t.reader.renew();
+  await settle();
+  assert.equal(t.at, 1);
+  await t.next();
+  assert.deepEqual(t.started, ["fast:uno", "fast:dos", "slow:dos", "slow:tres"]);
+});
+
+test("a new pace doesn't make it read on, nor start to read", async () => {
+  const t = setup();
+  t.reader.renew();
+  await settle();
+  assert.deepEqual([t.at, t.asked], [null, []]);
+  // one sentence that is read alone stays alone
+  t.reader.one(1);
+  await settle();
+  t.reader.renew();
+  await settle();
+  t.done(true);
+  await settle();
+  assert.deepEqual([t.at, t.started], [null, ["wav:dos", "wav:dos"]]);
+});
+
 test("a sound that the browser refuses stops the reading there", async () => {
   const t = setup();
   t.reader.play();
