@@ -1,0 +1,272 @@
+# Words that keep a sentence out of the database, as an example of a word or of
+# a set phrase. The course is for adults: death, crime, war, illness, drugs,
+# religion, love and being gay all stay. What goes is what is there to arouse,
+# to shock or to insult: sex, slurs, gore, suicide, and English that swears
+# where the Spanish doesn't. A sentence without any such word that is out of
+# place all the same goes in bad_sentences.txt.
+#
+# Columns, tab-separated: kind, term.
+#   es, en       the Spanish, or the English, may not have it
+#   en swearing  the English may have it only if the Spanish has a word that is
+#   es swearing  listed as this
+#   keep         a Spanish sentence or set phrase, whole, that was read and
+#                stays whatever words it has
+# A term is a word or several in a row, in lowercase and without accents; one
+# that ends in * stands for every word that begins so. Look at what a new term
+# takes before keeping it: the build says how many sentences each one cost.
+# "tit" is not here because "bon appétit" is read as having it.
+
+en	masturbat*
+en	orgasm*
+en	ejaculat*
+en	erection*
+en	erectile
+en	blowjob*
+en	dildo*
+en	porn*
+en	semen
+en	cum
+en	cumming
+en	clitoris
+en	vulva
+en	vagina*
+en	penis*
+en	genital*
+en	pussy
+en	pussies
+en	cock
+en	cocks
+en	cocksucker*
+en	dick
+en	dicks
+en	cunt*
+en	tits
+en	boob*
+en	nipple*
+en	horny
+en	threesome*
+en	orgy
+en	orgies
+en	bondage
+en	fetish*
+en	sex
+en	sexual*
+en	intercourse
+en	fondl*
+en	jacking off
+en	jerking off
+en	wank
+en	wanking
+en	motherfuck*
+en	fuck your
+en	fuck me
+en	fucked her
+en	fucked him
+en	fucking her
+en	fucking him
+en	rape
+en	raped
+en	rapes
+en	raping
+en	rapist*
+en	molest*
+en	incest*
+en	pedophil*
+en	paedophil*
+en	faggot*
+en	fag
+en	fags
+en	dyke*
+en	tranny
+en	trannies
+en	nigger*
+en	nigga*
+en	negro
+en	negroes
+en	retard
+en	retards
+en	retarded
+en	whore*
+en	slut*
+en	bitch*
+en	suicid*
+en	kill myself
+en	kill yourself
+en	kill himself
+en	kill herself
+en	killed himself
+en	killed herself
+en	killed themselves
+en	hang myself
+en	hang yourself
+en	hanged himself
+en	hanged herself
+en	behead*
+en	decapitat*
+en	dismember*
+
+es	masturb*
+es	orgasmo*
+es	eyacula*
+es	ereccion*
+es	mamada*
+es	felacion*
+es	porno*
+es	pene
+es	penes
+es	clitoris
+es	vulva
+es	vagina*
+es	pezon*
+es	pajer*
+es	pajea*
+es	polla
+es	pollas
+es	tetas
+es	tetaza*
+es	cachond*
+es	follar*
+es	folland*
+es	follad*
+es	follam*
+es	folla
+es	follas
+es	follan
+es	follaron
+es	follo
+es	folle
+es	folles
+es	follen
+es	culear*
+es	culeam*
+es	tener sexo
+es	relaciones sexuales
+es	marica
+es	maricas
+es	maricon*
+es	negrata*
+es	sudaca*
+es	putita*
+es	suicid*
+es	se pego un tiro
+
+en swearing	fuck*
+en swearing	shit*
+en swearing	bullshit
+en swearing	ass
+en swearing	asses
+en swearing	arse
+en swearing	arses
+en swearing	arsehole*
+en swearing	asshole*
+en swearing	dumbass*
+en swearing	jackass*
+en swearing	piss
+en swearing	pissed
+en swearing	pissing
+en swearing	pisses
+en swearing	bastard*
+en swearing	dickhead*
+
+es swearing	mierd*
+es swearing	cag*
+es swearing	jod*
+es swearing	coño
+es swearing	coña
+es swearing	coñazo*
+es swearing	cojon*
+es swearing	cabron*
+es swearing	cabrea*
+es swearing	gilipoll*
+es swearing	hostia*
+es swearing	puta
+es swearing	putas
+es swearing	puto
+es swearing	putos
+es swearing	putada*
+es swearing	puñeta
+es swearing	puñetas
+es swearing	puñeter*
+es swearing	pinche*
+es swearing	ching*
+es swearing	pendej*
+es swearing	mear
+es swearing	mea
+es swearing	meo
+es swearing	meando
+es swearing	culo*
+es swearing	culero*
+es swearing	lameculos
+es swearing	carajo*
+es swearing	pelotudo*
+es swearing	verga*
+es swearing	bastard*
+
+# the body, and what a doctor asks
+keep	El pene es uno de los órganos reproductores masculinos.
+keep	El pene es uno de los órganos sexuales masculinos.
+keep	Es recomendable que lave el pene con jabón y agua tibia.
+keep	La vagina es un tubo muscular.
+keep	La vulva es la parte externa de la vagina.
+keep	El clítoris es el órgano más sensible de la mujer.
+keep	A veces tengo sangrado vaginal anormal.
+keep	¿Has tenido alguna secreción en los pezones?
+keep	Los problemas de erección pueden suceder por varios motivos.
+keep	¿Has tomado medicamentos para la disfunción eréctil en las últimas veinticuatro horas?
+keep	Los preservativos ofrecen protección contra las enfermedades de transmisión sexual.
+keep	El médico me dijo que había contraído una infección de transmisión sexual.
+keep	Tener relaciones sexuales sin usar protección es peligroso.
+keep	¿Eres sexualmente activo?
+keep	La masturbación es un asunto personal y privado.
+keep	¿Por qué está tan estigmatizada la masturbación?
+# sex as a subject, not as a scene
+keep	El sexo y el amor son dos cosas diferentes.
+keep	Hay mucho sexo y violencia en las películas de hoy.
+keep	Un intelectual es una persona que ha descubierto algo más interesante que el sexo.
+keep	El progreso social puede ser medido por la posición social del sexo femenino.
+keep	Los derechos de adopción de parejas del mismo sexo son una importante cuestión para la comunidad GLBT*.
+keep	Tuvieron un debate sobre el matrimonio igualitario.
+keep	La atracción romántica no es lo mismo que la atracción sexual.
+keep	Los sentimientos románticos no son lo mismo que los sentimientos sexuales.
+keep	No temas que tu orientación sexual te vaya a condenar. El infierno no existe.
+keep	El libro "Sexualidad y condición homosexual en la moral cristiana" fue censurado en Argentina.
+keep	Las mujeres no son objetos sexuales.
+keep	El acoso sexual se ha convertido actualmente en un tema social.
+keep	Yo pienso que no hay una cultura donde la violación no sea considerada un crimen serio.
+keep	Reagan aconsejaba practicar la abstinencia sexual en vez de los métodos anticonceptivos.
+keep	Nuestra charla respecto a la sexualidad de las moscas podría escandalizar a algunas personas.
+keep	El incesto es un tabú que se encuentra en casi todas las culturas.
+keep	No es pornografía, es arte.
+keep	Se dice que la diferencia entre el arte y la pornografía consiste solo en la iluminación.
+keep	Por la seguridad de nuestros niños, no entres en páginas porno. Por favor.
+keep	El porno mata el amor.
+# suicide, only as a fact or a figure of speech
+keep	El suicidio es un acto de desesperación.
+keep	¿Cuántos suicidios crees que ocurren al año en Japón?
+keep	La tasa de suicidio trans disminuye considerablemente con el apoyo de la familia y de la comunidad.
+keep	El suicidio asistido es una práctica común en países como Suiza.
+keep	Hitler se suicidó.
+keep	Vincent van Gogh se suicidó en 1890.
+keep	Yukio Mishima se suicidó en 1970.
+keep	El ataque fue lanzado por un coche bomba suicida.
+keep	Tom fue asesinado por un kamikaze.
+keep	Es un suicidio.
+keep	¡Esto es un suicidio!
+keep	Ello sería suicida.
+keep	No soy un suicida.
+# history, animals, and words that only look like one of these
+keep	Los soldados del agresor no eran nada más que ladrones, asesinos y violadores en uniforme.
+keep	Muchos revolucionarios han sido decapitados por el hacha de la guillotina.
+keep	Antoine Lavoisier fue decapitado durante la Revolución Francesa.
+keep	La empresa, pese a ser puntera en su especialidad, acabó siendo desmembrada y vendida al mejor postor.
+keep	"¡Quiquiriquí!" canta el gallo por la mañana.
+keep	Si cruzas un caballo con un asno sale una mula.
+keep	La perra está mordiendo a su dueña.
+keep	¿Tiene tu perra el celo?
+keep	¿Qué prefieres, un lagarto cornudo o un monstruo de Gila?
+keep	Es muy normal que un toro produzca estiércol.
+keep	El arroz negro sabe a tinta porque está hecho con tinta de calamar.
+keep	Él tiene un fetiche para las arañas.
+# set phrases
+keep	acoso sexual
+keep	hacer el amor

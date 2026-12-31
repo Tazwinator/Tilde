@@ -15,31 +15,43 @@ const HEADER: &str = "\
 # sorted by id. Lines are never removed; a lemma that leaves the list keeps
 # its line, and gets its id back if it returns.
 # Renaming a headword (same word): before the build that added the new lemma
-# ships, put the new lemma on the old line, delete the line the build added,
-# and rebuild.
+# ships, put the new lemma on the old line and the old one behind the id, as
+# in arrepentirse<TAB>2274<TAB>arrepentir, delete the line the build added,
+# and rebuild. A build stops when a published word has another id here, or
+# none, and nothing says that it was renamed.
 ";
 
 #[derive(Debug, PartialEq)]
 pub struct Registry {
     by_lemma: HashMap<String, i64>,
+    /// id → the lemma it had before, for a headword that was renamed
+    renamed: HashMap<i64, String>,
     next: i64,
 }
 
 impl Registry {
-    /// `lemma<TAB>id` lines; `#` comments and blank lines are skipped. Anything
+    /// `lemma<TAB>id` lines, with the lemma's former spelling behind the id of
+    /// one that was renamed; `#` comments and blank lines are skipped. Anything
     /// else that doesn't parse is an error: guessing here would renumber words.
     pub fn parse(text: &str) -> Result<Registry, String> {
         let mut by_lemma = HashMap::new();
+        let mut renamed = HashMap::new();
         let mut ids = HashSet::new();
         for (n, line) in text.lines().enumerate() {
             if line.starts_with('#') || line.trim().is_empty() {
                 continue;
             }
             let at = |what: &str| format!("line {}: {what}: {line:?}", n + 1);
-            let (lemma, id) = line.split_once('\t').ok_or_else(|| at("no tab"))?;
+            let (lemma, id, before) = match line.split('\t').collect::<Vec<_>>()[..] {
+                [lemma, id] => (lemma, id, None),
+                [lemma, id, before] => (lemma, id, Some(before)),
+                _ => return Err(at("expected lemma<TAB>id")),
+            };
             let id: i64 = id.parse().map_err(|_| at("id is not a number"))?;
-            if id < 1 || lemma.is_empty() {
-                return Err(at("empty lemma or id below 1"));
+            // "casa " is another lemma than "casa", which would lose its id
+            let word = |w: &str| !w.is_empty() && w.trim() == w;
+            if id < 1 || !word(lemma) || !before.is_none_or(word) {
+                return Err(at("empty lemma, space around one, or id below 1"));
             }
             if !ids.insert(id) {
                 return Err(at("id used twice"));
@@ -47,9 +59,16 @@ impl Registry {
             if by_lemma.insert(lemma.to_string(), id).is_some() {
                 return Err(at("lemma listed twice"));
             }
+            if let Some(before) = before {
+                renamed.insert(id, before.to_string());
+            }
         }
         let next = ids.iter().max().map_or(1, |max| max + 1);
-        Ok(Registry { by_lemma, next })
+        Ok(Registry {
+            by_lemma,
+            renamed,
+            next,
+        })
     }
 
     /// A missing registry is an error, not an empty one: starting over would
@@ -58,6 +77,38 @@ impl Registry {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         Registry::parse(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Whether every word of the `published` database still has the id it has
+    /// there. If not, the cards and reviews of whoever plays would be about
+    /// other words, so nothing may be built until the registry is mended.
+    /// `assign` never changes a registered id, so this is all there is to ask,
+    /// and it can be asked first.
+    pub fn keeps_ids_of(&self, published: &[Listed]) -> Result<(), String> {
+        let wrong: Vec<String> = published
+            .iter()
+            .filter(|w| self.by_lemma.get(&w.lemma) != Some(&w.id))
+            .filter(|w| self.renamed.get(&w.id) != Some(&w.lemma))
+            .map(|w| match self.by_lemma.get(&w.lemma) {
+                Some(id) => format!("{} was {}, is {id}", w.lemma, w.id),
+                None => format!("{} was {}, has no line", w.lemma, w.id),
+            })
+            .collect();
+        if wrong.is_empty() {
+            return Ok(());
+        }
+        const LISTED: usize = 20;
+        let more = match wrong.len().saturating_sub(LISTED) {
+            0 => String::new(),
+            n => format!("\n  and {n} more"),
+        };
+        Err(format!(
+            "curation/word_ids.tsv changes the id of {} published words, and players' progress \
+             hangs on it. Nothing was built. Put the lines back (its header says how to rename a \
+             word):\n  {}{more}",
+            wrong.len(),
+            wrong[..wrong.len().min(LISTED)].join("\n  ")
+        ))
     }
 
     /// Has the word ever been in the list?
@@ -87,7 +138,10 @@ impl Registry {
         entries.sort_by_key(|(_, id)| **id);
         let mut out = String::from(HEADER);
         for (lemma, id) in entries {
-            out.push_str(&format!("{lemma}\t{id}\n"));
+            match self.renamed.get(id) {
+                Some(before) => out.push_str(&format!("{lemma}\t{id}\t{before}\n")),
+                None => out.push_str(&format!("{lemma}\t{id}\n")),
+            }
         }
         out
     }
@@ -113,14 +167,10 @@ pub struct Listed {
 /// change: the commonest.
 const GLOSS_REVIEW_RANK: i64 = 5000;
 
-/// What a rebuild changes against the database it replaces: which lemmas
-/// entered and left, whether any id moved (it never should), pairs that
-/// look like one word under a new headword, which a person has to decide,
-/// and the commonest words whose gloss changed.
+/// What a rebuild changes against the published database: which lemmas
+/// entered and left, pairs that look like one word under a new headword,
+/// which a person has to decide, and the commonest words whose gloss changed.
 pub fn report(before: &[Listed], after: &[Listed]) -> String {
-    if before.is_empty() {
-        return String::new();
-    }
     let old: HashMap<&str, &Listed> = before.iter().map(|w| (w.lemma.as_str(), w)).collect();
     let new: HashMap<&str, &Listed> = after.iter().map(|w| (w.lemma.as_str(), w)).collect();
     let entered: Vec<&Listed> = after
@@ -131,10 +181,6 @@ pub fn report(before: &[Listed], after: &[Listed]) -> String {
         .iter()
         .filter(|w| !new.contains_key(w.lemma.as_str()))
         .collect();
-    let moved: Vec<&Listed> = after
-        .iter()
-        .filter(|w| old.get(w.lemma.as_str()).is_some_and(|o| o.id != w.id))
-        .collect();
 
     let line = |w: &Listed| {
         format!(
@@ -143,18 +189,11 @@ pub fn report(before: &[Listed], after: &[Listed]) -> String {
         )
     };
     let mut out = format!(
-        "word list against the committed database: {} kept, {} entered, {} left\n",
+        "word list against the published database: {} kept, {} entered, {} left\n",
         after.len() - entered.len(),
         entered.len(),
         left.len()
     );
-    if !moved.is_empty() {
-        out.push_str(&format!(
-            "  ERROR: {} lemmas would change id; do not ship this build\n",
-            moved.len()
-        ));
-        moved.iter().take(20).for_each(|w| out.push_str(&line(w)));
-    }
     for (title, list) in [("entered", &entered), ("left", &left)] {
         if !list.is_empty() {
             out.push_str(&format!("  {title}:\n"));
@@ -235,11 +274,32 @@ mod tests {
             text.contains("arrepentirse (id 2) -> arrepentir (id 4)"),
             "{text}"
         );
-        assert!(!text.contains("ERROR"), "{text}");
-        // an id that moved is the one thing that must never ship
-        let moved = report(&before, &[listed("casa", 9, 1, "house")]);
-        assert!(moved.contains("ERROR: 1 lemmas would change id"), "{moved}");
-        assert_eq!(report(&[], &after), "");
+    }
+
+    #[test]
+    fn a_registry_that_moves_a_published_id_stops_the_build() {
+        let published = [
+            listed("casa", 1, 1, "house"),
+            listed("arrepentirse", 2, 2, "to repent"),
+            listed("bob", 3, 3, "bob haircut"),
+        ];
+        let check = |tsv: &str| Registry::parse(tsv).unwrap().keeps_ids_of(&published);
+        // new words, and words no longer in the database, are no matter
+        let good = "casa\t1\narrepentirse\t2\nbob\t3\nfuera\t4\n";
+        assert_eq!(check(good), Ok(()));
+        // a line lost, as when two branches that both add words are merged
+        let lost = check("arrepentirse\t2\nbob\t3\n").unwrap_err();
+        assert!(lost.contains("the id of 1 published words"), "{lost}");
+        assert!(lost.contains("casa was 1, has no line"), "{lost}");
+        // two swapped, and one word's id given to another
+        let swapped = check("casa\t3\narrepentirse\t2\nbob\t1\n").unwrap_err();
+        assert!(swapped.contains("casa was 1, is 3"), "{swapped}");
+        assert!(swapped.contains("bob was 3, is 1"), "{swapped}");
+        assert!(check("casa\t1\narrepentir\t2\nbob\t3\n").is_err());
+        // unless the line says that it is the same word
+        let renamed = "casa\t1\narrepentir\t2\tarrepentirse\nbob\t3\n";
+        assert_eq!(check(renamed), Ok(()));
+        assert!(check("casa\t1\narrepentir\t2\tcasa\nbob\t3\n").is_err());
     }
 
     #[test]
@@ -300,6 +360,9 @@ mod tests {
             "\t3\n",
             "a\t1\na\t2\n",
             "a\t1\nb\t1\n",
+            "a \t1\n",
+            "a\t1\t\n",
+            "a\t1\tb\tc\n",
         ] {
             assert!(Registry::parse(bad).is_err(), "accepted {bad:?}");
         }
@@ -310,11 +373,11 @@ mod tests {
 
     #[test]
     fn tsv_round_trips_sorted_by_id() {
-        let mut r = Registry::parse("b\t7\na\t2\n").unwrap();
+        let mut r = Registry::parse("b\t7\tbe\na\t2\n").unwrap();
         r.assign(["c"]);
         let tsv = r.to_tsv();
         let lines: Vec<&str> = tsv.lines().filter(|l| !l.starts_with('#')).collect();
-        assert_eq!(lines, ["a\t2", "b\t7", "c\t8"]);
+        assert_eq!(lines, ["a\t2", "b\t7\tbe", "c\t8"]);
         assert_eq!(Registry::parse(&tsv).unwrap(), r);
     }
 

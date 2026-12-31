@@ -106,12 +106,8 @@ pub fn write(out: &Path, content: &Content) -> Result<(), String> {
     std::fs::rename(&tmp, out).map_err(|e| format!("rename to {}: {e}", out.display()))
 }
 
-/// The word list of an existing content database (empty if there's none at
-/// `path`), for the report of what a rebuild changes.
+/// The word list of an existing content database, to check a build against.
 pub fn read_words(path: &Path) -> rusqlite::Result<Vec<crate::ids::Listed>> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut stmt =
         conn.prepare("SELECT lemma, id, rank, COALESCE(gloss_en, '') FROM words ORDER BY rank")?;

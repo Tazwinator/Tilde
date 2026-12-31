@@ -161,9 +161,10 @@ which spelling to teach (`spellings.tsv`), words whose count is really
 another word's (`uncounted.txt`), names and other junk to keep out
 (`exclude.txt`), genders (`genders.tsv`), the vulgar and regional flags
 (`vulgar.txt`, `not_regional.txt`), sentences, phrases and synonyms to leave
-out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`) and English forms for telling which word an example
-shows (`english_forms.tsv`). Each file starts with a comment that says how
-to write a line.
+out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`), words that
+no sentence may have (`unfit.tsv`) and English forms for telling which word an
+example shows (`english_forms.tsv`). Each file starts with a comment that says
+how to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
 Svelte and TypeScript types. `scripts/check.sh` runs all three, plus a build

@@ -1,6 +1,7 @@
 //! Example sentences: Spanish with its English, linked to the words they contain.
 
 use crate::lexicon::excluded;
+use crate::unfit::Unfit;
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use tilde_core::srt::strip_accents;
@@ -656,7 +657,7 @@ pub struct Picked {
 }
 
 /// Reads `curation/bad_sentences.txt`: one Spanish sentence per line, `#`
-/// comments. Compared as `pick` compares them, without case or outer spaces.
+/// comments. Compared without case or outer spaces.
 pub fn blocklist(text: &str) -> HashSet<String> {
     text.lines()
         .filter(|l| !l.starts_with('#'))
@@ -665,8 +666,30 @@ pub fn blocklist(text: &str) -> HashSet<String> {
         .collect()
 }
 
-fn sentence_key(es: &str) -> String {
+/// What the hand-kept lists know a sentence by.
+pub fn sentence_key(es: &str) -> String {
     es.trim().to_lowercase()
+}
+
+/// Takes out of `pairs` those that may not be an example of anything, neither a
+/// word nor a set phrase: the ones in `blocked` (see `blocklist`), and the ones
+/// with a word they shouldn't have. Returns them, and how many pairs each such
+/// word cost.
+pub fn take_unfit(
+    pairs: &mut Vec<Pair>,
+    blocked: &HashSet<String>,
+    unfit: &Unfit,
+) -> (Vec<Pair>, HashMap<String, usize>) {
+    let mut cost: HashMap<String, usize> = HashMap::new();
+    let (out, fit) = std::mem::take(pairs).into_iter().partition(|pair| {
+        let term = unfit.term(&pair.es, &pair.en);
+        if let Some(term) = term {
+            *cost.entry(term.to_string()).or_default() += 1;
+        }
+        term.is_some() || blocked.contains(&sentence_key(&pair.es))
+    });
+    *pairs = fit;
+    (out, cost)
 }
 
 /// The blocklisted sentences that no pair has any more: stale curation.
@@ -727,13 +750,13 @@ fn level(rank: usize) -> u32 {
 /// "Nada es eterno". Next to a rare word all the common ones are as good, and
 /// the shortest sentence is the best.
 ///
-/// Sentences in `blocked` (see `blocklist`) are never picked, nor are those
-/// written with *vos* forms, nor any the app would not show for its length. A
+/// `pairs` are those that `take_unfit` left. Sentences written with *vos*
+/// forms are never picked, nor any the app would not show for its length. A
 /// sentence with a word that is never taught (a vulgar one, or one used only
 /// outside Spain) comes after all the others: it is picked only for words
 /// still short of examples, and the app, which shows a word's examples in
 /// this order, shows it last.
-pub fn pick(pairs: &[Pair], linker: &Linker, blocked: &HashSet<String>) -> Vec<Picked> {
+pub fn pick(pairs: &[Pair], linker: &Linker) -> Vec<Picked> {
     struct Candidate<'a> {
         pair: &'a Pair,
         links: Vec<Link>,
@@ -749,7 +772,6 @@ pub fn pick(pairs: &[Pair], linker: &Linker, blocked: &HashSet<String>) -> Vec<P
         let toks = tokens(&pair.es);
         if !(3..=18).contains(&toks.len())
             || !SHOWN.contains(&pair.es.chars().count())
-            || blocked.contains(&sentence_key(&pair.es))
             || linker.voseo(&toks).is_some()
             // "¡Ven aquí!" and "Ven aquí." are one sentence
             || !seen.insert(toks.join(" "))
@@ -1405,7 +1427,7 @@ mod tests {
             pair("Yo tengo un xilófono azulado.", "Too many unknown words."),
             pair("Perro.", "Too short."),
         ];
-        let picked = pick(&pairs, &linker, &HashSet::new());
+        let picked = pick(&pairs, &linker);
         assert_eq!(picked.len(), 1);
         let ids: Vec<i64> = picked[0].links.iter().map(|l| l.word_id).collect();
         assert_eq!(ids, [1, 2, 3, 4]);
@@ -1427,7 +1449,7 @@ mod tests {
             // nothing in the English says which "vino" this is
             pair("Mis padres y el vino.", "Dinner with the family."),
         ];
-        let picked = pick(&pairs, &linker, &HashSet::new());
+        let picked = pick(&pairs, &linker);
         assert_eq!(picked.len(), 2);
         assert_eq!(
             picked[0].links,
@@ -1467,7 +1489,6 @@ mod tests {
         let picked = pick(
             &[pair("Tengo lo que tienes.", "I have what you have.")],
             &linker,
-            &HashSet::new(),
         );
         assert_eq!(
             picked[0].links,
@@ -1518,7 +1539,7 @@ mod tests {
             pair("¿Tenés hambre, mamá?", "Are you hungry, mom?"),
             pair("¿Tienes hambre, mamá?", "Are you hungry, mom?"),
         ];
-        let picked = pick(&pairs, &linker, &HashSet::new());
+        let picked = pick(&pairs, &linker);
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].es, "¿Tienes hambre, mamá?");
         // "mamá" is mamar's vos form as well: a token that is a headword
@@ -1542,18 +1563,45 @@ mod tests {
         ]);
         let blocked = blocklist("# ungrammatical\n\n  Depende el contexto.\n");
         assert_eq!(blocked.len(), 1);
-        let pairs = [
+        let mut pairs = vec![
             pair("Depende el contexto.", "It depends on the context."),
             pair("DEPENDE el contexto. ", "It depends on the context."),
             pair("Depende del contexto.", "It depends on the context."),
         ];
-        let picked = pick(&pairs, &linker, &blocked);
+        // without the list both spellings are one sentence, picked once
+        assert_eq!(pick(&pairs, &linker).len(), 2);
+        assert!(not_found(&blocked, &pairs).is_empty());
+
+        let (out, cost) = take_unfit(&mut pairs, &blocked, &Unfit::default());
+        assert_eq!((out.len(), cost.len()), (2, 0));
+        let picked = pick(&pairs, &linker);
         assert_eq!(picked.len(), 1);
         assert_eq!(picked[0].es, "Depende del contexto.");
-        // without the list both spellings are one sentence, picked once
-        assert_eq!(pick(&pairs, &linker, &HashSet::new()).len(), 2);
-        assert!(not_found(&blocked, &pairs).is_empty());
-        assert_eq!(not_found(&blocked, &pairs[2..]), ["depende el contexto."]);
+        assert_eq!(not_found(&blocked, &pairs), ["depende el contexto."]);
+    }
+
+    #[test]
+    fn a_pair_with_a_word_it_should_not_have_is_taken_out() {
+        let unfit = Unfit::parse("en\tnaked\nes\tdesnud*\n").unwrap();
+        let mut pairs = vec![
+            pair("Bailaron desnudos.", "They danced with nothing on."),
+            pair("Bailaron en la playa.", "They danced naked on the beach."),
+            pair("Bailaron en la playa.", "They danced on the beach."),
+            pair("Bailaron desnudas.", "They danced naked."),
+        ];
+        let (out, cost) = take_unfit(&mut pairs, &HashSet::new(), &unfit);
+        assert_eq!(out.len(), 3);
+        // only this translation of the sentence was at fault
+        assert_eq!(
+            pairs,
+            [pair("Bailaron en la playa.", "They danced on the beach.")]
+        );
+        // each is counted once
+        let cost: std::collections::BTreeMap<String, usize> = cost.into_iter().collect();
+        assert_eq!(
+            Vec::from_iter(cost),
+            [("desnud*".to_string(), 2), ("naked".to_string(), 1)]
+        );
     }
 
     #[test]
@@ -1609,7 +1657,7 @@ mod tests {
             word(2, "inspector", "inspector", &[]),
         ]);
         let es = |pairs: &[Pair]| -> Vec<String> {
-            let picked = pick(pairs, &linker, &HashSet::new());
+            let picked = pick(pairs, &linker);
             picked.into_iter().map(|p| p.es).collect()
         };
         // one word in three is not in the dictionary: a name can be read all
@@ -1640,7 +1688,7 @@ mod tests {
         }
         // and one too short for the app to show, which takes nobody's place
         pairs.push(pair("Veo el banco.", "I see the bank."));
-        let picked = pick(&pairs, &linker, &HashSet::new());
+        let picked = pick(&pairs, &linker);
         let bank = picked.iter().filter(|p| p.en == "I see the bank.").count();
         assert_eq!(bank, PER_WORD as usize);
         assert!(picked.iter().all(|p| p.es != "Veo el banco."));
@@ -1678,7 +1726,7 @@ mod tests {
             pair("Besa el pavo...", "He kisses the turkey."),
             pair("Bésame la mano.", "Kiss my hand."),
         ];
-        let picked = pick(&pairs, &linker, &HashSet::new());
+        let picked = pick(&pairs, &linker);
         let picked: Vec<&str> = picked.iter().map(|p| p.es.as_str()).collect();
         // the first two would otherwise lead: they are as short as the
         // others, all their words are known, and they come first in the file

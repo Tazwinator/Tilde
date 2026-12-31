@@ -1103,8 +1103,13 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 5. **Sentences and phrases** (`sentences.rs`). Pairs whose words are mostly in the list
    are kept, about a dozen for each word, and linked to the words they show.
    They are Tatoeba's, and Wiktionary's own usage examples for words still
-   short of them. Pairs listed in `curation/bad_sentences.txt` are left out,
-   and so are pairs written with *vos* forms, which are not Castilian.
+   short of them. Pairs written with *vos* forms are left out: they are not
+   Castilian.
+   - Before anything is picked, for a word or for a phrase, the pairs go that
+     are not fit to show (`unfit.rs`): those with a word of
+     `curation/unfit.tsv`, Spanish or English, and those listed in
+     `curation/bad_sentences.txt`. A test looks for both in the database
+     itself, so one built before a line was added can't be pinned.
    - The easiest come first, by the rarest word in them: whoever meets *ser*
      knows hardly any other word yet.
    - A token is a run of letters. Letters that touch a digit are none: the
@@ -1127,13 +1132,19 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 
    Of Wiktionary's set phrases (`phrases.rs`), those are kept that at least
    three sentences have, and whose gloss the English shows often enough. A
-   line in `curation/bad_phrases.txt` leaves one out.
+   sentence that is not fit to show counts for this, but is never the
+   example. A line in `curation/bad_phrases.txt` leaves a phrase out, and so
+   does a word of `curation/unfit.tsv` in it or in its gloss.
 
 **Word ids.** The app keys progress by `words.id`, so an id has to mean the
 same word in every build. `curation/word_ids.tsv` records the id of every
 lemma ever selected (`ids.rs`): a build looks its lemmas up there, only new
 lemmas get new ids, and no line is ever removed.
 
+- Every build first holds the registry against the published database, the
+  one `content.db.pin` names, and stops before writing anything if a
+  published word would get another id. It downloads that database when
+  `content.db` is another one.
 - A build to the default path rewrites the registry. Commit it together
   with the database.
 - A build with `--out <path>` is a trial: it reads the registry and leaves
@@ -1145,13 +1156,14 @@ lemmas get new ids, and no line is ever removed.
   disagree.
 
 **The build report.** The build prints what a person should look at:
-curated definitions of words no longer in the list, blocklisted sentences
-no source has any more, the commonest *vos* tokens (a name among them
+curated definitions of words no longer in the list, sentences listed in the
+curation files that no source has any more, how many pairs each word of
+`curation/unfit.tsv` kept out, the commonest *vos* tokens (a name among them
 belongs in `curation/exclude.txt`), and the commonest words left without a
-usable example. It ends with what changed against the database in place
+usable example. It ends with what changed against the published database
 (`ids::report`): the lemmas that entered and left, pairs that look like one
-word under a new headword, the glosses that changed among the 5,000
-commonest words, and an `ERROR` if any id would change.
+word under a new headword, and the glosses that changed among the 5,000
+commonest words.
 
 The database is written under a temporary name and renamed into place.
 Rebuild when the pipeline or curation changes, or when the sources have
@@ -1267,6 +1279,7 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A vulgar word that isn't flagged | A line in `curation/vulgar.txt` |
 | A word wrongly flagged Latin-American | A line in `curation/not_regional.txt` |
 | A bad example sentence | A line in `curation/bad_sentences.txt` |
+| A word that no example should have, or a sentence that is wrongly left out for one | A line in `curation/unfit.tsv` |
 | An example under the wrong word because an English form wasn't recognised | A row in `curation/english_forms.tsv` |
 | A headword that should be spelled differently | A row in `curation/spellings.tsv`, and a hand edit of `curation/word_ids.tsv`, as its header says |
 

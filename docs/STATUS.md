@@ -295,6 +295,12 @@ are as they are.
   not come first.
 - **The easiest examples come first**, by the rarest word in them, because
   a new word's card is met by someone who knows only the words before it.
+- **What an example may not say.** Only adults use Tilde, so death, crime,
+  war, religion, drugs, being gay and sex as a plain subject stay. What goes
+  is there to arouse, to shock or to insult: sex scenes, slurs, gore,
+  suicide. English may swear only where the Spanish does. Political opinions
+  stay. `curation/unfit.tsv` has the words that say so; its `keep` lines are
+  sentences somebody read.
 - **Left out of the database, and why:**
   - OpenSubtitles sentences: nobody can say under what licence they are.
   - Tatoeba's recordings: nearly all are for non-commercial use only. So is
@@ -409,7 +415,10 @@ rebuild (python with `sqlite3`, on `src-tauri/resources/content.db`).
    `curation/exclude.txt`.
 4. **Glosses ending in "…".** The pipeline could not shorten them to a
    meaning; each wants a row in `curation/glosses.tsv`. There are none now.
-5. **The build report**, which lists what entered and left the list and
+5. **Sentences that are out of place.** `curation/unfit.tsv` stops them by a
+   word; one without such a word has to be read. New sentences since the last
+   build are the ones to read.
+6. **The build report**, which lists what entered and left the list and
    which glosses changed among the 5,000 commonest.
 
 Which curation file fixes which kind of problem is the table at the end of

@@ -1,8 +1,8 @@
 //! Builds the offline content database (src-tauri/resources/content.db) from
 //! open data. See `sources.rs` for the datasets and their licenses.
 //!
-//! Usage: cargo run --release -p tilde-pipeline [--out path] [--data-dir dir]
-//!        [--credits path] [--check | --refresh]
+//! Usage: cargo run --release -p tilde-pipeline -- [--out path]
+//!        [--data-dir dir] [--credits path] [--check | --refresh]
 //! It builds from saved copies of the datasets, pinned in `sources.tsv` and
 //! kept in the data dir (default: `data/` at the repo root), where any that is
 //! missing is downloaded to.
@@ -15,6 +15,8 @@
 //! A build to the default path also records the ids of new lemmas in
 //! `curation/word_ids.tsv`; commit that file together with the database.
 //! With `--out` (a trial build) the registry is read but left alone.
+//! Either stops before it writes anything when a published word would get
+//! another id.
 
 mod db;
 mod definiciones;
@@ -25,6 +27,7 @@ mod lexicon;
 mod phrases;
 mod sentences;
 mod sources;
+mod unfit;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -47,45 +50,64 @@ Some glosses and definitions were written or reworded for Tilde. \
 This word database is shared under CC BY-SA 4.0 \
 (creativecommons.org/licenses/by-sa/4.0).";
 
+const USAGE: &str = "\
+usage: cargo run --release -p tilde-pipeline -- [options]
+
+Builds src-tauri/resources/content.db and records the ids of new words in
+curation/word_ids.tsv.
+
+  --out PATH       a trial build: write the database to PATH, and nothing else
+  --data-dir DIR   where the saved copies of the sources are (default: data/)
+  --credits PATH   also write how often each word occurs
+  --check          only say whether the sites have anything newer
+  --refresh        download what the sites have today (3.5 GB), pin it, build
+  --help           show this";
+
+#[derive(Debug, PartialEq)]
 struct Args {
     out: PathBuf,
     data: PathBuf,
-    /// Building somewhere other than the committed database.
+    /// Building somewhere other than the real database.
     trial: bool,
     credits: Option<PathBuf>,
     check: bool,
     refresh: bool,
+    help: bool,
 }
 
-fn parse_args() -> Args {
+/// An argument it doesn't know is an error: a mistyped `--out` must not start
+/// the real build.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut out = root.join("src-tauri/resources/content.db");
-    let mut data = root.join("data");
-    let mut trial = false;
-    let mut credits = None;
-    let (mut check, mut refresh) = (false, false);
-    let mut it = std::env::args().skip(1);
-    while let Some(a) = it.next() {
-        match a.as_str() {
+    let mut parsed = Args {
+        out: root.join("src-tauri/resources/content.db"),
+        data: root.join("data"),
+        trial: false,
+        credits: None,
+        check: false,
+        refresh: false,
+        help: false,
+    };
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let mut path = || match args.next() {
+            Some(path) if !path.is_empty() && !path.starts_with('-') => Ok(PathBuf::from(path)),
+            _ => Err(format!("{arg} needs a path")),
+        };
+        match arg.as_str() {
             "--out" => {
-                out = it.next().map(PathBuf::from).unwrap_or(out);
-                trial = true;
+                parsed.out = path()?;
+                parsed.trial = true;
             }
-            "--data-dir" => data = it.next().map(PathBuf::from).unwrap_or(data),
-            "--check" => check = true,
-            "--refresh" => refresh = true,
-            "--credits" => credits = it.next().map(PathBuf::from),
-            other => eprintln!("unknown arg {other}"),
+            "--data-dir" => parsed.data = path()?,
+            "--credits" => parsed.credits = Some(path()?),
+            "--check" => parsed.check = true,
+            "--refresh" => parsed.refresh = true,
+            "--help" | "-h" => parsed.help = true,
+            _ => return Err(format!("unknown argument {arg:?}")),
         }
     }
-    Args {
-        out,
-        data,
-        trial,
-        credits,
-        check,
-        refresh,
-    }
+    Ok(parsed)
 }
 
 /// The value, or the error on the way out: nothing here is worth going on
@@ -118,7 +140,13 @@ fn listed(text: &str) -> impl Iterator<Item = &str> {
 }
 
 fn main() {
-    let args = parse_args();
+    let args = parse_args(std::env::args().skip(1)).unwrap_or_else(|e| {
+        eprintln!("error: {e}\n\n{USAGE}");
+        std::process::exit(2);
+    });
+    if args.help {
+        return println!("{USAGE}");
+    }
     println!("== Tilde content pipeline ==");
     let pins_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("sources.tsv");
     if args.check {
@@ -131,10 +159,18 @@ fn main() {
 
     // read first: without the registry every word would get a new id
     let registry_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("curation/word_ids.tsv");
-    let mut registry = ids::Registry::load(&registry_path).unwrap_or_else(|e| {
-        eprintln!("error: {e}");
-        std::process::exit(1);
-    });
+    let mut registry = or_exit(ids::Registry::load(&registry_path));
+    // and held against the database players have, before anything is written
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources");
+    let published = or_exit(sources::published_database(
+        &resources.join("content.db.pin"),
+        &resources.join("content.db"),
+        &args.data,
+    ));
+    let before = or_exit(
+        db::read_words(&published).map_err(|e| format!("read {}: {e}", published.display())),
+    );
+    or_exit(registry.keeps_ids_of(&before));
 
     // hand-written glosses for words whose Wiktionary glosses read badly
     let overrides = lexicon::parse_overrides(include_str!("../curation/glosses.tsv"))
@@ -149,8 +185,13 @@ fn main() {
             eprintln!("error: curation/english_forms.tsv: {e}");
             std::process::exit(1);
         });
-    // sentences judged wrong or misleading, never to be an example
+    // sentences judged wrong or misleading, never to be an example, and the
+    // words that no example may have
     let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
+    let unfit = or_exit(
+        unfit::Unfit::parse(include_str!("../curation/unfit.tsv"))
+            .map_err(|e| format!("curation/unfit.tsv: {e}")),
+    );
 
     println!("[1/5] sources");
     let pins = match args.refresh {
@@ -275,6 +316,35 @@ fn main() {
         })
         .collect();
     pairs.extend(tatoeba);
+    let stale = sentences::not_found(&blocked, &pairs);
+    let spanish = pairs.iter().map(|p| p.es.as_str());
+    let idle = unfit.not_found(spanish.chain(details.phrases.iter().map(|p| p.text.as_str())));
+    println!(
+        "  blocklisted sentences found: {} of {}",
+        blocked.len() - stale.len(),
+        blocked.len()
+    );
+    // each is a line to take out of the file
+    for line in &stale {
+        println!("    in no source (curation/bad_sentences.txt): {line}");
+    }
+    for line in &idle {
+        println!("    in no source (curation/unfit.tsv, keep): {line}");
+    }
+    let (left_out, cost) = sentences::take_unfit(&mut pairs, &blocked, &unfit);
+    let mut terms: Vec<(&String, &usize)> = cost.iter().collect();
+    terms.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!(
+        "  pairs left out for a word in curation/unfit.tsv: {}",
+        cost.values().sum::<usize>()
+    );
+    for row in terms.chunks(10) {
+        let row: Vec<String> = row.iter().map(|(term, n)| format!("{term} {n}")).collect();
+        println!("    {}", row.join(", "));
+    }
+    details
+        .phrases
+        .retain(|p| unfit.term(&p.text, &p.gloss).is_none());
     let word_ids = registry.assign(words.iter().map(|w| w.lemma.as_str()));
     let linker = sentences::Linker::new(
         words
@@ -291,7 +361,7 @@ fn main() {
             }),
         english,
     );
-    let picked = sentences::pick(&pairs, &linker, &blocked);
+    let picked = sentences::pick(&pairs, &linker);
     let with_examples: HashSet<i64> = picked
         .iter()
         .flat_map(|p| p.links.iter().map(|l| l.word_id))
@@ -302,16 +372,6 @@ fn main() {
         pairs.len(),
         with_examples.len()
     );
-    let stale = sentences::not_found(&blocked, &pairs);
-    println!(
-        "  blocklisted sentences found: {} of {}",
-        blocked.len() - stale.len(),
-        blocked.len()
-    );
-    // each is a line to take out of the file
-    for line in &stale {
-        println!("    in no source (curation/bad_sentences.txt): {line}");
-    }
     let mut voseo: HashMap<String, usize> = HashMap::new();
     for pair in &pairs {
         if let Some(token) = linker.voseo(&sentences::tokens(&pair.es)) {
@@ -365,6 +425,7 @@ fn main() {
     let kept_phrases = phrases::pick(
         &details.phrases,
         &pairs,
+        &left_out,
         &words,
         &word_ids,
         &linker,
@@ -400,16 +461,6 @@ fn main() {
         ("sha256_wikcionario", sha(&sources::WIKCIONARIO)),
         ("sha256_tatoeba", sha(&sources::TATOEBA)),
     ];
-    // what the pinned database had, to report what this build changes
-    let committed =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
-    if !committed.exists() {
-        eprintln!(
-            "note: no src-tauri/resources/content.db to compare with, so there will be no \
-             report of what changed; run ./scripts/fetch-content-db.sh first to get one"
-        );
-    }
-    let before = db::read_words(&committed).unwrap_or_default();
     let content = db::Content {
         words: &words,
         ids: &word_ids,
@@ -418,6 +469,17 @@ fn main() {
         phrases: &kept_phrases,
         meta: &meta,
     };
+    // the registry first: a line for a word that no database has does no harm,
+    // a database with an id that isn't registered would
+    if args.trial {
+        println!("trial build: curation/word_ids.tsv left as it was");
+    } else {
+        or_exit(registry.save(&registry_path));
+        println!(
+            "updated {}; commit it with the database",
+            registry_path.display()
+        );
+    }
     or_exit(db::write(&args.out, &content));
     println!("wrote {}", args.out.display());
 
@@ -433,18 +495,6 @@ fn main() {
         })
         .collect();
     print!("{}", ids::report(&before, &after));
-    if args.trial {
-        println!("trial build: curation/word_ids.tsv left as it was");
-    } else {
-        registry.save(&registry_path).unwrap_or_else(|e| {
-            eprintln!("error: {e}");
-            std::process::exit(1);
-        });
-        println!(
-            "updated {}; commit it with the database",
-            registry_path.display()
-        );
-    }
 }
 
 /// Seconds since the Unix epoch (avoids a date-time dependency for one field).
@@ -453,4 +503,72 @@ fn chrono_like_now() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs().to_string())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Args, String> {
+        parse_args(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn only_a_command_without_mistakes_starts_a_build() {
+        let real = parse(&[]).unwrap();
+        assert!(!real.trial && real.out.ends_with("src-tauri/resources/content.db"));
+        let trial = parse(&["--out", "/tmp/c.db", "--data-dir", "/tmp/d", "--refresh"]).unwrap();
+        assert!(trial.trial && trial.refresh && !trial.check);
+        assert_eq!(trial.out, Path::new("/tmp/c.db"));
+        assert_eq!(trial.data, Path::new("/tmp/d"));
+        assert!(parse(&["--help"]).unwrap().help);
+        // each of these once built over the real database
+        for bad in [
+            &["--output", "/tmp/c.db"][..],
+            &["--out=/tmp/c.db"],
+            &["/tmp/c.db"],
+            &["--out"],
+            &["--out", "--refresh"],
+            &["--credits", ""],
+        ] {
+            assert!(parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    /// Holds the database itself against the lists: one built before a line
+    /// was added to them, or by a pipeline that no longer heeds them, isn't
+    /// fit to be pinned. Only this test needs scripts/fetch-content-db.sh.
+    #[test]
+    fn the_database_has_no_unfit_example() {
+        let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
+        let unfit = unfit::Unfit::parse(include_str!("../curation/unfit.tsv")).unwrap();
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let conn = rusqlite::Connection::open_with_flags(path, flags).unwrap();
+        let mut query = conn
+            .prepare(
+                "SELECT es, en FROM sentences
+                 UNION ALL SELECT example_es, example_en FROM phrases
+                 UNION ALL SELECT es, gloss_en FROM phrases",
+            )
+            .unwrap();
+        let pairs: Vec<(String, String)> = query
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(pairs.len() > 50_000, "only {} pairs", pairs.len());
+        let found: Vec<_> = pairs
+            .iter()
+            .filter(|(es, en)| {
+                blocked.contains(&sentences::sentence_key(es)) || unfit.term(es, en).is_some()
+            })
+            .collect();
+        assert!(
+            found.is_empty(),
+            "{} pairs to rebuild without: {found:#?}",
+            found.len()
+        );
+    }
 }

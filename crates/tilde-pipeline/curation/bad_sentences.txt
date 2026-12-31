@@ -1,8 +1,10 @@
-# Tatoeba sentences that must never be an example: ungrammatical, misleading
-# about the word they would illustrate, or out of place as the first thing a
-# learner reads about a common word. One Spanish sentence per line, as
-# Tatoeba has it (case and outer spaces don't matter). Add a sentence only
-# after judging it; the build report names a line Tatoeba no longer has.
+# Tatoeba sentences that must never be an example, of a word or of a set
+# phrase: ungrammatical, misleading about the word they would illustrate, out
+# of place as the first thing a learner reads about a common word, or sexual,
+# hateful or cruel without a word that unfit.tsv could stop. One Spanish
+# sentence per line, as Tatoeba has it (case and outer spaces don't matter).
+# Add a sentence only after judging it; the build report names a line Tatoeba
+# no longer has.
 Depende el contexto.
 
 # a misspelling ("daño" for "dañó") under "vaso", and a vos form the tables
@@ -33,3 +35,91 @@ Ella es cara rota.
 María tiene siliconas.
 Soy mis luchas.
 Dudas entonces existes.
+
+# sex, told to arouse or to brag
+Vi un niño masturbarse en público.
+Tienes lindos pechos.
+Tienes dos pelotas.
+Te gustan las pelotas.
+Tiene un lindo culo.
+Ella tiene un buen culo.
+Ella tiene pechos grandes.
+Ella tiene senos pequeños, pero a mí no me molesta.
+A Tomás no le importaba que María tenga senos pequeños.
+Cuando te miro el culo se me pone dura.
+¿Es posible que una chica de 22 años nunca haya tenido sueños eróticos?
+Las chicas están perdiendo la virginidad cada vez más pronto.
+Fadil abandonó a Layla después de que le quitara la virginidad.
+Todas la niñas usan bragas rosas.
+La chica usaba bragas rosas.
+La chica llevaba bragas rosas.
+Bajo la falda llevaba unas bragas rosas.
+Llevaba bragas rosas debajo de la falda.
+Layla se deshizo de las bragas sucias.
+El desconocido estranguló a la atrapada stripper.
+Una vieja bruja de 50 años me hizo proposiciones lujuriosas; ella quería besarme.
+Decile a tu hermana que se le ve la tanga.
+La rubia tiene realmente un lindo escote.
+Él le miraba fijamente al escote.
+Gemí de placer.
+Tu vestido transparente realmente me excita.
+Estoy seguro que esas nalguitas exquisitas atraen a muchos galanotes.
+Ella perforó un agujero en el condón.
+Ella se murió de SIDA debido a su vida perversa.
+Fui abducida e inseminada por unos lobos que aterrizaron con su platillo volante en mi jardín de atrás.
+Tenemos más problemas que una prostituta bocona en un bar gay donde todos los hombres son policías encubiertos.
+Odio ser el que te lo diga pero no tienes un nuevo chico, sino un prostituto muy simpático.
+
+# against a group of people, or in praise of those who were
+El trabajo libera.
+Los mejores peluqueros son gays.
+Los mejores peluqueros son homosexuales.
+Algunas personas caricaturizan a los homosexuales como afeminados hablando con ceceo.
+Quería abrazarte antes de que comenzara la clase, pero no quería parecer lesbiana.
+A falta de hombres en mi vida estoy considerando la opción de volverme lesbiana.
+Es más ridículo hablar idiomas construidos que ser gay, bisexual o transexual.
+Joshua batea por la izquierda.
+Bendito seas por no haberme hecho mujer.
+En la corte de justicia, las mujeres son encontradas culpables de perjurio más a menudo que los hombres.
+Las mujeres hablan de cosas triviales cuando hablan con hombres.
+Las mujeres observan y los hombres piensan.
+Alguna vez, Estados Unidos elegirá a una presidenta mujer, y no será un bonito espectáculo.
+Considera que las mujeres son placeres desechables más que objetivos significativos.
+Considera a las mujeres placeres desechables y no propósitos con sentido.
+Las feministas no tienen sentido del humor.
+Entre nos, la bruja gorda y fea está a dieta.
+La confianza mata al hombre y embaraza a la mujer.
+
+# a call to kill somebody
+El mundo sería un mejor lugar si Donald Trump hubiera sido abortado.
+El único buen fascista es el fascista muerto.
+Conozco muchas maneras de matar a los fascistas.
+Esta máquina mata a los fascistas.
+George Orwell viajó hasta España solo para matar fascistas.
+La única manera de deshacerse de un dictador moderno es asesinarlo.
+
+# gore, cruelty and suicide without a word that says so
+Tu madre come mierda.
+Amigo, deja de defender a esa empresa. Te metieron la verga por 3 meses y todavía los defiendes.
+Qué lástima que aquel puto culero todavía no haya estirado la pata.
+Apuñala a todos.
+Apuñalar: puede arreglarlo TODO.
+Es mejor segmentar el cadáver en cinco partes.
+Tom y sus compinches degollaron a once hombres y mujeres.
+La policía piensa que Tom fue apuñalado antes que le rajaran la garganta.
+Si lo vuelves a hacer, iré y te rebanaré el pescuezo mientras duermes.
+Sami la hería una y otra vez, apuñalando a Layla seis veces en el pecho y abdomen.
+Así es, cuando lo saludes debes estrangularlo con toda tu fuerza. Él estará feliz.
+Los asesiné a todos.
+¿Dónde los masacraste?
+Ver sangre la emocionó.
+Ella ahorcó a un gato.
+Ella ahorcó a su gato.
+Ella estranguló a un gato.
+Ella estranguló a su gato.
+Ahogó a su gato.
+Dan golpeó a Linda con una pala y la dejó sangrando hasta morir.
+Ella lo ató y lo amordazó, entonces empezó a golpearlo salvajemente.
+Quiero que me echen ácido en los ojos después de ver tu ortografía.
+Beba cemento líquido y quede verdaderamente petrificado.
+¡Soy un pelotudo! ¡Que alguien me mate!

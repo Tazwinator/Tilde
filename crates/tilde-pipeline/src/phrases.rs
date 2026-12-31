@@ -43,10 +43,13 @@ fn length(pair: &Pair) -> usize {
 }
 
 /// The phrases of `all` worth showing, commonest first. `ids[i]` is the id of
-/// `words[i]`.
+/// `words[i]`. The pairs `left_out` of the database (see
+/// `sentences::take_unfit`) say how a phrase is used like any other, but none
+/// of them is an example.
 pub fn pick(
     all: &[Phrase],
     pairs: &[Pair],
+    left_out: &[Pair],
     words: &[Lemma],
     ids: &[i64],
     linker: &Linker,
@@ -96,7 +99,8 @@ pub fn pick(
     }
     let senses: Vec<_> = all.iter().map(|p| gloss_senses(&p.gloss)).collect();
     let mut found: HashMap<usize, Found> = HashMap::new();
-    for pair in pairs {
+    let fit = pairs.iter().map(|pair| (pair, true));
+    for (pair, fit) in fit.chain(left_out.iter().map(|pair| (pair, false))) {
         let toks = tokens(&pair.es);
         let mut spans: Vec<(usize, usize, &Vec<usize>)> = Vec::new();
         for start in 0..toks.len() {
@@ -132,7 +136,8 @@ pub fn pick(
                 continue;
             }
             f.shown += 1;
-            if SHOWN.contains(&pair.es.chars().count())
+            if fit
+                && SHOWN.contains(&pair.es.chars().count())
                 && !linker.unsuitable(&toks)
                 && linker.voseo(&toks).is_none()
                 && f.example.is_none_or(|(held_part, held)| {
@@ -209,6 +214,7 @@ mod tests {
     fn picked(
         phrases: &[(&str, &str, &str)],
         sentences: &[(&str, &str)],
+        left_out: &[(&str, &str)],
         blocked: &[&str],
     ) -> Vec<Kept> {
         let words = [
@@ -239,17 +245,18 @@ mod tests {
                 gloss: gloss.to_string(),
             })
             .collect();
-        let pairs: Vec<Pair> = sentences
-            .iter()
-            .map(|(es, en)| Pair {
+        let pairs = |sentences: &[(&str, &str)]| -> Vec<Pair> {
+            let pair = |(es, en): &(&str, &str)| Pair {
                 es: es.to_string(),
                 en: en.to_string(),
                 ..Pair::default()
-            })
-            .collect();
+            };
+            sentences.iter().map(pair).collect()
+        };
         pick(
             &all,
-            &pairs,
+            &pairs(sentences),
+            &pairs(left_out),
             &words,
             &ids,
             &linker,
@@ -269,7 +276,7 @@ mod tests {
     #[test]
     fn a_verb_phrase_is_found_in_any_form_of_its_verb() {
         let phrase = [("echar de menos", "verb", "to miss (someone)")];
-        let kept = picked(&phrase, &MISS, &[]);
+        let kept = picked(&phrase, &MISS, &[], &[]);
         assert_eq!(kept.len(), 1);
         assert_eq!((kept[0].text.as_str(), kept[0].uses), ("echar de menos", 3));
         // the shortest whose English says it
@@ -278,9 +285,19 @@ mod tests {
         assert_eq!(kept[0].word_ids, [1, 2]);
 
         // too few sentences, a gloss none of them says, or a listed one
-        assert!(picked(&phrase, &MISS[..2], &[]).is_empty());
-        assert!(picked(&[("echar de menos", "verb", "to juggle")], &MISS, &[]).is_empty());
-        assert!(picked(&phrase, &MISS, &["echar de menos"]).is_empty());
+        assert!(picked(&phrase, &MISS[..2], &[], &[]).is_empty());
+        assert!(picked(&[("echar de menos", "verb", "to juggle")], &MISS, &[], &[]).is_empty());
+        assert!(picked(&phrase, &MISS, &[], &["echar de menos"]).is_empty());
+    }
+
+    #[test]
+    fn a_sentence_left_out_counts_but_is_no_example() {
+        let phrase = [("echar de menos", "verb", "to miss (someone)")];
+        // the second is the one that would be shown
+        let kept = picked(&phrase, &[MISS[0], MISS[2]], &[MISS[1]], &[]);
+        assert_eq!((kept[0].example.0.as_str(), kept[0].uses), (MISS[0].0, 3));
+        // nothing left to show it with
+        assert!(picked(&phrase, &[], &MISS, &[]).is_empty());
     }
 
     #[test]
@@ -298,7 +315,7 @@ mod tests {
                 "I have only seen it once in my life.",
             ),
         ];
-        let kept = picked(&phrases, &sentences, &[]);
+        let kept = picked(&phrases, &sentences, &[], &[]);
         let example = |text: &str| {
             kept.iter()
                 .find(|k| k.text == text)
