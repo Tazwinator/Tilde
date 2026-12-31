@@ -4,7 +4,7 @@
 //!
 //! Configured through the environment (all optional):
 //!
-//! - `TILDE_ADDR`       where to listen (default `0.0.0.0:8080`)
+//! - `TILDE_ADDR`       where to listen, an address or a name and a port (default `0.0.0.0:8080`)
 //! - `TILDE_DATA_DIR`   progress, backups and the speech cache (default `./data`)
 //! - `TILDE_CONTENT_DB` the word database (default `./resources/content.db`)
 //! - `TILDE_WEB_DIR`    the built UI, `npm run build`'s `build/` (default `./build`)
@@ -36,6 +36,7 @@ use ntfy::Ntfy;
 use serde::Deserialize;
 use serde_json::Value;
 use std::io::{Read, Write};
+use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -215,7 +216,7 @@ fn refuse(server: &Server, cmd: &str, args: &Value) -> Option<String> {
         }),
         // On the desktop the path is the player's own; here it is anybody's
         // who can reach the port, so only what the screens list.
-        "backup_restore" => match listed_backup(&server.app, Path::new(args["path"].as_str()?)) {
+        "backup_restore" => match args["path"].as_str().and_then(|path| listed_backup(&server.app, Path::new(path))) {
             Some(_) => None,
             None => Some("No existe esa copia.".into()),
         },
@@ -246,14 +247,17 @@ async fn command(
     if !json {
         return error(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Content-Type: application/json");
     }
-    let args: Value = if body.is_empty() {
-        Value::Object(Default::default())
+    // Only by name: a command would also take its arguments from a list, in
+    // order, and `refuse` finds nothing in one.
+    let args: serde_json::Map<String, Value> = if body.is_empty() {
+        Default::default()
     } else {
         match serde_json::from_slice(&body) {
             Ok(v) => v,
             Err(e) => return error(StatusCode::BAD_REQUEST, format!("{cmd}: {e}")),
         }
     };
+    let args = Value::Object(args);
     // Every command blocks (SQLite, speech, zip files): off the async threads.
     let answer = tokio::task::spawn_blocking(move || match refuse(&server, &cmd, &args) {
         Some(why) => Some(Err(why)),
@@ -337,15 +341,26 @@ fn install_files(web_dir: &Path) -> Router {
         .nest_service("/icons", ServeDir::new(web_dir.join("icons")))
 }
 
+/// What every answer says, whoever gives it.
+///
 /// Pieces with a hash in their name never change. Everything else is asked
 /// for every time, or an update would leave browsers on an `index.html`
 /// whose pieces are gone. Not `no-cache`: that asks by date, and going back
 /// to an older version would answer "not modified".
-async fn cache_headers(uri: Uri, request: Request, next: Next) -> Response {
+///
+/// And no page may show Tilde inside itself. The browser would log it in with
+/// the password it remembers, and an invisible Tilde over that page's own
+/// buttons would get the player's clicks: three of them delete everything.
+/// (The second header is for browsers that don't know the first.)
+async fn headers_for_all(uri: Uri, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    let forever = uri.path().starts_with("/_app/immutable/") && response.status().is_success();
+    let there = response.status().is_success() || response.status() == StatusCode::NOT_MODIFIED;
+    let forever = there && uri.path().starts_with("/_app/immutable/");
     let value = if forever { "max-age=31536000, immutable" } else { "no-store" };
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(value));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(value));
+    headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'"));
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     response
 }
 
@@ -422,31 +437,37 @@ fn router(server: Arc<Server>, web_dir: &Path, password: Option<String>) -> Rout
     }
     app.merge(install_files(web_dir))
         .merge(Router::new().route("/healthz", get(healthz)).with_state(server))
-        .layer(middleware::from_fn(cache_headers))
+        .layer(middleware::from_fn(headers_for_all))
 }
 
-/// Asks the server at `addr` for `/healthz`. The image has no curl.
-fn healthcheck(addr: &str) -> Result<(), String> {
-    let mut to: std::net::SocketAddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
-    if to.ip().is_unspecified() {
-        to.set_ip(if to.is_ipv4() { std::net::Ipv4Addr::LOCALHOST.into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
-    }
+/// Asks the server at `addr` for `/healthz`, and gives what it says. The
+/// image has no curl.
+fn healthcheck(addr: &str) -> Result<String, String> {
     let limit = Duration::from_secs(4);
-    let ask = || -> std::io::Result<String> {
-        let mut stream = std::net::TcpStream::connect_timeout(&to, limit)?;
+    let ask = |to: &std::net::SocketAddr| -> std::io::Result<String> {
+        let mut stream = std::net::TcpStream::connect_timeout(to, limit)?;
         stream.set_read_timeout(Some(limit))?;
         stream.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
         let mut answer = String::new();
         stream.read_to_string(&mut answer)?;
         Ok(answer)
     };
-    let answer = ask().map_err(|e| format!("{to}: {e}"))?;
-    let status = answer.split_whitespace().nth(1).unwrap_or_default();
-    if status == "200" {
-        println!("{}", answer.lines().last().unwrap_or_default());
-        Ok(())
-    } else {
-        Err(answer)
+    // A name, as listening takes one too. It can stand for several addresses,
+    // and the server is on the first that it could have.
+    let mut answer = Err(format!("{addr}: no address"));
+    for mut to in addr.to_socket_addrs().map_err(|e| format!("{addr}: {e}"))? {
+        if to.ip().is_unspecified() {
+            to.set_ip(if to.is_ipv4() { std::net::Ipv4Addr::LOCALHOST.into() } else { std::net::Ipv6Addr::LOCALHOST.into() });
+        }
+        answer = ask(&to).map_err(|e| format!("{to}: {e}"));
+        if answer.is_ok() {
+            break;
+        }
+    }
+    let answer = answer?;
+    match answer.split_whitespace().nth(1) {
+        Some("200") => Ok(answer.lines().last().unwrap_or_default().to_owned()),
+        _ => Err(answer),
     }
 }
 
@@ -475,7 +496,7 @@ async fn shutdown() {
 async fn main() {
     let addr = std::env::var("TILDE_ADDR").unwrap_or_else(|_| "0.0.0.0:8080".into());
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
-        return healthcheck(&addr).unwrap_or_else(|e| fail(e));
+        return println!("{}", healthcheck(&addr).unwrap_or_else(|e| fail(e)));
     }
     let phone = Ntfy::from_env();
     if std::env::args().nth(1).as_deref() == Some("test-message") {

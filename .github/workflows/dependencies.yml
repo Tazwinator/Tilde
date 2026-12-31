@@ -1,0 +1,76 @@
+name: Dependencies
+
+# Is there a known security hole in the packages Tilde is built from? Every
+# week, because one can be found while nothing changes here, and for pull
+# requests that change the packages. What the weekly run finds is in an issue,
+# which GitHub mails to whoever watches the repository. (GitHub stops weekly
+# runs after 60 days without a commit, and says so in a mail.)
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays
+  pull_request:
+    paths:
+      - Cargo.lock
+      - package-lock.json
+      - deny.toml
+      - scripts/check-advisories.sh
+      - .github/workflows/dependencies.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # what is installed below has no use for them
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-deny
+          key: cargo-deny-0.22.3-${{ runner.os }}
+
+      - name: cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny@0.22.3
+
+      - name: Known holes
+        id: holes
+        run: |
+          code=0
+          scripts/check-advisories.sh >report.txt 2>&1 || code=$?
+          cat report.txt
+          echo "code=$code" >>"$GITHUB_OUTPUT"
+          exit $code
+
+      # One issue, for as long as there is something to put right. Code 2 is
+      # "couldn't find out", which is not worth an issue.
+      - name: The issue about them
+        if: always() && github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.holes.outputs.code }}
+          TITLE: Known security holes in the packages Tilde is built from
+        run: |
+          open=$(gh issue list --state open --app github-actions --json number,title --jq "map(select(.title == \"$TITLE\"))[0].number // empty")
+          if [ "$CODE" = 1 ]; then
+            {
+              echo "From \`scripts/check-advisories.sh\`, which says what to do about them. This issue is kept up to date every week, and closes by itself."
+              echo '~~~~~'
+              head -c 50000 report.txt
+              echo '~~~~~'
+            } >body.md
+            if [ -n "$open" ]; then gh issue edit "$open" --body-file body.md; else gh issue create --title "$TITLE" --body-file body.md; fi
+          elif [ "$CODE" = 0 ] && [ -n "$open" ]; then
+            gh issue close "$open" --comment "None is known any more."
+          fi
