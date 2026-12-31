@@ -1161,6 +1161,18 @@ pub struct TtsInfo {
     pub voice: String,
 }
 
+/// A word of a sentence the player has said aloud. Not a mark: the
+/// recogniser gets words wrong too.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaidWord {
+    /// As it stands in the sentence, with its punctuation.
+    pub text: String,
+    pub understood: bool,
+    /// What was heard in its place, if that was the same every time.
+    pub instead: Option<String>,
+}
+
 // ---------------------------------------------------------------------------
 // Backups
 // ---------------------------------------------------------------------------

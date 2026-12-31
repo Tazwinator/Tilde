@@ -168,6 +168,18 @@ echo "$tts"
 [ -d /test/out ] || grep -q '"engine":"piper"' <<<"$tts" || fail "without Piper"
 call tts_speak '{"text":"¿De qué hablas?"}' | grep -q '^"UklGR' || fail "said nothing"
 
+step "Understanding speech, inside the box"
+if [ -d /opt/tilde/tts/hearing ]; then
+  # Tilde listens to itself
+  call tts_speak '{"text":"Quiero un vaso de agua, por favor."}' >/tmp/said
+  { printf '{"text":"Quiero un vaso de agua, por favor.","recording":'; cat /tmp/said; printf '}'; } >/tmp/listen
+  heard=$(call hearing_listen @/tmp/listen)
+  echo "$heard"
+  [ "$(grep -o '"understood":true' <<<"$heard" | wc -l)" -ge 5 ] || fail "didn't understand itself"
+elif [ ! -d /test/out ]; then
+  fail "without the speech recogniser"
+fi
+
 step "The box Tilde runs in"
 for path in /etc /usr /opt/tilde/current /opt/tilde/tts /var /run /dev /; do
   if inside touch "$path/x" 2>/dev/null; then fail "Tilde can write to $path"; fi

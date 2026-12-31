@@ -38,6 +38,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  adults.rs   what is only for adults  (notes: adults.txt) │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
+ │  hearing/, said.rs  what was understood of a recording    │
  └──────┬──────────────────────┬─────────────────────┬───────┘
         │ read-only            │ read-write          │ child process
   content.db              tilde_user.db         piper or espeak-ng
@@ -74,6 +75,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-pipeline/curation/` | Hand-made corrections fed into the pipeline, and the registry of word ids |
 | `crates/tilde-pipeline/sources.tsv` | Which release holds the source data a build reads, and the sha256 of each file |
 | `scripts/setup-tts.sh` | Installs Piper and the Castilian voice (pinned, checksummed) |
+| `scripts/setup-hearing.sh` | Installs the speech recogniser and its Spanish model for the web server, the same way |
 | `scripts/fetch-content-db.sh` | Downloads the pinned `content.db` and checks it |
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `scripts/publish-sources.sh` | Uploads the snapshots `crates/tilde-pipeline/sources.tsv` pins, as a release |
@@ -91,6 +93,8 @@ Tauri in the desktop app and shared by the request handlers in the server:
 - `content`: the open `content.db` (`ContentDb`), behind a mutex.
 - `user`: the open `tilde_user.db` connection, behind a mutex.
 - `tts`: the speech engines, shared (`Arc`) with background threads.
+- `hearing`: the speech recogniser's process, if there is one. Off in the
+  desktop app.
 - `sessions`: sessions in progress, by id, in memory only.
 - `backup_error`: why the latest automatic backup failed, if it did. In
   memory only.
@@ -166,6 +170,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Their own words | `own_list`, `own_lookup`, `own_add_word`, `own_add_text`, `own_edit_text`, `own_remove` |
 | Topics | `topics_list`, `topics_choose`, `topic_get`, `topic_set_word`, `topic_create`, `topic_rename`, `topic_delete` |
 | Speech | `tts_speak`, `tts_info` |
+| What the player says | `hearing_wake`, `hearing_listen` |
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
 | Backups | `backup_folder`, `backup_folder_set`, `backup_export`, `backup_import`, `backup_restore`, `progress_reset` |
@@ -668,12 +673,12 @@ alone.
   characters that the session has not used yet. It is for words on `Make` or
   higher only, once or twice in a normal session; in the sidecar every third
   round may be one.
-- **Speaking** (say a sentence, then hear Tilde and yourself) grades nothing
-  and is no judge of anything: the player is. In an ordinary session it comes
+- **Speaking** (say a sentence, hear Tilde and yourself, and see [which words
+  were understood](#what-the-player-says)) grades nothing and is no judge of
+  anything: the player is. In an ordinary session it comes
   once at most, or twice in a deep one, and every word of the sentence was recognised
   on an earlier day; "Hablar" takes any sentence the player can read when
-  those run out. The recording never leaves the page and is gone with the
-  round. "Ahora no puedo hablar" sends nothing, and takes the other sentences
+  those run out. The recording is gone with the round. "Ahora no puedo hablar" sends nothing, and takes the other sentences
   out of the session too.
 - **Conjugation** hints at the first letter of each word of the answer. The
   perfecto is asked whole, "he comido".
@@ -916,6 +921,40 @@ longer.
 Without either engine, rounds carry no audio, and the rounds that need it
 are not generated (see above).
 
+## What the player says
+
+On a server, Tilde can also listen. When a sentence has been said aloud
+(`SayAloud.svelte`), the screen shows which of its words were understood.
+`setup-hearing.sh` installs what that takes in `hearing/` next to Piper: the
+sherpa-onnx library and Kroko, a small Spanish model. Everything runs on the
+server itself, and the recording is only ever in memory.
+
+- **It is help, never a mark.** The recogniser mishears, and more so a
+  learner, so nothing is saved, scored or shown in red. A word that wasn't
+  understood stays grey and says that it may be Tilde's fault; a tap says it
+  aloud, and what was heard instead. When less than half was understood,
+  Tilde says it didn't hear well and shows no words (`said.ts`).
+- **It listens three times** (`LISTENS` in `hearing/engine.rs`), each a
+  little shifted, and a word counts if it was understood once. Of 128 words
+  read by a learner that left 14 grey, where one listen left 21, and of 39
+  deliberate slips it hid no more.
+- **Words are compared by ear** (`said.rs`): spellings that sound alike are
+  the same word, accents don't count, and numbers are never grey. What was
+  heard instead is only told when it was the same all three times.
+- **The model lives in a process of its own**, `tilde-server hear <dir>`: it
+  takes some seconds to load and about 270 MB. `hearing_wake` starts it when
+  the player is about to speak, and it ends after ten minutes with nothing to
+  do. Recordings go in on stdin, and what was understood comes out as a line
+  of JSON. If it crashes or takes over 25 s, only it is gone; after two
+  failures in a row Tilde does without it until it starts again.
+- **The library is opened when it runs, not linked** (`hearing/engine.rs`),
+  so Tilde builds and works without it. The layouts there are those of one
+  version, which is checked first and which `setup-hearing.sh` pins: change
+  the two together.
+
+The desktop app doesn't listen: it has no microphone (see `canRecord` in
+`mic.ts`).
+
 ## Sentence mining
 
 `srt_import` turns a subtitle file into study material:
@@ -1046,6 +1085,7 @@ Shared pieces in `src/lib/`:
 | `topics.ts` | What "Temas" says about the topics and the share |
 | `life.ts` | What the screens say about missions and party pieces; the hints of a rehearsal; a pasted text as lines |
 | `components/SayAloud.svelte` | Say a text, then hear Tilde and yourself: the speaking round, a mission and a rehearsal all use it |
+| `said.ts`, `components/Understood.svelte` | Which words of it Tilde understood, and how it says so without calling anything a mistake |
 | `readAloud.ts` | Reads a text aloud sentence by sentence, from where it was stopped |
 | `disputed.ts`, `clipboard.ts` | The unfair questions in words, and copying them, also where a browser offers no clipboard (plain HTTP) |
 | `grading.ts` | Answer checking |
@@ -1326,11 +1366,13 @@ every couple of weeks.
 | An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
 | A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
 | The server was updated while a page was open | The page loads itself again as soon as the player goes to another one or starts a session: an old page doesn't know the rounds a newer server sends |
+| The speech recogniser fails | The player is told that it wasn't their fault, and can say it again; after two failures in a row Tilde no longer listens, until it starts again |
 | ntfy doesn't answer | The log says so, and nothing waits for it |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
 | A command never answers | The UI gives up after 30 s and shows an error |
 | A speech engine hangs or breaks | Killed after 10 s; Piper is dropped after two failures |
+| The speech recogniser is missing, hangs or breaks | Speaking goes on without saying what was understood; it is dropped after two failures |
 | No speech engine at all | Rounds carry no audio, listening rounds become written ones, and nothing is asked for aloud |
 | The microphone is refused, missing or in use, or hears nothing | The round says which in plain words and can be tried again or skipped. Once it is refused in the browser, sessions stop asking |
 | A session is never finished | What it earned was saved round by round; it is dropped from memory once it is six hours stale |
@@ -1342,7 +1384,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder and what is done to a recording, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder, what is done to a recording and what is said about it, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
 | `npm run check` | Svelte and TypeScript types |
 | `npm run test:browser` | The robot player, in a real browser over a real `tilde-server`. Wants `npm run build` and `cargo build -p tilde-server` first, and once `npx playwright install chromium` |
 
@@ -1375,6 +1417,9 @@ About the robot player (`tests/browser/`):
   each kind; `player` knows how each is answered. TypeScript complains if a
   kind of round is missing there.
 - `sessions.spec.ts` plays one session of every kind to its end, as it comes.
+- `speaking.spec.ts` says a sentence and looks at what was understood of it.
+  The recogniser is too large to have there, so the page is told what it
+  would have said.
   TypeScript complains if a kind of session is missing there.
 - `screens.spec.ts` opens every screen in six sizes of window and looks for
   what sticks out, lies behind something else or says "undefined", with the

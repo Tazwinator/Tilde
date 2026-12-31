@@ -71,7 +71,7 @@ const choice = (id) => ({ type: "choice", id, wordId: id, prompt: "casa", prompt
 const intro = (id) => ({
   type: "new_word",
   id,
-  word: { wordId: id, lemma: "casa", pos: "noun", rank: 1, glossEn: "house", glossEs: null, level: "A1" },
+  word: { wordId: id, lemma: "casa", pos: "noun", rank: 1, glossEn: "house", glossEs: null },
   exampleEs: null,
   exampleEn: null,
   audioBase64: null,

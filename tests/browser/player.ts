@@ -82,6 +82,14 @@ export function player(page: Page, by: By) {
   };
   const next = (right: boolean) => (right ? pressOr("Enter", button(/^¡Lo tengo!/)) : press(button(/^Ya me la sé/)));
 
+  /** Says something to a microphone that is listening. */
+  const speakUp = async () => {
+    await expect(button(/^Parar/)).toBeVisible();
+    // the pretend microphone beeps once a second
+    await page.waitForTimeout(1500);
+    await pressOr("Space", button(/^Parar/));
+  };
+
   const answers: Answers = {
     new_word: (_, right) => next(right),
     new_phrase: (_, right) => next(right),
@@ -123,10 +131,7 @@ export function player(page: Page, by: By) {
     async speak(_, right) {
       if (!right) return press(button(/^Ahora no puedo hablar/));
       await pressOr("Space", button(/^Grabar/));
-      await expect(button(/^Parar/)).toBeVisible();
-      // the pretend microphone beeps once a second
-      await page.waitForTimeout(1500);
-      await pressOr("Space", button(/^Parar/));
+      await speakUp();
       await pressOr("Enter", button(/^Seguir/));
     },
   };
@@ -138,6 +143,7 @@ export function player(page: Page, by: By) {
   return {
     press,
     button,
+    speakUp,
     answer,
     goOn,
     /** Plays a session as it comes, to its end, and misses one in four. */

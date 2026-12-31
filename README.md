@@ -94,8 +94,10 @@ on two evidence-based ideas:
   goes too fast. Without Piper, or if it stops working, Tilde uses `espeak-ng`
   when it's installed.
 - **Hear yourself next to it** — say a sentence aloud, then hear Tilde and
-  yourself, one after the other. No marks, and nothing is recorded to disk. In
-  a browser only, and over HTTPS.
+  yourself, one after the other, and see which words Tilde understood. No
+  marks: what it didn't understand may be its own fault, and it says so. It
+  listens on your own server, and nothing is recorded to disk. In a browser
+  only, and over HTTPS.
 - **Kind about mistakes** — a miss waits until you have read the answer, and
   "No ha sido culpa mía" takes it back when it wasn't your fault.
 - **Progress you can feel** — Home starts with a sentence you can read now,
@@ -216,6 +218,12 @@ real app and what is known to be imperfect is in
   (CC BY 2.0 FR). Explorar names the author of each.
 - TTS: [Piper](https://github.com/rhasspy/piper) with the
   `es_ES-davefx-medium` voice
+- Speech recognition: the Spanish community model of
+  [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR) by Banafo (CC BY-SA),
+  run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0)
+  with [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT).
+  `scripts/setup-hearing.sh` downloads them from their makers; Tilde doesn't
+  include or change them.
 
 ## License
 

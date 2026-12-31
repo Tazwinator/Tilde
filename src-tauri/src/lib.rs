@@ -11,7 +11,7 @@ use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
     BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, OwnAdded, OwnLookup, OwnWord, Phrase,
-    Piece, PieceLine, PlacementAnswer, PlacementQuiz, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SentencePage,
+    Piece, PieceLine, PlacementAnswer, PlacementQuiz, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SaidWord, SentencePage,
     SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TopicDetail, TopicShare,
     Topics, TtsInfo, UndoReason, WordDetail, WordHit,
 };
@@ -296,6 +296,16 @@ fn tts_info(state: State<AppState>) -> TtsInfo {
 }
 
 #[tauri::command(async)]
+fn hearing_wake(state: State<AppState>) -> bool {
+    tilde_app::hearing_wake(&state)
+}
+
+#[tauri::command(async)]
+fn hearing_listen(state: State<AppState>, text: String, recording: String) -> Option<Vec<SaidWord>> {
+    tilde_app::hearing_listen(&state, text, recording)
+}
+
+#[tauri::command(async)]
 fn content_credits(state: State<AppState>) -> String {
     tilde_app::content_credits(&state)
 }
@@ -540,6 +550,8 @@ pub fn run() {
             topic_delete,
             tts_speak,
             tts_info,
+            hearing_wake,
+            hearing_listen,
             content_credits,
             srt_import,
             sentences_list,
