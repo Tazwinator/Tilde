@@ -35,6 +35,11 @@ fn between<Tz: TimeZone>(from: f64, to: f64, tz: &Tz) -> i64 {
     (of(to, tz) - of(from, tz)).num_days().max(0)
 }
 
+/// How many days later the second moment is: 0 on the same day.
+pub fn from_to(from: f64, to: f64) -> i64 {
+    between(from, to, &Local)
+}
+
 /// How many days ago that was: 0 is today.
 pub fn since(ts: f64) -> i64 {
     between(ts, now(), &Local)

@@ -13,11 +13,12 @@ sentences and verb tenses now come when the player is ready for them.
 Articles and set phrases have rounds of their own, and so do the words that
 keep being missed. What the player hears and types in joins the sessions
 ("Mis palabras"), and topics bring the words they care about forward. Multiple
-choice gives way to writing as a word sticks. There are grammar lessons and
-mini stories, and of each only the first is written: the plan has two stories
-for each of the three levels. "Vida real" has missions, small things to say to
-somebody, and party pieces to learn by heart. The sections below say what
-changed.
+choice gives way to writing as a word sticks. Home starts with what the player
+can do and what has stuck, not with the level, and each level brings an
+expression from Spain. There are grammar lessons and mini stories, and of each
+only the first is written: the plan has two stories for each of the three
+levels. "Vida real" has missions, small things to say to somebody, and party
+pieces to learn by heart. The sections below say what changed.
 
 ## What the round of fixes covered
 
@@ -113,6 +114,26 @@ are as they are.
 - **A tricky word is asked in two ways the day it is shown again**, although
   a word that has slipped is otherwise only read on that day. Its card has
   just been on the screen, and one way alone is easily learned by heart.
+- **Home says only what the answers show.** A word counts as stuck when it was
+  right on two different days, with no miss since, and not when FSRS expects
+  it to be remembered. The first day says so ("Otro día veremos cuáles se te
+  han quedado") instead of a number that looks good.
+- **"Ya tienes las palabras para…", not "ya sabes…".** Having the words is what
+  the answers show. Saying them to a waiter is another matter, and nobody has
+  tested that.
+- **Nothing on Home is missing, late or lost.** What isn't there yet is named
+  one at a time, the nearest first, and as far as it has got. There is no
+  number of situations to reach, no date, and no zero.
+- **The levels bring expressions, not trophies.** An idiom that people use in
+  Spain is worth something outside Tilde. They are never taken back, and a
+  player without one is told of the next in half a line.
+- **The sentences of the situations are Tatoeba's**, like those of the
+  lessons, and so are most of the examples of the gifts. That is why some
+  ask odd things: there was no better one with so few words. What explains
+  a gift is our own, kept to the 2,500 commonest words, and read by a second
+  Claude. No native speaker has read it.
+- **The level the CEFR would give moved to Estadísticas**, and says that it is
+  one of vocabulary only: it comes from the number of known words.
 - **A story is ready at 95 known words in 100**, names among them. Fewer,
   and it is a puzzle more than a read. It is advice: any story can be opened.
 - **Reading a story grades no word.** It gives XP (20, and 10 for each

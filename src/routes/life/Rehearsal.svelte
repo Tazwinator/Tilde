@@ -5,6 +5,7 @@
   import { celebrate } from "$lib/celebrate.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import GiftCard from "$lib/components/GiftCard.svelte";
   import SayAloud from "$lib/components/SayAloud.svelte";
   import { confettiCenter } from "$lib/confetti";
   import type { LifeDone, Piece } from "$lib/contract";
@@ -115,6 +116,9 @@
       <p class="mt-2 text-2xl font-black text-grape-400">⚡ {done.xp} XP</p>
       {#if done.levelUp}
         <p class="mt-2 text-xl font-black text-mango-500">🎉 ¡Nivel {done.levelUp.level}! {done.levelUp.name}</p>
+        {#if done.levelUp.gift}
+          <div class="mt-3"><GiftCard gift={done.levelUp.gift} compact /></div>
+        {/if}
       {/if}
     </div>
     {#if less !== null}

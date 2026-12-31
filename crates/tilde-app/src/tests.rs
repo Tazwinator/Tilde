@@ -10,6 +10,7 @@ mod articles_phrases;
 mod lessons;
 mod life;
 mod own;
+mod progress;
 mod progression;
 mod speaking;
 mod stories;
@@ -2760,6 +2761,12 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
         (0..practice.rounds.len()).for_each(|i| drop(answer(app, &practice, i, true)));
         let practised = serde_json::to_value(session_finish(app.state(), practice.session_id)).unwrap();
         let added = serde_json::to_value(own_add_word(app.state(), pasar, None).unwrap()).unwrap();
+        insert_cards(app, &teachable(app)[..60].iter().map(|w| w.word_id).collect::<Vec<_>>(), 2, 0);
+        sql(app, "INSERT INTO events(ts, kind, xp) VALUES (0, 'session', 500); DELETE FROM reviews;
+             UPDATE cards SET reps = 2; INSERT INTO reviews(word_id, ts, grade) SELECT word_id, 0, 3 FROM cards;
+             INSERT INTO reviews(word_id, ts, grade) SELECT word_id, 864000, 3 FROM cards;");
+        let progress = serde_json::to_value(progress_get(app.state())).unwrap();
+        let level = session::level_info(500);
         let samples = [
             ("OwnWord", added["word"].clone()),
             ("OwnAdded", added),
@@ -2767,6 +2774,14 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
             ("TopicInfo", serde_json::to_value(topics_list(app.state())).unwrap()["topics"][0].clone()),
             ("TopicDetail", serde_json::to_value(topic_get(app.state(), "casa".into()).unwrap()).unwrap()),
             ("OwnLookup", serde_json::to_value(own_lookup(app.state(), "pasar".into())).unwrap()),
+            ("Lasted", progress["lasted"][0].clone()),
+            ("ReadNow", progress["sentences"][0].clone()),
+            ("Situation", progress["situations"][0].clone()),
+            ("SituationWord", progress["situations"][0]["words"][0].clone()),
+            ("Progress", progress),
+            ("StuckWord", serde_json::to_value(&progress_words(app.state())[0]).unwrap()),
+            ("Gift", serde_json::to_value(&gifts_list(app.state())[0]).unwrap()),
+            ("LevelInfo", serde_json::to_value(level).unwrap()),
             ("LessonInfo", serde_json::to_value(&lessons_list(app.state())[0]).unwrap()),
             ("Bilingual", lesson["title"].clone()),
             ("LessonPart", lesson["parts"][0].clone()),

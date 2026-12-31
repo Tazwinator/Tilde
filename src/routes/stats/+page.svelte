@@ -1,19 +1,21 @@
 <script lang="ts">
   import { api } from "$lib/api";
   import { areaPath, columnXs, linePath, scaleYs, wordsChart } from "$lib/chart";
-  import type { SeriesPoint, StatsData } from "$lib/contract";
+  import type { Profile, SeriesPoint, StatsData } from "$lib/contract";
   import { GAME_LABELS } from "$lib/defs";
   import { reportError } from "$lib/errors.svelte";
+  import { plural } from "$lib/format";
 
   // null while loading: nothing is shown under the title until the numbers
   // are in, so "no stats yet" can only mean that
   let stats = $state<StatsData | null>(null);
+  let profile = $state<Profile | null>(null);
   // ...and if they never come, the page says so instead of staying empty
   let failed = $state(false);
 
   $effect(() => {
-    void api.stats().then(
-      (s) => (stats = s),
+    void Promise.all([api.stats(), api.profile()]).then(
+      ([s, p]) => ([stats, profile] = [s, p]),
       (e) => {
         failed = true;
         reportError(e);
@@ -45,6 +47,12 @@
   <header>
     <h1 class="text-4xl font-extrabold">Estadísticas 📈</h1>
     <p class="mt-1 text-lg text-white/60">Todo lo que has construido, semana a semana.</p>
+    {#if profile && !fresh}
+      <p class="mt-3 flex flex-wrap gap-2 text-base font-bold">
+        <span class="rounded-full bg-tubo-500/20 px-4 py-1.5 text-tubo-500 max-sm:px-3">Tu vocabulario: más o menos nivel {profile.cefrEstimate}</span>
+        <span class="rounded-full bg-lime-500/20 px-4 py-1.5 text-lime-500 max-sm:px-3">📖 {plural(profile.wordsKnown, "palabra que conoces", "palabras que conoces")}</span>
+      </p>
+    {/if}
   </header>
 
   {#if failed}
