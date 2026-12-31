@@ -420,6 +420,14 @@ Decisions, and the reason for each:
   only the clone's remote changes when the repository moves to a Forgejo.
   The word database is the exception: a download from GitHub's releases,
   wherever the repository is.
+- **What systemd hides from Tilde is everything, and then a list of what it
+  needs**, and not a list of what to hide, which would miss something. The
+  price: a feature that reads or writes somewhere new has to be let in, in
+  `deploy/tilde.service`. If a version forgets that and doesn't start, the
+  update goes back to the one before.
+- **The build gets a copy of the code and gives back `out/`.** It runs code
+  from every npm and Rust package, so nothing that root runs, or fetches
+  updates by, is where that code can write.
 - **Updates at night**, because sessions in progress are in memory and a
   restart cuts them off.
 - **Messages to the player's phone are for what they need to know**: an
@@ -444,4 +452,5 @@ Checked: placement, sessions, export as a download, an update and a rollback
 with pages open, in Chromium; and `deploy/test.sh`. In a real Proxmox
 container: the install, a nightly update, and opening it through a reverse
 proxy with HTTPS. Not checked there: a rollback, which only the test's own
-machine (a Podman one) has done.
+machine (a Podman one) has done. The box that systemd puts Tilde in was
+tried in an unprivileged container without AppArmor, which Proxmox adds.

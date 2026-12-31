@@ -21,11 +21,11 @@ done
 [ ${#missing[@]} = 0 ] || fail "Not installed: ${missing[*]}. The apt line in docs/SERVER.md has everything."
 
 # One user runs Tilde and another builds it, so that somebody who gets into
-# the server can't change what it runs.
+# the server can't change what it runs. Neither can change what root runs:
+# the clone stays root's.
 id tilde >/dev/null 2>&1 || useradd --system --home-dir /var/lib/tilde --shell /usr/sbin/nologin tilde
 id tilde-build >/dev/null 2>&1 || useradd --system --home-dir /var/cache/tilde-build --shell /usr/sbin/nologin tilde-build
-install -d -o tilde-build -g tilde-build /var/cache/tilde-build "$ROOT/tts"
-chown -R tilde-build:tilde-build "$ROOT/src"
+install -d -o tilde-build -g tilde-build /var/cache/tilde-build
 
 if [ ! -e /etc/tilde.env ]; then
   while :; do
@@ -39,8 +39,9 @@ if [ ! -e /etc/tilde.env ]; then
     {
       echo "# Tilde's settings (docs/SERVER.md). After a change: systemctl restart tilde"
       echo "TILDE_PASSWORD=\"$(sed 's/["\\$`]/\\&/g' <<<"$password")\""
-    } >/etc/tilde.env
+    } >/etc/tilde.env.new
   )
+  mv /etc/tilde.env.new /etc/tilde.env
 fi
 
 exec "$ROOT/src/deploy/tilde-update"
