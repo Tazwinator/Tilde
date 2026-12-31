@@ -270,7 +270,7 @@ progress is in this one file, which is why backups are simple.
 | `own` | What the player typed in ("Mis palabras"), and when: a word of the dictionary (`word_id`, with what they typed in `es`), or a text of their own (`es`) with its meaning (`en`), which may be missing. How well they know it is in `cards` or `items` |
 | `badges` | Earned badges and when |
 | `mined`, `mined_words` | Sentences imported from subtitles, and the words each was matched to at import. `mined_words` is a record: nothing reads it back |
-| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, the mission shown and the places left out, the placement result and the rank it cut at, and which topics are on and what the player changed in them (`topics`, as JSON) |
+| `settings` | Key/value: definition language, session length, sound, whether sessions ask for sentences aloud, whether Home brings up missions, how fast Tilde speaks, the mission shown and the places left out, the placement result and the rank it cut at, and which topics are on and what the player changed in them (`topics`, as JSON) |
 
 **Migrations.** `db::MIGRATIONS` is an append-only list of SQL steps.
 `PRAGMA user_version` records how many have run. Today there are five: the
@@ -856,9 +856,22 @@ end is worth 15 XP and its time; saying it was performed, 100 XP.
   with "-" can't be read as an option.
 - Every run has a 10 s timeout, after which the process is killed.
 - After two failures in a row, Piper is skipped for the rest of the run.
-- Output is cached as wav files in `audio_cache/`, keyed by engine, voice
-  and text. A cache file is written under a temporary name and renamed into
+- Output is cached as wav files in `audio_cache/`, keyed by engine, voice,
+  pace and text. A cache file is written under a temporary name and renamed into
   place, so a killed run never leaves half a file.
+
+**The speed of the voice** ("Velocidad de la voz") is one setting,
+`speech_pace`, for all that Tilde says: `normal`, `slow` (30% slower) or
+`slower` (50%). The backend reads it whenever it speaks, so a page asks for a
+text and never for a pace. The engine itself speaks slower (`length_scale` in
+`tts.rs`): 4.6 or 3.2 syllables a second instead of 6.5. At half the pace it
+loses a little clarity, by the measure of a speech recogniser. Every press of
+the 🐢 in the listening rounds and the stories (`PaceButton.svelte`) goes on to
+the next pace of the same setting, and from the slowest back to normal
+(`pace.ts`). The rounds of a session bring audio along, made at the pace it
+was started with, so another pace drops that (`setPace` in `sessionFlow.ts`)
+and each round asks again. A round that says its answer stays up a little
+longer.
 
 Without either engine, rounds carry no audio, and the rounds that need it
 are not generated (see above).
@@ -966,7 +979,7 @@ deletes it in one transaction.
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences. Reached from "Mis palabras" |
 | `/stats` | Minutes, XP and vocabulary over time |
-| `/settings` | Definitions language, session length, sound, speaking, missions on Home, backups, unfair questions, credits |
+| `/settings` | Definitions language, session length, sound, the pace of the voice, speaking, missions on Home, backups, unfair questions, credits |
 
 Shared pieces in `src/lib/`:
 
@@ -1006,6 +1019,7 @@ Shared pieces in `src/lib/`:
 | `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
 | `screen.ts` | Whether this is a phone, for scripts |
+| `pace.ts` | The three speeds of the voice, their names, and which one a press on the 🐢 brings |
 | `newest.ts` | Loads the page again when the server has a newer Tilde than the page. The layout asks on every change of page, and `/play` before another session |
 | `motion.ts` | Transition durations that respect reduced motion |
 | `wordCard.ts` | Which word's card Explore shows when answers come back out of order |

@@ -1219,17 +1219,27 @@ test("every round type has its reveal time", () => {
 });
 
 test("a choice that says its answer leaves time to hear it", () => {
-  assert.equal(playRevealMs({ type: "choice", promptLang: "en" }), SPOKEN_ANSWER_REVEAL_MS);
+  assert.equal(playRevealMs({ type: "choice", promptLang: "en" }, "normal"), SPOKEN_ANSWER_REVEAL_MS.normal);
   // the Spanish prompt was heard as the question
-  assert.equal(playRevealMs({ type: "choice", promptLang: "es" }), PLAY_REVEAL_MS.choice);
-  assert.equal(playRevealMs({ type: "build" }), PLAY_REVEAL_MS.build);
+  assert.equal(playRevealMs({ type: "choice", promptLang: "es" }, "normal"), PLAY_REVEAL_MS.choice);
+  assert.equal(playRevealMs({ type: "build" }, "normal"), PLAY_REVEAL_MS.build);
+});
+
+test("a slower voice gets longer to say the answer, and nothing else does", () => {
+  for (const round of [{ type: "choice", promptLang: "en" }, { type: "article" }, { type: "write" }]) {
+    const [normal, slow, slower] = ["normal", "slow", "slower"].map((pace) => playRevealMs(round, pace));
+    assert.ok(normal < slow && slow < slower, `${round.type}: ${normal}, ${slow}, ${slower}`);
+  }
+  for (const round of [{ type: "choice", promptLang: "es" }, { type: "build" }, { type: "listen" }, { type: "new_word" }]) {
+    assert.equal(playRevealMs(round, "slower"), PLAY_REVEAL_MS[round.type], round.type);
+  }
 });
 
 /** A session with these rounds, on screen. */
 async function inRounds(rounds, options) {
   const t = setup(options);
   void t.flow.start();
-  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard" });
+  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard", speechPace: "slow" });
   t.open.start[0].resolve({ sessionId: 7, kind: "quick", rounds });
   await settle();
   return t;
@@ -1254,6 +1264,22 @@ test("skipping a round sends nothing and leaves out the others of its kind", asy
   await settle();
   t.clock.tick(700);
   assert.equal(t.open.finish.length, 1);
+});
+
+test("a switched pace drops the audio that came along, and the session goes on as it was", async () => {
+  const spoken = (id, type) => ({ id, type, audioBase64: "fast" });
+  const t = await inRounds([spoken(1, "speak"), spoken(2, "listen"), { id: 3, type: "match", pairs: [] }, spoken(4, "speak")]);
+  assert.equal(t.view.pace, "slow", "as Ajustes has it");
+  t.flow.setPace("slower");
+  assert.equal(t.view.pace, "slower");
+  // a round that says nothing isn't given a voice
+  const silent = (id, type) => ({ id, type, audioBase64: null });
+  const rest = [silent(1, "speak"), silent(2, "listen"), { id: 3, type: "match", pairs: [] }];
+  assert.deepEqual(t.view.session.rounds, [...rest, silent(4, "speak")]);
+  assert.deepEqual([t.view.phase, t.view.idx, t.view.answering, t.view.held], ["playing", 0, false, false]);
+  // nor does the old audio come back once rounds are left out
+  t.flow.skip();
+  assert.deepEqual(t.view.session.rounds, rest);
 });
 
 test("skipping the last round, or all there is, ends the session", async () => {

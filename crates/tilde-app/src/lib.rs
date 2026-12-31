@@ -41,7 +41,7 @@ use tilde_core::types::{
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
-    LifeDone, Missions, Piece, PieceLine,
+    LifeDone, Missions, Pace, Piece, PieceLine,
     Gift, Progress, StuckWord,
 };
 
@@ -146,8 +146,14 @@ fn settings(conn: &Connection) -> Settings {
         sound_enabled: db::get_setting(conn, "sound_enabled").map(|v| v == "1").unwrap_or(true),
         speaking_enabled: db::get_setting(conn, "speaking_enabled").map(|v| v == "1").unwrap_or(true),
         missions_enabled: db::get_setting(conn, "missions_enabled").map(|v| v == "1").unwrap_or(true),
+        speech_pace: pace(conn),
         target_lang: "es".into(),
     }
+}
+
+/// How fast the player wants Tilde to speak.
+fn pace(conn: &Connection) -> Pace {
+    db::get_setting(conn, "speech_pace").and_then(|kept| serde_json::from_str(&kept).ok()).unwrap_or_default()
 }
 
 fn total_xp(conn: &Connection) -> i64 {
@@ -256,9 +262,10 @@ fn begin(
     if !generated.to_speak.is_empty() {
         let tts = Arc::clone(&state.tts);
         let texts = generated.to_speak;
+        let pace = pace(&state.user.locked());
         std::thread::spawn(move || {
             for text in texts {
-                tts.speak(&text);
+                tts.speak(&text, pace);
             }
         });
     }
@@ -1514,7 +1521,8 @@ pub fn topic_delete(state: &AppState, key: String) -> Result<(), String> {
 // --- tts ---
 
 pub fn tts_speak(state: &AppState, text: String) -> Option<String> {
-    state.tts.speak(&text)
+    let pace = pace(&state.user.locked());
+    state.tts.speak(&text, pace)
 }
 
 pub fn tts_info(state: &AppState) -> TtsInfo {
@@ -1823,12 +1831,14 @@ pub fn settings_get(state: &AppState) -> Settings {
 /// Returns the settings as stored, which is what the form should show.
 pub fn settings_set(state: &AppState, settings: Settings) -> Result<Settings, String> {
     let mut conn = state.user.locked();
+    let pace = serde_json::to_string(&settings.speech_pace).map_err(|e| e.to_string())?;
     db::in_transaction(&mut conn, |tx| {
         db::set_setting(tx, "definition_lang", &settings.definition_lang)?;
         db::set_setting(tx, "session_length", &settings.session_length)?;
         db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })?;
         db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })?;
-        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })
+        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })?;
+        db::set_setting(tx, "speech_pace", &pace)
     })
     .map_err(|e| db::user_error(&e))?;
     Ok(self::settings(&conn))

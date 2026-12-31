@@ -1104,6 +1104,18 @@ fn yes() -> bool {
     true
 }
 
+/// How fast Tilde speaks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pace {
+    #[default]
+    Normal,
+    /// 30% slower
+    Slow,
+    /// 50% slower
+    Slower,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -1116,6 +1128,10 @@ pub struct Settings {
     /// Whether Home brings up a mission now and then.
     #[serde(default = "yes")]
     pub missions_enabled: bool,
+    /// How fast Tilde speaks, everywhere. The normal pace for a page of an
+    /// older Tilde that is still open and doesn't send it.
+    #[serde(default)]
+    pub speech_pace: Pace,
     pub target_lang: String,
 }
 
