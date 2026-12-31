@@ -1215,6 +1215,36 @@ fn a_backup_from_before_versioning_restores_at_the_current_version() {
     });
 }
 
+/// The file is what the first version that ran on a server (288ed39, with
+/// SQLite 3.50.2 and zip 6) saved after a week of play, so this fails if a
+/// newer SQLite or zip, or a migration, stops reading what players have.
+#[test]
+fn a_backup_of_the_first_server_still_restores() {
+    let old = include_bytes!("tests/backup-of-the-first-server.zip").to_vec();
+    with_app(move |app| {
+        backup_import(app.state(), old).unwrap();
+        let rows = ["cards", "reviews", "round_log", "events", "badges", "mined", "mined_words"].map(|table| count(app, table));
+        assert_eq!(rows, [60, 315, 321, 12, 4, 1, 3]);
+        let card: (f64, f64, f64, i64, i64) = app
+            .state()
+            .user
+            .lock()
+            .unwrap()
+            .query_row("SELECT stability, difficulty, due_ts, reps, lapses FROM cards WHERE word_id = 3", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap();
+        assert_eq!(card, (0.30789288878440857, 9.837053298950195, 1794014602.1659744, 14, 4));
+        assert_eq!(db::schema_version(&app.state().user.lock().unwrap()).unwrap(), db::SCHEMA_VERSION);
+        play_one_round(app);
+        assert_eq!(count(app, "round_log"), 322);
+        // and what is saved from it restores too
+        let again = std::fs::read(backup_export(app.state()).unwrap()).unwrap();
+        backup_import(app.state(), again).unwrap();
+        assert_eq!(count(app, "round_log"), 322);
+    });
+}
+
 #[test]
 fn a_damaged_progress_is_never_written_as_an_automatic_backup() {
     // a table no round touches, so a session can still be played
