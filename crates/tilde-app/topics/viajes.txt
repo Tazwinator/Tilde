@@ -1,0 +1,14 @@
+icon: ✈️
+es: Viajes y transporte
+en: Travel and transport
+
+# going
+viaje viajar viajero turista turismo vacaciones excursión aventura destino ruta camino mapa dirección guía
+ir venir llegar salir volver partir marchar regresar conducir volar aterrizar despegar caminar andar cruzar girar subir bajar parar alcanzar recorrer visitar explorar
+avión aeropuerto vuelo tren estación andén vía metro autobús parada taxi coche moto bicicleta barco crucero puerto camión furgoneta tranvía
+billete asiento pasajero equipaje maleta mochila pasaporte visado aduana frontera retraso retrasar cancelar escala salida llegada ida vuelta conductor piloto
+calle carretera autopista esquina semáforo puente túnel plaza acera rotonda cruce tráfico atasco gasolina gasolinera aparcamiento aparcar rueda freno acelerar frenar
+# there
+hotel hostal habitación recepción reserva alojamiento alojar hospedar camping tienda playa montaña mar isla lago río costa ciudad pueblo barrio centro
+país extranjero capital museo castillo iglesia catedral monumento palacio ruina paisaje vista foto recuerdo postal sombrilla
+izquierda derecha recto cerca lejos norte sur oeste lejano cercano kilómetro distancia

@@ -12,8 +12,8 @@ use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, Ap
 use tilde_core::types::{
     BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, OwnAdded, OwnLookup, OwnWord, Phrase,
     Piece, PieceLine, PlacementAnswer, PlacementItem, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SentencePage,
-    SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TtsInfo, UndoReason,
-    WordDetail, WordHit,
+    SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TopicDetail, TopicShare,
+    Topics, TtsInfo, UndoReason, WordDetail, WordHit,
 };
 
 // ---------------------------------------------------------------------------
@@ -248,6 +248,41 @@ fn own_edit_text(state: State<AppState>, id: i64, es: String, en: Option<String>
 #[tauri::command(async)]
 fn own_remove(state: State<AppState>, id: i64) -> Result<(), String> {
     tilde_app::own_remove(&state, id)
+}
+
+#[tauri::command(async)]
+fn topics_list(state: State<AppState>) -> Topics {
+    tilde_app::topics_list(&state)
+}
+
+#[tauri::command(async)]
+fn topics_choose(state: State<AppState>, on: Vec<String>, share: TopicShare) -> Result<Topics, String> {
+    tilde_app::topics_choose(&state, on, share)
+}
+
+#[tauri::command(async)]
+fn topic_get(state: State<AppState>, key: String) -> Result<TopicDetail, String> {
+    tilde_app::topic_get(&state, key)
+}
+
+#[tauri::command(async)]
+fn topic_set_word(state: State<AppState>, key: String, word_id: i64, belongs: bool) -> Result<TopicDetail, String> {
+    tilde_app::topic_set_word(&state, key, word_id, belongs)
+}
+
+#[tauri::command(async)]
+fn topic_create(state: State<AppState>, name: String, icon: String) -> Result<TopicDetail, String> {
+    tilde_app::topic_create(&state, name, icon)
+}
+
+#[tauri::command(async)]
+fn topic_rename(state: State<AppState>, key: String, name: String, icon: String) -> Result<TopicDetail, String> {
+    tilde_app::topic_rename(&state, key, name, icon)
+}
+
+#[tauri::command(async)]
+fn topic_delete(state: State<AppState>, key: String) -> Result<(), String> {
+    tilde_app::topic_delete(&state, key)
 }
 
 #[tauri::command(async)]
@@ -496,6 +531,13 @@ pub fn run() {
             own_add_text,
             own_edit_text,
             own_remove,
+            topics_list,
+            topics_choose,
+            topic_get,
+            topic_set_word,
+            topic_create,
+            topic_rename,
+            topic_delete,
             tts_speak,
             tts_info,
             content_credits,

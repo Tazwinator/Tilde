@@ -36,6 +36,9 @@ import type {
   StoryInfo,
   StuckWord,
   TenseList,
+  TopicDetail,
+  Topics,
+  TopicShare,
   TtsInfo,
   UndoReason,
   WordDetail,
@@ -296,6 +299,38 @@ export const api = {
 
   async removeOwn(id: number): Promise<void> {
     return invoke<void>("own_remove", { id });
+  },
+
+  async listTopics(): Promise<Topics> {
+    return invoke<Topics>("topics_list");
+  },
+
+  /** Has these topics on, by their keys, and no others. */
+  async chooseTopics(on: string[], share: TopicShare): Promise<Topics> {
+    return invoke<Topics>("topics_choose", { on, share });
+  },
+
+  async getTopic(key: string): Promise<TopicDetail> {
+    return invoke<TopicDetail>("topic_get", { key });
+  },
+
+  /** Puts a word in a topic, or takes it out. */
+  async setTopicWord(key: string, wordId: number, belongs: boolean): Promise<TopicDetail> {
+    return invoke<TopicDetail>("topic_set_word", { key, wordId, belongs });
+  },
+
+  /** A topic of the player's own, with no words yet. It is on. */
+  async createTopic(name: string, icon: string): Promise<TopicDetail> {
+    return invoke<TopicDetail>("topic_create", { name, icon });
+  },
+
+  async renameTopic(key: string, name: string, icon: string): Promise<TopicDetail> {
+    return invoke<TopicDetail>("topic_rename", { key, name, icon });
+  },
+
+  /** For a topic of their own. Its words stay in their deck. */
+  async deleteTopic(key: string): Promise<void> {
+    return invoke<void>("topic_delete", { key });
   },
 
   /** The spoken text as a base64 wav, or null with no speech engine. Playing

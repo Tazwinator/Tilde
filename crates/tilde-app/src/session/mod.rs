@@ -27,6 +27,7 @@ use crate::lessons::{self, Lesson};
 use crate::own::Mine;
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
+use crate::topics;
 use crate::tts::Tts;
 use ladder::Game;
 use options::{gloss_in, gloss_of, options_for, Shown};
@@ -35,7 +36,7 @@ use rusqlite::Connection;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use teach::NextWords;
+use teach::{Next, NextWords};
 use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
 
 pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool) -> tilde_core::types::WordHit {
@@ -725,16 +726,17 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
         game_pool.extend(own.word_id.and_then(|word| ctx.content.word(word)));
     }
     let planned = planned - theirs.len();
-    let mut next_words = NextWords::new(ctx.content, &ctx.reader, planned);
+    let (topics, share) = topics::on(ctx.user, ctx.content);
+    let mut next_words = NextWords::new(ctx.content, &ctx.reader, planned).with_topics(&ctx.reader, shuffle(topics), share);
     for _ in 0..planned {
-        let Some(w) = next_words.next(&ctx.reader) else { break };
+        let Some(Next { word: w, topic }) = next_words.next(&ctx.reader) else { break };
         // from here on it is a word they have met: its own sentence may have
         // it, and so may those of the words that come after
         ctx.reader.meet(w.word_id);
         let (example_es, example_en) = ctx.example_for_card(w.word_id);
         let id = first_id + head.len() as i64;
         let audio_base64 = ctx.audio(&w.lemma);
-        head.push((Round::NewWord { id, word: w.clone(), own: false, example_es, example_en, audio_base64 }, "new_word"));
+        head.push((Round::NewWord { id, word: w.clone(), own: false, topic, example_es, example_en, audio_base64 }, "new_word"));
         head.push(choice_round(ctx, id + 1, &w, Shown::Meaning));
         game_pool.push(w);
     }

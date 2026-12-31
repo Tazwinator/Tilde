@@ -1,0 +1,15 @@
+icon: 🎬
+es: Tiempo libre
+en: Free time
+
+ocio afición aficionado hobby diversión divertir disfrutar aburrir entretener descansar relajar
+# watching, reading, listening
+película cine serie episodio capítulo temporada programa televisión tele documental actor actriz director escena personaje pantalla palomita estrenar estreno
+libro novela cuento poema poesía cómic revista periódico biblioteca leer lector escritor autor página
+música canción cantar cantante grupo concierto guitarra piano batería violín tocar bailar baile escuchar disco letra ritmo voz radio
+teatro escenario público aplaudir entrada museo exposición arte pintura cuadro pintar dibujar dibujo foto fotografía cámara
+# playing and moving
+juego jugar jugador videojuego carta ajedrez dado tablero ganar perder ganador empate partida
+deporte fútbol baloncesto tenis natación ciclismo atletismo golf boxeo yoga equipo partido gol balón pelota árbitro estadio entrenador entrenar entrenamiento correr nadar saltar carrera campeón campeonato victoria derrota
+parque paseo pasear excursión senderismo acampar pescar esquiar patinar escalar bicicleta coser tejer coleccionar jardinería
+fiesta feria festival juguete muñeca globo

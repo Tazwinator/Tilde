@@ -18,6 +18,7 @@ pub mod reading;
 pub mod session;
 pub mod stories;
 pub mod tenses;
+pub mod topics;
 pub mod tts;
 
 #[cfg(test)]
@@ -38,7 +39,7 @@ use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
-    OwnAdded, OwnLookup, OwnWord, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
+    OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
     LifeDone, Missions, Piece, PieceLine,
     Gift, Progress, StuckWord,
 };
@@ -1407,6 +1408,100 @@ pub fn own_remove(state: &AppState, id: i64) -> Result<(), String> {
         None => Ok(()),
     })
     .map_err(|e| db::user_error(&e))
+}
+
+// --- topics ---
+
+fn topic_info(topic: &topics::Topic, met: &HashSet<i64>) -> TopicInfo {
+    TopicInfo {
+        key: topic.key.clone(),
+        icon: topic.icon.clone(),
+        title: topic.title.clone(),
+        own: topic.own,
+        on: topic.on,
+        total: topic.words.len(),
+        met: topic.words.iter().filter(|word| met.contains(&word.word_id)).count(),
+    }
+}
+
+fn topics_now(conn: &Connection, content: &ContentDb) -> Topics {
+    let choice = topics::Choice::read(conn);
+    let met = deck::card_ids(conn);
+    let topics = topics::read(content, &choice, |_| true).iter().map(|topic| topic_info(topic, &met)).collect();
+    Topics { topics, share: choice.share }
+}
+
+/// The topics there are, and which ones the player has on.
+pub fn topics_list(state: &AppState) -> Topics {
+    let conn = state.user.locked();
+    topics_now(&conn, &state.content.locked())
+}
+
+/// Has these topics on, and no others: several, one, or none. `share` is how
+/// many of the new words come from them. What was learned stays as it is.
+pub fn topics_choose(state: &AppState, on: Vec<String>, share: TopicShare) -> Result<Topics, String> {
+    let conn = state.user.locked();
+    let mut choice = topics::Choice::read(&conn);
+    choice.switch(on, share);
+    choice.save(&conn).map_err(|e| db::user_error(&e))?;
+    Ok(topics_now(&conn, &state.content.locked()))
+}
+
+/// A topic with its words.
+pub fn topic_get(state: &AppState, key: String) -> Result<TopicDetail, String> {
+    let conn = state.user.locked();
+    let content = state.content.locked();
+    let topic = topics::read(&content, &topics::Choice::read(&conn), |k| k == key).into_iter().next().ok_or(NO_TOPIC)?;
+    let met = deck::card_ids(&conn);
+    let hits = |words: &[WordCard]| words.iter().map(|word| hit(&conn, word)).collect();
+    Ok(TopicDetail { topic: topic_info(&topic, &met), words: hits(&topic.words), left_out: hits(&topic.left_out) })
+}
+
+const NO_TOPIC: &str = "Ese tema ya no existe.";
+
+/// Changes the player's choice about the topic `key`, if there is one.
+fn change_topic(state: &AppState, key: &str, change: impl FnOnce(&mut topics::Choice)) -> Result<(), String> {
+    let conn = state.user.locked();
+    let mut choice = topics::Choice::read(&conn);
+    if !choice.has(key) {
+        return Err(NO_TOPIC.into());
+    }
+    change(&mut choice);
+    choice.save(&conn).map_err(|e| db::user_error(&e))
+}
+
+/// Puts a word in a topic, or takes it out of it.
+pub fn topic_set_word(state: &AppState, key: String, word_id: i64, belongs: bool) -> Result<TopicDetail, String> {
+    if belongs && !in_content(state, word_id) {
+        return Err("Esa palabra ya no está en el diccionario.".into());
+    }
+    change_topic(state, &key, |choice| choice.set_word(&key, word_id, belongs))?;
+    topic_get(state, key)
+}
+
+/// Makes a topic of the player's own, with no words yet. It is on.
+pub fn topic_create(state: &AppState, name: String, icon: String) -> Result<TopicDetail, String> {
+    let name = topics::tidy_name(&name).ok_or("Ponle un nombre.")?;
+    let key = {
+        let conn = state.user.locked();
+        let mut choice = topics::Choice::read(&conn);
+        let key = choice.create(&name, &icon);
+        choice.save(&conn).map_err(|e| db::user_error(&e))?;
+        key
+    };
+    topic_get(state, key)
+}
+
+/// Gives a topic of the player's own another name and icon.
+pub fn topic_rename(state: &AppState, key: String, name: String, icon: String) -> Result<TopicDetail, String> {
+    let name = topics::tidy_name(&name).ok_or("Ponle un nombre.")?;
+    change_topic(state, &key, |choice| choice.rename(&key, &name, &icon))?;
+    topic_get(state, key)
+}
+
+/// Deletes a topic of the player's own. Its words stay in their deck.
+pub fn topic_delete(state: &AppState, key: String) -> Result<(), String> {
+    change_topic(state, &key, |choice| choice.delete(&key))
 }
 
 // --- tts ---

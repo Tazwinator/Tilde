@@ -133,6 +133,8 @@ pub enum Round {
         word: WordCard,
         /// The player heard it somewhere and typed it in.
         own: bool,
+        /// The topic that brought it, if one did: "🏠 En casa".
+        topic: Option<String>,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -882,6 +884,49 @@ pub struct OwnLookup {
     pub parts: Vec<WordHit>,
     /// What it says in English, if a sentence that Tilde has says just that.
     pub meaning: Option<String>,
+}
+
+/// How many of the new words are from the topics that the player has on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TopicShare {
+    Little,
+    #[default]
+    Half,
+    Most,
+}
+
+/// The topics to pick from, and what is picked.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Topics {
+    pub topics: Vec<TopicInfo>,
+    pub share: TopicShare,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicInfo {
+    pub key: String,
+    /// An emoji.
+    pub icon: String,
+    pub title: Bilingual,
+    /// The player made it.
+    pub own: bool,
+    pub on: bool,
+    /// How many words it has, and how many of those they have met.
+    pub total: usize,
+    pub met: usize,
+}
+
+/// A topic and its words, the commonest first.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TopicDetail {
+    pub topic: TopicInfo,
+    pub words: Vec<WordHit>,
+    /// The words that the player took out of it.
+    pub left_out: Vec<WordHit>,
 }
 
 /// What came of adding something.

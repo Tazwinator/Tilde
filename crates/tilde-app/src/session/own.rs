@@ -22,7 +22,7 @@ pub(super) fn meet(ctx: &mut GenCtx, id: i64, own: &Own) -> Rounds {
         let (example_es, example_en) = ctx.example_for_card(word_id);
         let audio_base64 = ctx.audio(&w.lemma);
         let question = choice_round(ctx, id + 1, &w, Shown::Meaning);
-        return vec![(Round::NewWord { id, word: w, own: true, example_es, example_en, audio_base64 }, "new_word"), question];
+        return vec![(Round::NewWord { id, word: w, own: true, topic: None, example_es, example_en, audio_base64 }, "new_word"), question];
     }
     if let Some(phrase) = ctx.index.phrases().iter().find(|p| p.phrase.es == own.es) {
         return phrases::meet(ctx, id, phrase, true).into();

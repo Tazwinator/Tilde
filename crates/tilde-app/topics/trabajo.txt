@@ -1,0 +1,13 @@
+icon: 💼
+es: Trabajo y dinero
+en: Work and money
+
+# work
+trabajo trabajar trabajador empleo empleado oficina empresa compañía negocio jefe compañero colega equipo cliente socio director gerente secretario
+reunión proyecto tarea informe horario turno descanso jornada carrera puesto entrevista currículum experiencia contrato contratar despedir despido renunciar dimitir huelga sindicato jubilar jubilación paro desempleo
+abogado médico profesor maestro ingeniero arquitecto enfermero policía bombero cocinero camarero carnicero panadero peluquero mecánico electricista fontanero carpintero albañil conductor periodista escritor artista científico granjero
+ordenador impresora correo documento archivo carpeta papel firma firmar escritorio llamada
+organizar planear preparar entregar enviar resolver mejorar decidir dirigir ganar esforzar aprender
+ocupado responsable puntual eficaz profesional cansado
+# money
+dinero sueldo salario banco cuenta préstamo hipoteca deuda prestar ahorro ahorrar invertir inversión gastar gasto impuesto factura pagar pago pobre pobreza riqueza millón crisis economía
