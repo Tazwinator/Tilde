@@ -57,6 +57,163 @@ Every one of them was checked a second time by somebody other than its finder, b
 8. **DESK-01** On Ubuntu, `apt upgrade` replaces the installed Tilde .deb with an unrelated text editor also called `tilde`
 9. **DESK-02** The AppImage that `npm run tauri build` makes has no sound at all, so every spoken word, listening round and dictation is silent
 
+## Hand-off
+
+### The project in numbers
+
+About 42,000 lines of code, 15,500 of them tests.
+
+| Part | Lines | Where |
+|---|---:|---|
+| Rust | 27,400 (11,900 are tests) | `crates/tilde-app` (rules, sessions, progress), `tilde-core` (types, subtitle parser), `tilde-server` (web shell), `tilde-pipeline` (builds the word database), `src-tauri` (desktop shell) |
+| Svelte | 5,900 | `src/routes`, `src/lib/components` |
+| TypeScript/JS | 3,600 | `src/lib` |
+| Frontend tests | 3,500 | `tests/` |
+| Scripts, deploy, CI | 1,000 | `scripts/`, `deploy/`, `.github/`, `Dockerfile` |
+| CSS and HTML | 300 | `src/app.css`, `src/app.html` |
+
+On top of that: 20,600 lines of hand-kept word lists (`crates/tilde-pipeline/curation`), 2,200 lines of docs and 490 lines of lesson and story text. The word database itself holds 13,633 words and 73,889 sentences and is a release download, not in git.
+
+To work on it: `scripts/fetch-content-db.sh`, `npm ci`, then `scripts/check.sh` runs everything CI runs (`--server` adds the install test and needs Docker or Podman). It needs Node 22.18 and Rust 1.89 or newer, which no file says (CI-04). Read `docs/ARCHITECTURE.md` and the Decisions part of `docs/STATUS.md` first: many things that look odd are deliberate.
+
+### How to use this list
+
+- Numbers such as LEARN-02 are fixed. Line numbers are those of commit `c55b8e4`.
+- **Read "Second check" before you apply a fix.** In these the first idea for a fix would do harm or nothing: WORD-02, WORD-09, WORD-08, WORD-14, WORD-05, WORD-03, LEARN-10, LEARN-07, A11Y-13, A11Y-05, SEC-17, SRV-27.
+- Look at [pull request 23](https://github.com/Tazwinator/Tilde/pull/23) first. It says it settles SEC-08, DEP-01, DEP-07, DEP-09, DEP-10, DEP-11, DEP-22 and DOC-01. Pull requests 20 to 22 change Home, sessions, Speak and the word cards, so issues there may have moved.
+
+### The tests there are today
+
+630 automated tests, all passing, and one script that installs and updates a real server.
+
+| Kind | Tests | What they do |
+|---|---:|---|
+| Backend commands (`tilde-app`, `src/tests*`) | 163 | Call the real commands on a temporary progress file and the real word database: sessions, undo 12, lessons 12, stories 11, migrations 7, speaking 6, tenses 5, tricky words 5, articles and phrases 4, a simulated month of play 3 |
+| Backend modules (`tilde-app`) | 98 | Session building 39, progress file 15, word lookup 11, backups 7, days 5, reading 5, speech 5, phrases 4, scheduling 3, stories 2, tenses 2 |
+| Smoke tests (`tilde-app`) | 4 | A whole session from start to finish |
+| Shared code (`tilde-core`) | 28 | Subtitle parser 27, levels 1 |
+| Word-database pipeline | 108 | Words 46, sentences 25, Spanish definitions 16, word ids 8, sources 5, database 4, frequency 2, phrases 2 |
+| Web server | 11 | Password, static files, backup download, restart |
+| Frontend logic (`tests/*.test.ts`) | 218 | Session flow 68; the other 150 cover grading, keys, charts, audio, tenses, stories and so on |
+| Install and update (`deploy/test.sh`) | 1 script | A clean Debian machine: install, good update, versions that break, phone messages |
+
+CI runs all of them, plus type checking, clippy and the web build, on every pull request and every push to `master`. The main job takes about four minutes.
+
+**What they cover.** 93 % of the Rust lines and 96 % of the lines in `src/lib/*.ts`. The low spots: `tilde-server/src/main.rs` 60 %, `tilde-pipeline/src/sources.rs` 64 %, `frequency.rs` 76 %, the pipeline's `main.rs` 0 %, `sfx.ts` 47 %, `speaker.ts` 81 %.
+
+**What they don't.**
+- No test opens a screen, presses a key or looks at a phone-sized page (TEST-03, TEST-02, TEST-20). The 36 `.svelte` files, 5,900 lines, are only type-checked.
+- `src-tauri` has no tests, and no check builds or starts a package (CI-01).
+- `api.ts`, the one path from the screens to the backend, is never run (TEST-14).
+- The updater's risky paths: an interruption, another address or data folder, two runs at once (TEST-19).
+
+**Coverage is not checking.** 39 of 49 faults put into the backend on purpose pass every test (TEST-05); so do 385 of 1,514 small changes in `src/lib` (TEST-23), and a password check that accepts any password of the right length (TEST-04).
+
+**What makes them fragile.** Each backend command test has 30 seconds of real time, so a busy machine fails healthy code (TEST-06). Three tests fail in the days around a clock change (TEST-25). All 25 frontend test files switch type checking off (TEST-07).
+
+### What kind of issues these are
+
+| Area | Issues | High | Medium |
+|---|---:|---:|---:|
+| Look, accessibility and wording | 115 |  | 20 |
+| Words, sentences, lesson and story | 100 | 1 | 22 |
+| Playing and the other screens | 86 | 1 | 16 |
+| Pipeline, CI and tests | 79 |  | 9 |
+| Server, security and updates | 74 | 1 | 12 |
+| Speech and subtitle import | 67 |  | 11 |
+| Scheduling, placement and sessions | 49 | 3 | 16 |
+| Progress and backups | 46 | 1 | 5 |
+| Desktop app | 40 | 2 | 4 |
+| Docs and leftover code | 40 |  | 1 |
+| Licences and privacy | 20 |  | 1 |
+
+Most of them follow eight patterns. The issues named are examples, not all of them.
+
+1. **A failure is swallowed, or reported as something else.** Around 50 issues. A lost answer is never sent again, a failed read looks like an empty profile, a failed page loads for ever. PLAY-02, DATA-02, PLAY-04, PLAY-06, DATA-09, SCR-01, SCR-15, SCR-10, SCR-13, AUD-18, SRV-02, SRV-06.
+2. **Right on day one, wrong after months.** Rules were tried on new or steadily played profiles, not after a holiday, after placement or with years of data. LEARN-02, LEARN-03, LEARN-15, LEARN-05, LEARN-13, AUD-12.
+3. **Word data goes in without being screened.** Wiktionary, Tatoeba and word counts are trusted, and hand-kept lists fix single words afterwards. SENT-01, WORD-05, SENT-02, SENT-03, WORD-01, WORD-09, WORD-08, WORD-12, WORD-10.
+4. **Screens were tried with a mouse, in one window size, with sight and hearing.** PLAY-03, PLAY-09, PLAY-08, A11Y-10, A11Y-09, A11Y-07, LOOK-01, LOOK-04, LOOK-05, SCR-05.
+5. **Built but never started.** Packages, macOS speech and older browsers are offered and were not run. DESK-01, DESK-02, DESK-04, AUD-01, CI-03.
+6. **The unusual setup or moment is not thought through.** Power cuts, moved folders, two computers, a host name for an address. DATA-01, DATA-06, DATA-28, DATA-04, DEP-01, DEP-02, SRV-01.
+7. **Input from outside is believed.** Requests, backups and subtitle files. SEC-06, SEC-07, SEC-01, SEC-04, DATA-25, IMP-03, IMP-04, IMP-01.
+8. **One fact is kept in several places by hand.** Types, limits, level scales, copied components. TEST-01, CODE-04, LEARN-04, CODE-03, CODE-02.
+
+### How to have fewer of them
+
+In order of what each would have caught.
+
+**1. Tests in a real browser** (patterns 1 and 4; the play, screen, accessibility and layout areas hold 163 issues)
+- Playwright against `tilde-server` works as it is: set `TILDE_ADDR`, `TILDE_DATA_DIR`, `TILDE_CONTENT_DB` and `TILDE_WEB_DIR`, and put a prepared `tilde_user.db` in the data folder. This review ran that way.
+- Keep three profiles in the repository: empty, about 120 words, about 1,500 words with a backlog.
+- First set: each round type answered right and wrong, by mouse and by keyboard only; every page opened at 1160x780, 940x620, 800x600, 390x844, 844x390 and 320x640; no sideways scrolling and no control outside the window.
+- In each: axe with no serious finding, a page title of its own, and the focus somewhere sensible after every step.
+- Would have caught PLAY-03, PLAY-09, PLAY-08, PLAY-07, A11Y-10, A11Y-03, A11Y-06, LOOK-01, LOOK-02, LOOK-03, LOOK-04, LOOK-05, SCR-05, SCR-02.
+
+**2. A gate for the word data** (pattern 3; 84 issues)
+- Before anything else, make the pipeline safe to run: PIPE-01 (compare ids before writing, and fail) and PIPE-03 (refuse options it doesn't know).
+- Stop the build on a list of obscene, sexual and hateful terms, in the Spanish and in the English, for words, sentences and phrases alike.
+- Report for reading: new or changed glosses, definitions, genders and first examples among the 3,000 commonest words; words whose rank is far from their own count (WORD-15); glosses that contain their own word (LEARN-14); nouns whose first example is a verb (LEARN-07).
+- Have a native speaker read the first 3,000 words with their first examples once, and the lesson and the story (LES-16).
+- Would have caught SENT-01, WORD-05, WORD-01, WORD-02, WORD-10, SENT-03, WORD-09, WORD-08, WORD-12.
+
+**3. One way to handle failure** (pattern 1)
+- In `api.ts`: an answer that can't be read is a failure, never `null`. In `sessionFlow.ts`: keep an answer until the server has it, and send it again before the next one and before the end.
+- Every screen has three states: loading, failed with "try again", and loaded. One component for all of them.
+- In the backend: a read that fails returns an error, not a zero. An unknown session is an error, not a success.
+- Test it by making each command fail, time out and answer half, once per screen.
+- Would have caught PLAY-02, DATA-02, PLAY-04, PLAY-06, SCR-01, SCR-15, SCR-13, SCR-10, DATA-09.
+
+**4. Simulated players over a year** (pattern 2)
+- `crates/tilde-app/src/tests/progression.rs` already plays a month without a break. Add: three weeks away, two years of play, placement at the top, a player who gets a third wrong, one session a day and five.
+- Assert what the README promises: a new word comes back within days, the number due stays payable, no day has a wall of reviews.
+- The simulator behind the decisions in STATUS.md is not in the repository (LEARN-48); add it or replace it with this one.
+- Would have caught LEARN-02, LEARN-03, LEARN-15, LEARN-05, LEARN-13, PLAY-05.
+
+**5. Nothing ships that was not built and started** (pattern 5)
+- In CI: `docker build` and a health check; `tauri build` for the .deb and the AppImage, install, start under Xvfb, play one clip (CI-01).
+- Give every build its own version (DESK-05) and the package a name of its own (DESK-01).
+- Protect `master`, and let servers follow only what CI has passed (SEC-02).
+- Watch dependencies: Dependabot alerts, `npm audit` and `cargo deny` once a week (CI-02).
+
+**6. Check values, not lines** (pattern 8 and TEST-05)
+- Generate `contract.ts` from `types.rs`, or compare the JSON of every command with it (TEST-01).
+- One table test for all badges at their limit and just below; one profile whose Home, Estadísticas and word card are compared field by field.
+- Run `cargo mutants` on `deck.rs`, `score.rs`, `day.rs`, `backup.rs` and the server's password check now and then, and add a test for what survives.
+
+**7. A short list for every pull request**
+- What happens when this call fails, and does the player see it?
+- What does it look like after a year, and after a month away?
+- Does it work with the keyboard only, at 390 px, and with a screen reader?
+- Is this number or name written anywhere else?
+- Does README, SERVER.md or ARCHITECTURE.md still tell the truth?
+
+### Suggested order of work
+
+| Step | What | Issues |
+|---|---|---|
+| 0 | Decide on pull request 23, then check its eight issues again | DEP-01, SEC-08, DOC-01 and the marked ones |
+| 1 | Small changes with a large effect | SENT-01 (block the sentences, rebuild), SEC-01 (one header), SEC-07 (one dependency), SEC-06 (refuse list bodies), PLAY-06 (an unreadable answer is a failure), SRV-01 (host names in the health check), CI-02 (alerts on), SEC-02 (protect `master`) |
+| 2 | Never lose progress or an answer | Backups: DATA-01, DATA-04, DATA-03, DESK-03, DATA-05, DEP-02. Recovery: DATA-06, DATA-28, SRV-03. Answers: DATA-02, PLAY-02, PLAY-04 |
+| 3 | The browser tests and the year-long simulation, before the changes they protect | TEST-03, TEST-02, TEST-05 |
+| 4 | Scheduling and placement | Due dates and backlog: LEARN-02, LEARN-03, LEARN-15. The quiz: LEARN-01, LEARN-19. Checking known words: LEARN-05, LEARN-13 |
+| 5 | Typing, keyboard, screen readers and phones | Typing and keys: PLAY-01, PLAY-03, PLAY-09, PLAY-08. Screen readers: A11Y-08, A11Y-10, A11Y-09, A11Y-02. Hearing: A11Y-07. Phones: LOOK-04, LOOK-05, LOOK-01 |
+| 6 | Word data, collected into one rebuild | PIPE-01 first, then the WORD and SENT areas |
+| 7 | Desktop packages, if they are to be handed out | DESK-01, DESK-02, DESK-04, DESK-05, LIC-02 |
+| 8 | The rest, area by area, when that code is open anyway | Low and Info |
+
+### Decisions only the owner can make
+
+- What a sentence may be about, and where the line is (SENT-01, SENT-04).
+- Whether new words stop while reviews are waiting (LEARN-15), and whether "never a backlog" stays in the README.
+- How somebody with an English keyboard is meant to type ñ and accents (PLAY-01).
+- Whether to keep an MCER level at all: ten words can't measure one (LEARN-04, LEARN-01).
+- How much English a beginner gets on the screens (COPY-01, COPY-02).
+- Whether listening can be switched off, as speaking can (A11Y-07).
+- Whether servers may install whatever is on `master` (SEC-02).
+- Whether desktop packages are to be offered, and under which name (DESK-01, DESK-07).
+- What replaces the speech engine, whose project has ended (AUD-06).
+- Whether players are told that an AI model wrote the lesson, the story and many definitions (LIC-17).
+
 
 ## Progress, sessions and backups
 
@@ -67,7 +224,6 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Effect:** In the setup the app itself recommends, the computer played less has no automatic backups left after ten sessions elsewhere, and if its file is damaged it silently becomes the other computer's profile.
 - **Shown by:** Ran two tilde-server instances whose device.json pointed at one folder. A (1,503 words) played 3 sessions, then B (131 words) played 10: all of A's copies were gone (cards in the copies left: 130..121). Then A's cards page was damaged and A restarted: the log said 'Hemos recuperado tu copia de seguridad' and A had 130 cards. Second test, a Rust example calling backup_folder_set on a fresh profile with a folder holding 10 real 184 KB copies: a 1.5 KB empty copy became the first in the list, the oldest real one was deleted, and restoring the first one listed gave 0 words.
 - **Fix:** Put a device id in device.json, in the file name and in meta.json. Prune and auto-recover only this device's copies, and show the device and the number of words in the list. Don't write an automatic copy of an empty profile when a folder is chosen.
-- *found by 4 reviewers*
 
 #### DATA-02 · Medium · Answers to a session that was dropped are thrown away silently with a success reply, also on the server
 
@@ -78,7 +234,6 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Second check:** True as written. The neutral reply to an unknown session is documented (ARCHITECTURE.md, round_submit) and pinned by the tests a_stale_session_or_a_repeat_submit_grades_nothing and an_abandoned_session_is_dropped_when_a_new_one_starts, so the fix is simplest in the server's `refuse`; if done in tilde-app, those tests and the doc change too.
 - **Same root, also seen as:** Answers to a session the backend has dropped are accepted with 200 and thrown away: after any restore attempt, even a refused file, after a reset, or after a pause of six hours; Answers to a session dropped after six idle hours, or cleared by a restore or reset, are silently thrown away; The play screen can't tell that its session is gone: answers are praised and silently discarded, or asked to the end after a restart; Answers to a session the server has dropped are silently thrown away for the rest of the session; Answers to a session the server has dropped are accepted without a word, and the page ends in "¡Sesión completada!" with 0 XP; After a restore or reset, a session still open on another device goes on to the end with nothing saved and no message; Answers to a session the server has dropped are accepted with 200 and thrown away; it ends in '¡Sesión completada! 🎊' with 0 XP; Answers to a session the server has dropped return 200 and are thrown away without a word
 - **Fix:** Tell "unknown session" apart from "already answered": return an error for an id that is not in `sessions`, at least in tilde-server (check the map in `refuse`, not only first_session). Reserve the neutral reply for repeat submits.
-- *found by 9 reviewers*
 
 #### DATA-03 · Medium · The automatic backup runs while the sessions/progress locks are held, so a slow backup folder freezes every command
 
@@ -89,7 +244,6 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Second check:** The defect stands; the scope and the fix need two notes. (a) It takes a slow mount (SMB, NFS, rclone). The Syncthing, Nextcloud or Dropbox folders that Ajustes suggests are normally local, and there the backup itself took well under 0.3 s here. (b) The fix must keep backups from overlapping.
 - **Same root, also seen as:** Every command waits while a backup is written, so a slow or hung backup folder freezes all of Tilde; The automatic backup is written with the sessions and progress locks held, so a slow or hung backup folder freezes all of Tilde; With years of mined subtitles, the backup after each session holds up every command for seconds, and each import reads all earlier sentences again
 - **Fix:** Take the snapshot (VACUUM INTO, a local file) under the `user` lock, then drop all locks before zipping and writing into the backup folder. Release `sessions` right after removing the session, and `content` before backing up in story_finish. Match subtitle sentences before locking `user`. Correct the comment and ARCHITECTURE.md.
-- *found by 4 reviewers*
 
 #### DATA-04 · Medium · Backups are ordered by the local wall-clock time in their name, so after a clock or time-zone change new automatic backups are deleted at once or an older one counts as the newest
 
@@ -98,7 +252,6 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Effect:** Automatic backups can silently stop being kept until the clock catches up, and a recovery can lose more play than it has to.
 - **Shown by:** Unit test: with ten tilde-auto-203001dd files present, a finished session left the same ten, its own backup was gone and last_error was None.
 - **Fix:** Stamp in UTC or with the offset, sort by meta.exported_at or file time when they disagree, and never let prune delete the file that was just written.
-- *found by 3 reviewers*
 
 #### DATA-05 · Medium · The desktop app leaves the latest progress in tilde_user.db-wal when it closes, though the docs say it is all in one file
 
@@ -108,7 +261,6 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Shown by:** Desktop binary under Xvfb: chose 'Español primero' in Ajustes, then closed the window with WM_DELETE.
 - **Second check:** Wording only: the main file is not behind 'for good'. It catches up each time the WAL passes about 1000 pages, then falls behind again. Nothing is lost for Tilde itself.
 - **Fix:** Run PRAGMA wal_checkpoint(TRUNCATE) on RunEvent::Exit (or after each automatic backup), and say in the docs that -wal belongs to the file.
-- *found by 3 reviewers*
 
 #### DATA-06 · Medium · A missing or zero-byte progress file starts a new player without a word, and ten sessions later the real automatic backups are gone
 
@@ -117,61 +269,60 @@ Every one of them was checked a second time by somebody other than its finder, b
 - **Effect:** The player lands on the placement quiz with no hint that their progress can be restored, and playing on destroys the automatic copies.
 - **Shown by:** Veteran profile (1,502 words) plus one session, server stopped, then the file deleted or truncated to 0 bytes: restart gave 0 words, placement null and nothing in the log, with the auto copy still in backups/.
 - **Fix:** When the database is new or empty but the backup folder has copies, treat it like damage: recover the newest or ask, and tell the player. At least don't prune copies older than the new database.
-- *found by 2 reviewers*
 
 #### DATA-07 · Low · Restoring from the browser takes about 40 times the zip's size in server memory
 
 The zip is sent as a JSON array of numbers and parsed into a serde_json::Value tree before it becomes a Vec&lt;u8>, so each byte costs a whole Value on top of about 3.6 bytes of request text.  
 **Also:** A request body can take about 40 times the size of the restored file in memory, so a 60 MB file outgrows the recommended 2 GB container; backup_import as a JSON array of numbers takes about 38 bytes of memory per byte of backup; One large request after login can use up the server's memory: a restore body takes 18 times its size; A restore is uploaded as a JSON array of numbers, 3.6 times the file's size, which a proxy with a 1 MB body limit rejects; A restore from the browser sends the zip as a JSON list of numbers, which caps it at about 70 MB and can outlast the 30 s timeout  
 **Fix:** Take the backup as a raw application/zip body on a route of its own, with a limit of some tens of MB.  
-`src/lib/api.ts:258-260`, `crates/tilde-server/src/main.rs:167, 222-229, 388-389` · *found by 6 reviewers*
+`src/lib/api.ts:258-260`, `crates/tilde-server/src/main.rs:167, 222-229, 388-389`
 
 #### DATA-08 · Low · "Reiniciar" does not start a word over: its old answers put it back on the higher rungs, and its article is asked, at once
 
 word_reset deletes the card and the gender item but keeps `reviews`, which other rules read as if they belonged to the new life of the word.  
 **Second check:** The title overstates one part: the word starts again on Meet and moves up to Hear only from the next session after one right answer, skipping the 'on a later day' step.  
 **Fix:** Remember when the word was reset (a column, or a marker row in `reviews`) and have ladder.rs, articles.rs and tricky.rs ignore older reviews.  
-`crates/tilde-app/src/lib.rs:1088-1100`, `crates/tilde-app/src/session/ladder.rs:105-118` +1 · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:1088-1100`, `crates/tilde-app/src/session/ladder.rs:105-118` +1
 
 #### DATA-09 · Low · A failed read of the progress looks like an empty profile (0 XP, "Turista", placement quiz) or a panic, never like an error
 
 Reads swallow every SQLite error (unwrap_or(0), .ok(), unwrap_or_default).  
 **Second check:** The silent zeros and the false 'never placed' are true as written. The panic part is not.  
 **Fix:** Return Result from the read commands Home depends on (profile_get, placement_status, badges_list) and show db::user_error.  
-`crates/tilde-app/src/lib.rs:131-148, 154-175, 954-958 …`, `crates/tilde-app/src/deck.rs:305-319` +1 · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:131-148, 154-175, 954-958 …`, `crates/tilde-app/src/deck.rs:305-319` +1
 
 #### DATA-10 · Low · Badges earned by importing subtitles are never announced
 
 srt_import awards 'Minero' and 'Veta Rica' but its report does not say so, and the page shows nothing.  
 **Fix:** Return newBadges in ImportReport and pass them to celebrate().  
-`crates/tilde-app/src/lib.rs:1170-1180`, `src/routes/sentences/+page.svelte:47-68` · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:1170-1180`, `src/routes/sentences/+page.svelte:47-68`
 
 #### DATA-11 · Low · Saving one setting overwrites all of them with what that page had loaded, undoing a change made on another device
 
 settings_set always writes all four settings, and the page sends its whole copy for every click.  
 **Fix:** Accept partial settings (Option fields) and send only the one that changed, or reload the settings before saving.  
-`crates/tilde-app/src/lib.rs:1414-1425`, `src/routes/settings/+page.svelte:61-73` · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:1414-1425`, `src/routes/settings/+page.svelte:61-73`
 
 #### DATA-12 · Low · On a server, the message about damaged progress tells the player to close and reopen Tilde, which does nothing there
 
 'Cierra y vuelve a abrir Tilde: lo apartará sin borrar nada y recuperará tu última copia' is true of the desktop app.  
 **Second check:** The advice is wrong on a server, but a restart is not the only way out. Restoring a backup in Ajustes works on a damaged live database (documented in ARCHITECTURE 'When one fails', tested by a_restore_works_when_the_live_progress_is_damaged).  
 **Fix:** Have the server word it as restarting the service, or run the set-aside and recovery itself when it meets SQLITE_CORRUPT.  
-`crates/tilde-app/src/db.rs:387`, `crates/tilde-app/src/backup.rs:253` +1 · *found by 4 reviewers*
+`crates/tilde-app/src/db.rs:387`, `crates/tilde-app/src/backup.rs:253` +1
 
 #### DATA-13 · Low · Two restores within one second overwrite or delete the safety copy of the original progress
 
 Backup names have a resolution of one second, and rename replaces an existing file. A second restore in the same second writes its copy over the first one's.  
 **Second check:** It is not only restores: two resets in one second do the same, and worse. On a real server with 120 words, two progress_reset requests in the same second left a single tilde-before-reset zip holding 0 cards.  
 **Fix:** Create the target without overwriting and add a counter to the name when it exists.  
-`crates/tilde-app/src/backup.rs:175-176, 224, 432` · *found by 4 reviewers*
+`crates/tilde-app/src/backup.rs:175-176, 224, 432`
 
 #### DATA-14 · Low · A content.db damaged outside the `words` table passes the check at start, and then no session can be started
 
 `ContentDb::open` reads one row and the ids of `words`. A damaged page in sentences, links or forms is not noticed.  
 **Second check:** The fix is cheap: `PRAGMA quick_check` on the 60 MB file took 0.1 s here and reports this damage, so it can run in `ContentDb::open` itself.  
 **Fix:** Run `PRAGMA quick_check` on content.db in the warm-up thread or at start and report a failure as an unusable dictionary; return an error from `reading()` rather than panic.  
-`crates/tilde-app/src/content.rs:44-55, 612-613`, `docs/ARCHITECTURE.md:1014` · *found by 4 reviewers*
+`crates/tilde-app/src/content.rs:44-55, 612-613`, `docs/ARCHITECTURE.md:1014`
 
 #### DATA-15 · Low · One lost answer leaves a grammar lesson unfinished, and the summary celebrates without saying so
 
@@ -179,20 +330,20 @@ A submit that fails is reported in a toast and never sent again. finish_lesson t
 **Second check:** The facts stand. At the moment of the failure a toast does say 'Algo ha fallado 😕 No se puede conectar con Tilde', but not that the lesson can no longer be finished.  
 **Also:** A lesson or tense check played to the end can end as "not finished" or "not passed" with no word about the save that failed; A failed session_finish is never retried, so a completed lesson or passed tense check is thrown away while the screen says nothing was lost; If the tense check's result can't be written, a perfect 5 of 5 is reported as not passed  
 **Fix:** Send failed submits again before finishing. When a lesson session ends without `lesson` in its summary, say that it could not be noted as finished.  
-`crates/tilde-app/src/lib.rs:829-842`, `src/lib/sessionFlow.ts:364-371` +1 · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:829-842`, `src/lib/sessionFlow.ts:364-371` +1
 
 #### DATA-16 · Low · A restore or reset that is refused still kills the session being played
 
 restore_from and progress_reset clear state.sessions before anything has been checked.  
 **Fix:** Clear the sessions only once the restore or reset has succeeded: hold the `sessions` lock across it, which keeps the lock order, and clear at the end.  
-`crates/tilde-app/src/lib.rs:1480-1493, 1505-1510` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:1480-1493, 1505-1510`
 
 #### DATA-17 · Low · The "De Vuelta" badge is given for opening a session without playing, and missed by players who really came back
 
 The check looks at the latest event older than the newest one, assuming the newest is the session just finished.  
 **Second check:** The case 'even somebody who played yesterday' is narrow. The badge is given once, so yesterday's return would normally have earned it already; it only happens if what was done yesterday was a story or a session whose tab was closed.  
 **Fix:** Remember the time of the latest practice before this session's row is created (for example in Session), require `played`, and compare with that.  
-`crates/tilde-app/src/lib.rs:706-716` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:706-716`
 
 #### DATA-18 · Low · Coming back through a story forfeits the "De Vuelta" badge, and story minutes earn no badge until the next session
 
@@ -200,20 +351,20 @@ Badges are checked only in session_finish. The return-trip check takes the last 
 **Second check:** Two corrections. (1) "Badges are checked only in session_finish" is too broad: combo badges are awarded in score_round and the mining badges in srt_import.  
 **Also:** Time spent reading stories counts for the minutes badges, but finishing a story never checks them; Badges that depend on time or absence ignore stories: 'De Vuelta' is lost if a story is read first  
 **Fix:** Move the badge checks that depend on time and absence into a helper that both session_finish and story_finish call, and return the badges in StoryDone.  
-`crates/tilde-app/src/lib.rs:706-716, 922-951, 689-700` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:706-716, 922-951, 689-700`
 
 #### DATA-19 · Low · Badges for finishing sessions are given without finishing any: "Perfecta" after 5 of 43 rounds, "Termina 10 sesiones" for intro cards alone
 
-session_finish is also what ✕ → Salir and leaving the page call, and it does not check how much was played. perfect-session ("Termina una sesión sin un solo fallo") only needs 5 answers, all right …  
+session_finish is also what ✕ → Salir and leaving the page call, and it does not check how much was played. perfect-session ("Termina una sesión sin un solo fallo") only needs 5 answers …  
 **Second check:** The defect stands; the fix needs care. The backend never hears of skipped rounds (sessionFlow.skip sends nothing), so 'minus skipped rounds' can't be computed there today: leave rounds of type speak out of the comparison, or send the skip.  
 **Fix:** For perfect-session require answered.len() == rounds.len() (minus skipped rounds).  
-`crates/tilde-app/src/lib.rs:677-705`, `crates/tilde-app/src/session/score.rs:165-169` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:677-705`, `crates/tilde-app/src/session/score.rs:165-169`
 
 #### DATA-20 · Low · A reset that fails leaves its 'before-reset' copy as the newest backup, which then blocks automatic recovery
 
 restore() removes its safety copy when the restore fails, because 'kept, it would be the newest backup, the one recover_newest stops at'. progress_reset has the same situation (the copy is written, then the transaction fails on a busy file, a full disk or an I/O error) and keeps the copy.  
 **Fix:** Remove the copy when the transaction fails, as restore() does.  
-`crates/tilde-app/src/lib.rs:1505-1520`, `crates/tilde-app/src/backup.rs:428-434, 447-452` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:1505-1520`, `crates/tilde-app/src/backup.rs:428-434, 447-452`
 
 #### DATA-21 · Low · A few damaged header bytes make Tilde refuse to start, crash or call the file 'from a newer Tilde', without ever trying a backup
 
@@ -221,34 +372,34 @@ quick_check doesn't look at user_version or the file-format bytes. A damaged use
 **Second check:** The finding stands, but two parts of the fix would do harm. (1) 'A failed migration of an old version is damage' must not be blanket: a migration also fails on a full or busy disk or a stray table, and the test a_change_that_fails_leaves_no_copy_behind (tests/update.rs:109-120) requires such a file to stay where it is.  
 **Also:** A negative user_version makes startup panic, and under the shipped systemd unit each retry leaves another permanent backup; A progress file or backup with a negative user_version makes migrate() panic instead of giving a message, and each start leaves another permanent backup  
 **Fix:** Treat a user_version outside 0 to a plausible maximum, a failed migration of an old version and 'unsupported file format' as damage.  
-`crates/tilde-app/src/db.rs:280-300, 216-228, 123-125` · *found by 3 reviewers*
+`crates/tilde-app/src/db.rs:280-300, 216-228, 123-125`
 
 #### DATA-22 · Low · A progress file that Tilde may read but not write opens as if all were well: healthz says ok and every answer fails
 
 SQLite opens a file it can't write as read-only. For a file already in WAL mode at the current schema, connect(), quick_check and migrate() need no write, so startup succeeds.  
 **Fix:** Check that a write works at startup (Connection::is_readonly, or an empty BEGIN IMMEDIATE), refuse with a message about permissions, and have healthz look at the same.  
-`crates/tilde-app/src/db.rs:137-145, 216-228, 385-391`, `crates/tilde-server/src/main.rs:278-289` · *found by 3 reviewers*
+`crates/tilde-app/src/db.rs:137-145, 216-228, 385-391`, `crates/tilde-server/src/main.rs:278-289`
 
 #### DATA-23 · Low · A session that is being made while a restore or reset runs survives it, and its rounds are graded into the new progress
 
 restore_from and progress_reset clear the sessions first and then wait for the user lock.  
 **Second check:** The race is real but neither suggested fix closes it. session_start releases the user lock before begin() takes the sessions lock.  
 **Fix:** Clear the sessions while holding the sessions lock through the whole replacement, or clear them again after it.  
-`crates/tilde-app/src/lib.rs:1480-1483, 1505-1507, 215-224` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:1480-1483, 1505-1507, 215-224`
 
 #### DATA-24 · Low · Finishing a session moves all of it to the moment of finishing, even days after the last answer
 
 session_finish calls save_session_event, which sets events.ts = now although nothing was played since the last answer.  
 **Second check:** It happens when the player leaves the old session inside the app: ✕ → Salir, or a click on another screen.  
 **Fix:** Do not touch `ts` in session_finish: update only words_known in the meta, or use session.last_active as the timestamp.  
-`crates/tilde-app/src/lib.rs:586-604, 658-666` · *found by 2 reviewers*
+`crates/tilde-app/src/lib.rs:586-604, 658-666`
 
 #### DATA-25 · Low · A restore checks only table names: a backup with other columns, or with triggers, is accepted and leaves Tilde broken or losing data
 
 unpack() runs integrity_check and looks for tables by name. It doesn't compare columns and doesn't refuse triggers, views or extra tables, which then live in the progress file, survive 'Reiniciar progreso' and travel in every later backup.  
 **Second check:** 'A profile that no screen opens' is too strong. Inicio, sessions and Estadísticas fail, but Ajustes still loads its settings and the list of backups, because the call that panics there (disputed_list) is the last one.  
 **Fix:** Compare sqlite_master with a freshly migrated database (tables, columns, indexes, no triggers or views), or copy the rows of the known tables and columns into a new database.  
-`crates/tilde-app/src/backup.rs:326-371`, `crates/tilde-app/src/db.rs:123-125` · *found by 2 reviewers*
+`crates/tilde-app/src/backup.rs:326-371`, `crates/tilde-app/src/db.rs:123-125`
 
 #### DATA-26 · Low · With the chosen backup folder unreachable, Tilde neither lists nor recovers from the default folder, even though the copy before an update may be there
 
@@ -256,7 +407,7 @@ before_update falls back to the default folder when the chosen one can't be writ
 **Second check:** The defect stands, but the fix needs care. Before-reset and before-restore copies go only to the chosen folder.  
 **Also:** Recovery after damage looks only in the chosen folder, and while that is unavailable neither restore nor reset works; Restore and reset are refused when the backup folder can't be reached, although the copy before an update falls back to the default folder  
 **Fix:** List and recover from both folders when they differ, and mark where each copy is.  
-`crates/tilde-app/src/backup.rs:241-245, 123-133`, `crates/tilde-app/src/lib.rs:1543-1546` · *found by 2 reviewers*
+`crates/tilde-app/src/backup.rs:241-245, 123-133`, `crates/tilde-app/src/lib.rs:1543-1546`
 
 #### DATA-27 · Low · A session played while the clock is years off distorts cards, statistics and the welcome-back banner for good
 
@@ -264,7 +415,7 @@ Nothing checks the clock before it is written to the progress. Tilde is meant to
 **Second check:** The effects of a wrong clock are as described. But After=time-sync.target alone changes nothing on Debian 13: systemd-time-wait-sync must be enabled too, it is skipped in containers, and on a machine without network time it would hold Tilde back for ever.  
 **Also:** Answers given while the clock was ahead park their words for years, and nothing repairs it  
 **Fix:** Refuse or warn when the clock is before the build date or before the newest saved event, ignore events in the future in the statistics, and add After=time-sync.target to tilde.service.  
-`crates/tilde-app/src/deck.rs:81-88`, `crates/tilde-app/src/lib.rs:170-172, 1326-1331` +2 · *found by 2 reviewers*
+`crates/tilde-app/src/deck.rs:81-88`, `crates/tilde-app/src/lib.rs:170-172, 1326-1331` +2
 
 #### DATA-28 · Low · A recovery after damage that is interrupted or runs out of disk space is never finished: the next start is an empty profile, with no message, while good backups lie beside it
 
@@ -338,7 +489,7 @@ due_after() saves an absolute instant, the start of the due day in today's zone,
 
 #### DATA-39 · Low · The English half of the damaged-progress message gives the backup's date as day/month
 
-backup_time() formats '%d/%m/%Y %H:%M', and progress_damaged() puts the same string in the Spanish and the English text. 'Tilde has put back your backup from 05/04/2027' reads as May 4 to an American reader.  
+backup_time() formats '%d/%m/%Y %H:%M', and progress_damaged() puts the same string in the Spanish and the English text.  
 **Fix:** Use an unambiguous date in the English text, such as '5 Apr 2027, 12:00' or 2027-04-05.  
 `crates/tilde-app/src/lib.rs:1566-1571`, `crates/tilde-server/src/ntfy.rs:89-96`
 
@@ -366,7 +517,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** A player who visits a malicious or compromised web page while their Tilde Basic credentials are cached, and whose Tilde origin the attacker knows (e.g. a guessable http://host:8080), can have all progress destroyed with no further interaction beyond clicking an attacker's decoy a few times. Progress is the asset the project calls 'sacred'. Settings changes are also drivable this way (restore-from-file is not, as it needs a real file picker).
 - **Shown by:** Started a password-protected server (TILDE_PASSWORD=secreto1) with the 'veteran' seed (xp 14124). In Chromium 159: the player authenticated to http://127.0.0.1:PORT (Basic creds cached), then opened an attacker page on a different origin that framed /settings at opacity 0.001 covering the viewport. Three mouse clicks at the button coordinates reset the account: profile_get.xp went 14124 -> 0 and a tilde-before-reset-\*.zip appeared in the data dir. curl of /settings confirms response headers are only 'content-type' and 'cache-control' (no X-Frame-Options, no CSP). A parallel CSRF test (cross-origin fetch, text/plain form POST, and sendBeacon application/json) was correctly blocked (xp unchanged) by the Content-Type: application/json requirement and absent CORS, so clickjacking is the one working browser vector.
 - **Fix:** Send 'X-Frame-Options: DENY' (or a Content-Security-Policy with frame-ancestors 'none') on all tilde-server responses, e.g. in the cache_headers middleware. The server already has a single middleware that stamps every response, so one added header closes it.
-- *found by 2 reviewers*
 
 #### SEC-02 · Medium · Whoever can push to the public, unprotected master gets root on every server within a day, with no signature or CI check, and SERVER.md doesn't say so
 
@@ -375,7 +525,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** One compromised account becomes root code execution on every installed server; an ordinary broken push reaches them before CI has judged it.
 - **Shown by:** Code: lines 73-74 take FETCH_HEAD, lines 97 and 34-35 install its files as root; there is no verify-commit and no CI query.
 - **Fix:** Protect master and follow something only a passed CI run moves (a `stable` branch or signed tags checked with `git verify-commit` or `verify-tag`). State the trust plainly in SERVER.md, with the need for an authenticated transport.
-- *found by 4 reviewers*
 
 #### SEC-03 · Medium · Wrong passwords are neither slowed down nor logged
 
@@ -384,7 +533,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** A short or common password falls to a dictionary attack in minutes, and the owner has no way to see that one is going on.
 - **Shown by:** brute.py with 8 connections against the debug build on a busy machine: 21,702 wrong passwords in 8 s, all 401 (about 2,700 a second).
 - **Fix:** Add a growing delay or a short lockout after several failures, and log each failure (at a limited rate, with the forwarded address when behind a proxy). Mention rate limiting in the SERVER.md section on the internet.
-- *found by 2 reviewers*
 
 #### SEC-04 · Medium · Connections never time out: about 1,000 idle ones, no password needed, make Tilde unreachable
 
@@ -393,7 +541,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** One device on the network can shut everybody out without the password.
 - **Shown by:** slow.py with `ulimit -n 1024` and a password set: after 1,100 idle connections the server had 1,024 descriptors open, a login and `/healthz` timed out, and `tilde-server healthcheck` failed.
 - **Fix:** Serve through hyper-util with a timer and `header_read_timeout`, close idle connections after a minute or two, set TCP keepalive on accepted sockets, cap concurrent connections, and raise LimitNOFILE in the unit.
-- *found by 2 reviewers*
 
 #### SEC-05 · Medium · Without a password, a website can reach Tilde through DNS rebinding, because the Host header is never checked
 
@@ -402,7 +549,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** On a server without a password, a page visited from the same network could read or reset the progress, though nothing but the private network can reach the port.
 - **Shown by:** `curl -H 'Host: evil.example:18640' -H 'Origin: http://evil.example:18640' -H 'Content-Type: application/json' -d '{}' .../api/settings_get` on a server without a password: 200 with the settings.
 - **Fix:** Without a password, accept only an IP address, localhost or configured names in `Host`. In every case refuse commands whose `Origin` differs from `Host`, or whose `Sec-Fetch-Site` is `cross-site`.
-- *found by 2 reviewers*
 
 #### SEC-06 · Medium · backup_restore's "only listed backups" check is skipped when the JSON body is an array, so any file on the server is read
 
@@ -411,7 +557,6 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 - **Effect:** Whoever has the password (or reaches the port when none is set) can test which files exist, restore zips from anywhere the service can read, and make the server run out of memory with one request.
 - **Shown by:** Real server, novice seed.
 - **Fix:** Answer 400 for a body that is not a JSON object before refuse() and dispatch(), or run the checks on the deserialised arguments. Fail closed when `path` is missing or not a string. Add the array form to the existing test.
-- *found by 2 reviewers*
 
 #### SEC-07 · Medium · A 1.5 KB backup file or a 127 KB request kills tilde-server through the locked serde_json 1.0.151 (RUSTSEC-2026-0650)
 
@@ -432,29 +577,29 @@ unpack() wants meta.json and user.db at the top of the zip, and the zip crate is
 
 #### SEC-09 · Low · Free text and settings are stored without any length or value check
 
-settings_set accepts any string for definitionLang and sessionLength. RoundResult.given has no limit and is kept in reviews, in disputed and in every backup, and the answer fields in the UI have no maxlength.  
+settings_set accepts any string for definitionLang and sessionLength.  
 **Fix:** Check at the command boundary: enums for the two settings, clamp or refuse quality outside 1-4, cut `given` at about 500 characters, and limit the length of text to speak.  
-`crates/tilde-app/src/lib.rs:1415-1425, 281-286, 1104-1106`, `crates/tilde-app/src/deck.rs:141-144` +1 · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:1415-1425, 281-286, 1104-1106`, `crates/tilde-app/src/deck.rs:141-144` +1
 
 #### SEC-10 · Low · The decompressed size of an imported backup has no limit: a 300 KB zip writes 300 MB beside the progress file
 
-user.db is unpacked with std::io::copy to the end before any check, onto the disk that holds the progress. Deflate reaches about 1000:1, and the server takes request bodies of 256 MB, about 70 MB of zip.  
+user.db is unpacked with std::io::copy to the end before any check, onto the disk that holds the progress.  
 **Second check:** The missing limit is real, but the 70 GB figure doesn't hold for the documented container.  
 **Fix:** Read through .take(limit), with a limit of a few hundred MB or based on the free space, and check the first 16 bytes before unpacking the rest.  
-`crates/tilde-app/src/backup.rs:338-344`, `crates/tilde-server/src/main.rs:388-389` · *found by 3 reviewers*
+`crates/tilde-app/src/backup.rs:338-344`, `crates/tilde-server/src/main.rs:388-389`
 
 #### SEC-11 · Low · The speech engines inherit the server's password and ntfy token in their environment
 
 Command passes the whole environment on. Piper, a third-party binary, and espeak-ng receive TILDE_PASSWORD and TILDE_NTFY_TOKEN, which they have no use for.  
 **Second check:** The fact stands, but the fix gains little by itself. The engine runs as the same user, and my stand-in also read both secrets from /proc/$PPID/environ, the server's own environment, which clearing the child's variables does not touch.  
 **Fix:** Call env_clear() and pass on only PATH, HOME and the locale, or remove the two variables with env_remove.  
-`crates/tilde-app/src/tts.rs:165, 190`, `crates/tilde-server/src/main.rs:461` · *found by 3 reviewers*
+`crates/tilde-app/src/tts.rs:165, 190`, `crates/tilde-server/src/main.rs:461`
 
 #### SEC-12 · Low · A password that isn't valid UTF-8 is dropped and the server starts open to everybody
 
 `std::env::var("TILDE_PASSWORD").ok()` turns the "not unicode" error into "not set".  
 **Fix:** Match on the result: only `NotPresent` or an empty value mean no password; on `NotUnicode`, exit with a message.  
-`crates/tilde-server/src/main.rs:461` · *found by 3 reviewers*
+`crates/tilde-server/src/main.rs:461`
 
 #### SEC-13 · Low · The web version sends none of the desktop app's content security policy, nor nosniff or a referrer policy
 
@@ -462,12 +607,12 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 **Second check:** The headers are missing, but the policy needs no blob: in media-src: recordings are played from data: URLs like all other audio.  
 **Also:** Web server ships no CSP, X-Content-Type-Options or Referrer-Policy (desktop app has a strict CSP; the server has none); The web server sends no Content-Security-Policy or other protective headers, while the desktop app has a strict policy  
 **Fix:** Send the desktop policy, adapted (`connect-src 'self'`, `media-src 'self' data: blob:` for recordings, and a hash for SvelteKit's inline start script), with `nosniff` and `Referrer-Policy: no-referrer`.  
-`crates/tilde-server/src/main.rs:317-323`, `src-tauri/tauri.conf.json:23-33` · *found by 3 reviewers*
+`crates/tilde-server/src/main.rs:317-323`, `src-tauri/tauri.conf.json:23-33`
 
 #### Info: harmless today
 
-- **SEC-14** The progress file, its snapshots and the backup zips can be read by every user of the computer. *Fix:* Create the app data directory with mode 0700 on Unix. `crates/tilde-app/src/db.rs:137-145`, `crates/tilde-app/src/backup.rs:215` +1 · *found by 2 reviewers*
-- **SEC-15** No SECURITY.md and private vulnerability reporting is off, for a self-hosted server that people are told to expose. *Fix:* Turn on private vulnerability reporting and add a short SECURITY.md that points to it and says that only the newest master is supported. `docs/SERVER.md:193-207`, `README.md:1` · *found by 2 reviewers*
+- **SEC-14** The progress file, its snapshots and the backup zips can be read by every user of the computer. *Fix:* Create the app data directory with mode 0700 on Unix. `crates/tilde-app/src/db.rs:137-145`, `crates/tilde-app/src/backup.rs:215` +1
+- **SEC-15** No SECURITY.md and private vulnerability reporting is off, for a self-hosted server that people are told to expose. *Fix:* Turn on private vulnerability reporting and add a short SECURITY.md that points to it and says that only the newest master is supported. `docs/SERVER.md:193-207`, `README.md:1`
 - **SEC-16** Any file in the backup folder can be downloaded, while a backup listed as a symlink can't. *Fix:* Look the path up in `backup::list(folder)` and use that entry, so that the list and the check can't differ. `crates/tilde-server/src/main.rs:189-204, 255-274`
 - **SEC-17** Anyone can read the running commit from /healthz without the password. `/healthz` is outside the password and answers with the exact commit. The repository is public, so whoever reaches the port can see which fixes a server lacks. *Fix:* Without a login, give only `ok`, and the version when the request comes from the machine itself, which is where the updater and the health check ask from. `crates/tilde-server/src/main.rs:276-289, 396-397`, `docs/SERVER.md:82` · *already noted in the docs*
 
@@ -480,7 +625,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Effect:** A player with a few hundred words has about 1,400 unknown ones filed as known. STATUS itself says a word wrongly taken as known is never taught. The quiz runs once; the only ways back are resetting all progress or 'Reiniciar' word by word in Explorar. 'Placement is cautious' does not hold.
 - **Shown by:** placement_start called twice returned the same ten words and the same options. On fresh profiles, answering bueno, pues, ningún, natural, ofender, ninja, temporalmente and holográfico right and missing sabor and sobrevolar returned {cefrEstimate: 'B2', frontierRank: 1800, wordsMarkedKnown: 1794}. Missing pues but getting ningún and sabor gave the same result.
 - **Fix:** Draw several random words per band and leave out words that look like their English gloss. Ask more questions below rank 1800, where the cut is decided, and allow the quiz to be taken again.
-- *found by 4 reviewers*
 
 #### LEARN-02 · High · Every word placement marks as known falls due on the same day 180 days later, and from then on newly taught words wait months for their first review
 
@@ -490,7 +634,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** Drove the real tilde-server with libfaketime for 260 days: placement cut 1800, one normal session a day, 90% right answers. Due counts: day 179 = 87, day 180 = 1867, day 259 = 1687. Of the 105 words introduced on days 180-214, none was ever asked again after its first day (measured to day 259). At the end 618 of the 780 taught words were overdue, by 45 days on average. A second run with play only from day 165 to 234 gave the same picture: 6 to 1762 due overnight, 0 of 105 later words asked again, 206 of 210 taught words overdue.
 - **Second check:** The block is worked off at about 11 words a normal session and is gone around day 350, so words taught after day 180 do come back, but only after months: a median of 171 days for those introduced on days 180 to 214, and 132 days for days 260 to 299. With 350 marked words the delay is about a month.
 - **Fix:** Spread the due dates of placement and 'Ya me la sé' words over many months, for example at random or by rank. When more is due than fits, pick by retrievability or mix short-interval cards in, instead of strictly oldest due date first.
-- *found by 2 reviewers*
 
 #### LEARN-03 · High · Any backlog of more than 36 due words starves newly taught words: they are introduced and then not asked again for weeks
 
@@ -509,7 +652,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** Placement with 1,794 marked words returned 'Tu nivel de salida: B2'; that player's next new words, from rank 1800, are labelled A2 on their cards.
 - **Second check:** Home already shows '📖 N palabras' beside the level, so the second fix comes down to dropping the MCER chip and the level on the placement result.
 - **Fix:** Derive both scales from one table with realistic sizes, or replace the label with 'vocabulario: N palabras' and drop the CEFR claim.
-- *found by 6 reviewers*
 
 #### LEARN-05 · Medium · Games do not draw on the whole deck: a placed player is quizzed on 16 of 1,794 placement words in six months
 
@@ -518,7 +660,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Effect:** Words wrongly marked as known by placement are not discovered, contrary to the documented decision.
 - **Shown by:** Simulated daily normal sessions for 180 days after a 1,794-word placement. Before day 180 only 16 different placement words came up in any graded round, 63 answers in all, some of them up to 9 times.
 - **Fix:** Add a random sample of known words that are not due to the games pool, or correct the documentation and schedule placement words for an early check.
-- *found by 3 reviewers*
 
 #### LEARN-06 · Medium · Inicio puts the whole deck's overdue count in a red bell on every session card, and greets returning players with 'Un repaso de 4 minutos y a tope'
 
@@ -528,7 +669,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** Home in Chromium with the veteran profile, clock moved 22 days ahead: four cards each read '🔔 1306 repasos' in red, under a banner saying 'Tus 640 palabras siguen aquí, esperándote.
 - **Second check:** Small nuance: the 3 or 7 are the review cards of a quick or normal session. Its games also draw on the cards due soonest, so a session works off somewhat more due words than that. Any number shown per session should say what it counts.
 - **Fix:** Show how many reviews that session will serve, in a neutral colour and hidden at zero. Word the banner without claiming that one review is enough.
-- *found by 3 reviewers*
 
 #### LEARN-07 · Medium · Everyday nouns are introduced with sentences in which the same spelling is a verb ('el trabajo: work, job' with 'Trabajo en Milán.')
 
@@ -538,7 +678,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** In the simulated runs the intro card of 'trabajo' showed 'Trabajo en Milán. / I work in Milan.' or 'Trabajo en Alibaba.', that of 'juego' (game) 'Juego con mi hijo.' …
 - **Second check:** The defect stands. Half of the suggested rule would do harm: 'no determiner, adjective or preposition precedes it' also fits real nouns ('Estoy buscando trabajo', 'Ellos merecen respeto', 'Tengo trabajo'), so joined with 'or' it would move good noun examples to the verb.
 - **Fix:** In the pipeline, link a noun/verb homograph to the verb when no determiner, adjective or preposition precedes it or the English has a subject before the gloss word. Then rebuild.
-- *found by 3 reviewers*
 
 #### LEARN-08 · Medium · Dictations use sentences with digits and foreign names, which nobody can write as heard
 
@@ -547,7 +686,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Effect:** A correct transcription is shown as a miss. The combo and the session's accuracy (and the perfect-session badge) are lost, though the practised word itself is still graded as right.
 - **Shown by:** grade('Yo tengo dieciocho años', 'Yo tengo 18 años.') and grade('Mari está aquí', 'Mary está aquí.') both return 'wrong' (run with node on grading.ts).
 - **Fix:** Skip sentences with a digit in dictation_round. Skip names the dictionary doesn't have, or accept any spelling for those tokens when grading.
-- *found by 3 reviewers*
 
 #### LEARN-09 · Medium · '+ Añadir al mazo' on a mined sentence quizzes its words without ever having shown them or their meaning
 
@@ -557,7 +695,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** Fresh profile, 'Empiezo de cero', three sentences imported and added: 13 words due at once. The next normal session had intro cards only for ser, grande and de.
 - **Second check:** The Frases page does list the most frequent words of a whole imported file (lemmas only, no meaning) in the import report. It says nothing about which words '+ Añadir al mazo' adds.
 - **Fix:** Give such words a new_word card in the next session, for cards with state 1 that were never shown, or list the added words with their meanings when the sentence is added.
-- *found by 2 reviewers*
 
 #### LEARN-10 · Medium · A word is always offered with the same three wrong answers, so its set of options can be learned instead of the word
 
@@ -567,7 +704,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Shown by:** 240 simulated days: all 181 words asked more than once in a reading round had the very same four options each time, as did all 15 recall and all 18 listening repeats.
 - **Second check:** The finding stands, but the fix needs two safeguards. (1) Do not sample evenly from all 40 candidates: 59 of the 300 commonest words have fewer than 40 of their own class within range (prepositions 20, conjunctions 12, articles 5), so a noun would be offered for a preposition and stand out. Sample within the own class first.
 - **Fix:** Take three at random from the 40 candidates already fetched, perhaps weighted towards near ranks and words the player has met.
-- *found by 2 reviewers*
 
 #### LEARN-11 · Medium · Cloze takes the first listed tag of a form, so 'está', 'vamos', 'puede' and 'quiere' get commands such as 'habe' as options
 
@@ -576,7 +712,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Effect:** ARCHITECTURE promises 'similar words in the same form'. On two of the first verbs a beginner learns, the question answers itself and shows 'habe', a form nobody uses.
 - **Shown by:** In all generated sessions, 35 of 35 clozes answered by 'está' had exactly {está, habe, ten, ve}, and 39 of 39 answered by 'vamos' had {vamos, estemos, hayamos, tengamos}.
 - **Fix:** When a form has several tags, choose the one the sentence uses (reading.rs already tells commands and 'we did' apart from the English), or prefer presente over imperativo unless the English is a command. Add a test with 'está' and 'vamos'.
-- *found by 2 reviewers*
 
 #### LEARN-12 · Medium · Opening the imperativo also lets subjunctive sentences through while the subjuntivo is still closed
 
@@ -585,7 +720,6 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 - **Effect:** Between about 600 and 800 words, or for good if the player opens only one of the two, sessions show a tense that is closed.
 - **Shown by:** Scratch test over all sentences with every word met and six tenses plus imperativo open: 817 of the 4,587 sentences the imperativo opens have such a form after que/cuando/aunque/ojalá/quizá, e.g. "No quiero que me utilicen.", "Iré cuando él vuelva.", "Quizá sea cierto."
 - **Fix:** For a form that is both, require the subjuntivo when it follows que, cuando, aunque, ojalá, quizá(s) or para que (or when the English is no command), and the imperativo when the token starts a clause and `is_command(en)` holds.
-- *found by 2 reviewers*
 
 #### LEARN-13 · Medium · Missing the check after 'Ya me la sé' leaves the word 'conocida' and not due for 30 days
 
@@ -653,14 +787,14 @@ The desktop window runs the same screens under a strict policy (scripts only fro
 
 STATUS accepts '0 palabras' after a first session, but it lasts far longer, and Home does not show the number of words met (wordsLearning is used nowhere in the UI).  
 **Fix:** Show 'N aprendiendo · M conocidas' on Inicio, and use 'has visto' rather than 'conoces' where words met are counted.  
-`src/routes/+page.svelte:109`, `src/lib/tenses.ts:84-92` +3 · *found by 4 reviewers*
+`src/routes/+page.svelte:109`, `src/lib/tenses.ts:84-92` +3
 
 #### LEARN-21 · Low · The level names run out after 4,500 XP: a daily player is 'Bilingüe' and then 'Leyenda' within a month while the same header says MCER A1
 
 Every level costs 500 XP and there are ten names, so everything from level 9 is 'Leyenda' for good. A normal session gives 150-220 XP and a deep one about 470, nearly a level.  
 **Second check:** One figure is off: a deep session gives about 470 XP only with every answer right (measured 472-484). At 85% right it gave 230-390.  
 **Fix:** Let the cost of levels grow, add names, or tie the names to words known.  
-`crates/tilde-core/src/lib.rs:38-56`, `crates/tilde-app/src/session/score.rs:84-108` +1 · *found by 3 reviewers*
+`crates/tilde-core/src/lib.rs:38-56`, `crates/tilde-app/src/session/score.rs:84-108` +1
 
 #### LEARN-22 · Low · Only one grammar lesson and one story exist, so both sections are used up after a few minutes
 
@@ -668,38 +802,38 @@ Gramática and Historias are two of the eight navigation entries, but each holds
 **Second check:** There is one lesson and one story, as the docs say. But Gramática does not hold a single item and is not used up in minutes: it is also where the eight tenses open one by one, from 0 to 800 words, which is most of a year at one normal session a day.  
 **Also:** Grammar lessons and mini stories have one text each: no story for 500 or 1,200 words, and no lesson on a tense; There is only one story and one lesson, so Historias has nothing for anyone past the first level  
 **Fix:** Write lessons for the tenses first, since players open those, and the planned stories for 500 and 1,200 words.  
-`crates/tilde-app/lessons/ser-estar.txt`, `crates/tilde-app/stories/eres-tu-hijo.txt` +2 · *found by 3 reviewers, already noted in the docs*
+`crates/tilde-app/lessons/ser-estar.txt`, `crates/tilde-app/stories/eres-tu-hijo.txt` +2 · *already noted in the docs*
 
 #### LEARN-23 · Low · The badge 'Imparable' (25 right in a row) can only be earned in a deep session, and nothing says so
 
 The combo starts at 0 in every session, and every kind but the deep one has fewer than 25 answers: quick 10, normal 19, Solo repaso 20, Palabras difíciles 20, El/la 12, sidecar 12, lesson 10.  
 **Fix:** Carry the combo over between sessions, or say 'en una sesión profunda' in the description.  
-`crates/tilde-app/src/session/score.rs:110-116`, `crates/tilde-core/src/lib.rs:69` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/session/score.rs:110-116`, `crates/tilde-core/src/lib.rs:69` +1
 
 #### LEARN-24 · Low · Self-graded review cards pay more XP for a better claim: 'Fácil' 12, 'Bien' 10, 'Difícil' 7, 'Otra vez' 2 and a broken combo
 
 The card asks 'Sé honesto: tu memoria decide cuándo volver a verla', but the reward pulls the other way.  
 **Fix:** Give a review card the same XP for any grade, and leave its self-grade out of combo and accuracy.  
-`crates/tilde-app/src/session/score.rs:84-95`, `src/lib/components/rounds/ReviewCard.svelte:34-39` · *found by 2 reviewers*
+`crates/tilde-app/src/session/score.rs:84-95`, `src/lib/components/rounds/ReviewCard.svelte:34-39`
 
 #### LEARN-25 · Low · A due word often comes up twice in one session, as a review card that shows the answer and again as a match or game
 
 gen_mixed takes the due cards for review and also fills the games pool with the cards due soonest, which include the same ones. Nothing removes the overlap and the order is random.  
 **Second check:** The overlap is real: about 1.7 older words per normal session are graded twice, and in about half the cases the flip card comes first and gives the answer away.  
 **Fix:** Leave words chosen for review cards out of the games and match pools while there are others.  
-`crates/tilde-app/src/session/mod.rs:646-655, 695-722` · *found by 2 reviewers*
+`crates/tilde-app/src/session/mod.rs:646-655, 695-722`
 
 #### LEARN-26 · Low · With about 100 words met, some 40 % of build rounds are solved by the capital letter and the full stop
 
 Tiles keep the sentence's capital and final punctuation, and sentences at this stage have three or four words.  
 **Fix:** Lowercase the first tile (unless it is a name) and take the end punctuation off the tiles, or ask for at least four or five tiles. graded_as ignores both already.  
-`crates/tilde-app/src/session/rounds.rs:284-302`, `crates/tilde-app/src/session/mod.rs:298-314` · *found by 2 reviewers*
+`crates/tilde-app/src/session/rounds.rs:284-302`, `crates/tilde-app/src/session/mod.rs:298-314`
 
 #### LEARN-27 · Low · 26 of the 1,092 set phrases said to be asked about can never come up, among them "en voz baja", "hora punta" and "hacer las maletas"
 
 A phrase opens only once one of its sentences is readable. For 26 phrases the only sentence found has a token nobody can explain, so they stay closed even to a player who knows every word.  
 **Fix:** In `shows`, let "one's" and "someone" match any possessive or pronoun.  
-`crates/tilde-app/src/reading.rs:736-738`, `crates/tilde-app/src/phrases.rs:184-200` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/reading.rs:736-738`, `crates/tilde-app/src/phrases.rs:184-200` +1
 
 #### LEARN-28 · Low · A right answer on a word marked as known brings its review 60 days closer
 
@@ -742,7 +876,7 @@ The gloss is on screen from the start. For tercera, cuarta, quinta, sexta and sa
 
 #### LEARN-34 · Low · The bare text of one set phrase is used as an example sentence for another
 
-`find_uses` skips a phrase's own text row but not the text rows of other phrases. "descansar en paz" gets the "sentence" "descanse en paz | rest in peace", and "querer decir" gets "quiero decir | I mean".  
+`find_uses` skips a phrase's own text row but not the text rows of other phrases.  
 **Second check:** The mechanism, the two cases and the fix are right, but "rarely" understates it. Only two phrases are affected, but for them the fragment is a common pick: about 30-40% of cards and gaps for "querer decir" (one of the commonest phrases, id 26) for a player with 200-300 words, and about half of the cards and gaps for "descansar en paz" at every size where it is open.  
 **Fix:** Skip rows that are any phrase's `text`.  
 `crates/tilde-app/src/reading.rs:457-478`
@@ -842,7 +976,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** On a desktop with a US/UK layout, common answers the player knows are graded as lapses. A tense check forgives only one miss of five, so the pretérito or futuro check can be impossible to pass. The only escape is 'No ha sido culpa mía' each time.
 - **Shown by:** Playwright on /play: Write answer 'año', typed 'ano' -> submit correct=false. Dictation 'El niño come.', typed 'el nino come' -> correct=false. Conjugation 'habló' typed 'hablo' and 'hablará' typed 'hablara' -> correct=false. content.db, 94 of the 100 commonest verbs that are asked: the unaccented spelling is another form for 38 of 94 in pretérito yo and él, and 48 of 94 in futuro tú and él. 27 words in the top 1,500 contain ñ (año, señor, niño, mañana, pequeño...), and 2,105 of 50,408 sentences of 40 characters or fewer do. No accent helper exists anywhere in src (grep).
 - **Fix:** Show a small row of insert buttons (ñ á é í ó ú ü) under the three inputs on devices with a keyboard, or accept sequences such as n~ and a'. Until then, treat n for ñ in Write and Dictation as a shown slip, like a missing accent.
-- *found by 2 reviewers*
 
 #### PLAY-02 · Medium · An answer whose submit fails is dropped for good: the flow never resends it, although the backend allows it and the docs promise it
 
@@ -851,7 +984,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** Reviews are lost on every network hiccup of the web version. A lesson or check played perfectly is not credited, and the player gets no explanation.
 - **Shown by:** Playwright: played all ten questions of lesson ser-estar right, with only the first round_submit aborted (internetdisconnected).
 - **Fix:** Keep the failed RoundResult and resend it (with a short backoff, before the next submit and before finish). Only tell the player when it finally fails, and mark the dot as unsaved. Correct ARCHITECTURE lines 318-320 and 1019 if no retry is wanted.
-- *found by 7 reviewers*
 
 #### PLAY-03 · Medium · Digit shortcuts in play answer questions on Ctrl/Alt/Cmd+digit and on key auto-repeat; switching browser tabs with Ctrl+1 submits an answer
 
@@ -860,7 +992,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** A wrong answer is graded while the player is leaving the tab, which lowers the word's strength. The sidecar is meant to run next to a film, where this is most likely.
 - **Shown by:** Headed Chromium under Xvfb with a 'film' tab first and Tilde second, and a real xdotool Ctrl+1: the browser went to the film tab and Tilde sent round_submit {correct:false, given:'Son'} (screenshots before and after).
 - **Fix:** Give optionFromKey the event and return null for repeat, ctrlKey, altKey and metaKey, as choiceFromKey does, and use it in the five places. Add those cases to tests/keys.test.ts.
-- *found by 6 reviewers*
 
 #### PLAY-04 · Medium · After answers fail to save, the session plays on and its last screen says 'Tus respuestas ya estaban guardadas'
 
@@ -871,7 +1002,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Second check:** True as written, but add that an error toast with the reason appears from the first failed answer and stays up ('Tilde se ha reiniciado y esta sesión se ha cortado...' or 'No se puede conectar con Tilde.'). So the player is not wholly uninformed; the end screen then contradicts it.
 - **Same root, also seen as:** The end screen says "Tus respuestas ya estaban guardadas" when none of them were; A session cut off by an update plays on to its end, then claims 'Tus respuestas ya estaban guardadas'; After the server restarts mid-session, the last screen says 'Tus respuestas ya estaban guardadas' although the later answers were refused; After an update cuts a session off, the page goes on asking all its remaining rounds; After an outage the end-of-session screen says "Tus respuestas ya estaban guardadas" when most of them were not
 - **Fix:** Treat 'session cut' as the end of the session at once. For network errors keep unsent answers and retry them. Show the 'ya estaban guardadas' text only if every submit succeeded, otherwise say how many were not saved.
-- *found by 5 reviewers*
 
 #### PLAY-05 · Medium · Modo secundario ends after 12 questions and can only be left, though it is meant to run beside a film without the mouse
 
@@ -881,7 +1011,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Shown by:** Played it by keyboard in Chromium: '¡Hecho!' after 12 rounds. Enter, Space, 1 and R then did nothing and the page stayed. /play has '🔁 Otra', the sidecar does not.
 - **Second check:** Stands as written. For precision: rounds wait for an answer, so 'a minute or two' is the length at a steady pace; somebody who answers now and then gets longer out of one batch. The fix is right.
 - **Fix:** Load the next batch when one runs out until the player leaves, or make Enter on the final screen start another.
-- *found by 3 reviewers*
 
 #### PLAY-06 · Medium · A response cut off mid-body, or a 200 that is not JSON, is treated as a successful null: endless 'Preparando la mesa…', placement quiz for an existing player, silent loss of answers
 
@@ -890,7 +1019,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** Contradicts the stated purpose of invoke() ('fails after a while instead of leaving a spinner up forever').
 - **Shown by:** Proxy that sends half of the body and closes the socket, with the real built UI in Chromium. session_start truncated: still 'Preparando la mesa…' after 36 s, no toast. placement_status truncated on a 120-word profile: URL became /placement. profile_get truncated: Home blank.
 - **Fix:** In httpInvoke read the text and JSON.parse it. If the read or the parse fails, throw 'No se puede conectar con Tilde.' whatever the status is. In start(), treat a missing session as a failure.
-- *found by 3 reviewers*
 
 #### PLAY-07 · Medium · In Modo secundario, Enter on an empty dictation box counts as a wrong answer
 
@@ -899,7 +1027,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** In the mode made for playing by keyboard with half an eye on a film, a stray Enter lowers the word's memory and ends the dictation unheard.
 - **Shown by:** Played /sidecar up to a listen_type round and pressed Enter at once: round_submit was sent with given "", correct false, wordCorrect false, durationMs 291, and the answer was shown.
 - **Fix:** Return from answerTyped() when typed.trim() is empty, as ListenType.svelte does.
-- *found by 2 reviewers*
 
 #### PLAY-08 · Medium · Clicking 🔊 in a dictation takes the focus out of the answer box, so further typing and Enter are lost
 
@@ -908,7 +1035,6 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 - **Effect:** Every mouse replay interrupts the answer: the player has to click back into the box each time, or finds words missing.
 - **Shown by:** Playwright: typed 'man', clicked 🔊, typed 'ana hablo' -> input value still 'man', one extra tts request from the space; Enter -> 0 submits. activeElement was BUTTON[Reproducir audio de nuevo].
 - **Fix:** In play(), when called from the button, put the focus back with input?.focus(), and preventDefault on the button's pointerdown so that the phone keyboard stays up.
-- *found by 2 reviewers*
 
 #### PLAY-09 · Medium · Build round: pressing Enter on a focused tile a second time, or holding it, submits the unfinished sentence as a miss
 
@@ -920,52 +1046,52 @@ Explorar shows the shared meaning beside each group of synonyms; tricky.rs drops
 
 #### PLAY-10 · Low · On a phone the error toast covers 'Seguir' and stays until it is dismissed
 
-When an answer can't be saved, the toast sits at the bottom of the window, on top of the held panel or the '¡Lo tengo!' button, and has no timeout. Its most prominent button, 'Recargar', ends the session.  
+When an answer can't be saved, the toast sits at the bottom of the window, on top of the held panel or the '¡Lo tengo!' button, and has no timeout.  
 **Fix:** Show errors at the top while in a session, or let them go after a few seconds, and offer to retry rather than reload.  
-`src/routes/+layout.svelte:287-303`, `src/lib/components/Held.svelte:81-90` · *found by 5 reviewers*
+`src/routes/+layout.svelte:287-303`, `src/lib/components/Held.svelte:81-90`
 
 #### PLAY-11 · Low · Conjugation still shakes the input itself, so in the desktop app (WebKit) a missed answer slips down in its box
 
 Write and ListenType wrap the input and shake the wrapper, with the comment 'WebKit moves the text of an animated input down'. Conjugation has anim-shake on the input and still has the bug.  
 **Fix:** Use the same wrapper div with class:anim-shake as Write.  
-`src/lib/components/rounds/Conjugation.svelte:79-84`, `src/lib/components/rounds/Write.svelte:74-75` +1 · *found by 4 reviewers*
+`src/lib/components/rounds/Conjugation.svelte:79-84`, `src/lib/components/rounds/Write.svelte:74-75` +1
 
 #### PLAY-12 · Low · Conjugation marks 'yo hablo' wrong where 'hablo' is expected
 
-Write forgives a leading article (gradeWord), but gradeForm does not forgive the subject pronoun of the very person that was asked. Typing the pronoun with the form, as in every conjugation table, is a miss.  
+Write forgives a leading article (gradeWord), but gradeForm does not forgive the subject pronoun of the very person that was asked.  
 **Fix:** Strip a leading yo/tú/él/ella/usted/nosotros/... that matches round.person before grading.  
-`src/lib/grading.ts:65-68`, `src/lib/components/rounds/Conjugation.svelte:29-40` · *found by 3 reviewers*
+`src/lib/grading.ts:65-68`, `src/lib/components/rounds/Conjugation.svelte:29-40`
 
 #### PLAY-13 · Low · After an update, the automatic reload can throw away the session the player has just started
 
-newest.ts says to call loadNewest only where nothing is under way that a reload would end. But the layout calls it after every navigation, /play included, and again() calls it right after starting a new run.  
+newest.ts says to call loadNewest only where nothing is under way that a reload would end.  
 **Fix:** Check the version in beforeNavigate or before starting the session, and skip the reload once a round has been answered.  
-`src/routes/+layout.svelte:19-21`, `src/routes/play/+page.svelte:16-21` +1 · *found by 3 reviewers*
+`src/routes/+layout.svelte:19-21`, `src/routes/play/+page.svelte:16-21` +1
 
 #### PLAY-14 · Low · After 'Salir' the round stays on screen and playable until the server answers, and those answers are discarded
 
-exitSession closes the dialog and awaits flow.exit() (the pending submit, then session_finish, up to 30 s each) before it navigates. Meanwhile the old round is still there without any sign of leaving.  
+exitSession closes the dialog and awaits flow.exit() (the pending submit, then session_finish, up to 30 s each) before it navigates.  
 **Fix:** Navigate at once and let the finish run in the background, as leave() already does, or show a 'Guardando…' state.  
-`src/routes/play/PlaySession.svelte:210-214`, `src/lib/sessionFlow.ts:544-556` · *found by 2 reviewers*
+`src/routes/play/PlaySession.svelte:210-214`, `src/lib/sessionFlow.ts:544-556`
 
 #### PLAY-15 · Low · Choice: the options that were neither chosen nor right don't fade after answering, because anim-pop overrides opacity-40
 
-Choice buttons carry anim-pop, whose fill mode `both` keeps opacity: 1 applied after it ends. An animation's value beats the opacity-40 utility, so the two irrelevant options stay fully bright.  
+Choice buttons carry anim-pop, whose fill mode `both` keeps opacity: 1 applied after it ends.  
 **Fix:** Use `backwards` instead of `both` for .anim-pop, or drop anim-pop once chosen !== null.  
-`src/lib/components/rounds/Choice.svelte:69-76`, `src/app.css:148-155` · *found by 2 reviewers*
+`src/lib/components/rounds/Choice.svelte:69-76`, `src/app.css:148-155`
 
 #### PLAY-16 · Low · On a phone the 'what happened?' reasons after 'No ha sido culpa mía' appear below the screen
 
 Held scrolls into view once, on mount. Pressing the undo replaces one button with a question and up to three buttons, which is taller, and nothing scrolls to them.  
 **Fix:** Scroll the panel into view again when view.undo becomes 'done'.  
-`src/lib/components/Held.svelte:34-41, 102-119` · *found by 2 reviewers*
+`src/lib/components/Held.svelte:34-41, 102-119`
 
 #### PLAY-17 · Low · At 940x620 the praise pill covers 'Comprobar' and 'Ya me la sé' of the next round
 
 The pill appears over the round that follows, at a fixed place near the bottom, where small windows have their buttons.  
 **Second check:** It does not happen after every right answer, only when the next round is a new-word card or a write round.  
 **Fix:** In a `short:` window show the pill in the top bar.  
-`src/routes/play/PlaySession.svelte:556-570` · *found by 2 reviewers*
+`src/routes/play/PlaySession.svelte:556-570`
 
 #### PLAY-18 · Low · Confetti moves per frame, not per second: on a 144 Hz screen it is gone in about half the time
 
@@ -1044,7 +1170,6 @@ The option buttons are not rebuilt for each round. After a miss made with the mo
 - **Shown by:** Each API command was answered with a 500 through page.route: "/" with stories_list failing -> main text is "~"; same for the other four; /grammar -> "🧩" …
 - **Same root, also seen as:** When a screen's first request fails, several screens load forever or state something false; Home, and every other command, waits at start for the sentence index, and Home stays blank if any of its five calls fails; Historias and a story show an empty page while loading, and after a failure; Historias and a story show a completely blank page while loading; Most screens have no failed state: a load error leaves an endless loader, or claims that there is nothing
 - **Fix:** Load the proposals on Home separately from profile and badges (Promise.allSettled or their own catch), and give each screen the failed state that stats/+page.svelte already has, with a retry button.
-- *found by 6 reviewers*
 
 #### SCR-02 · Medium · Unknown addresses and unreachable screens show SvelteKit's bare English "404 Not Found" / "500 Internal Error" with no way out
 
@@ -1053,7 +1178,6 @@ The option buttons are not rebuilt for each round. After a miss made with the mo
 - **Effect:** The commonest failure of the installed phone app (server not reachable) is reported in developer English on a blank page, against the project's rule that errors are sentences in Spanish for the player.
 - **Shown by:** Playwright: opened Home, killed tilde-server, clicked Gramática, Frases, Explorar. Each time main text = "500 | Internal Error" and the list of role=alert elements was empty (screenshot taken). /nope and /grammar/nope render "404 | Not Found".
 - **Fix:** Add src/routes/+error.svelte with a Spanish message per case (not found / can't reach Tilde), a "Reintentar" button that reloads and a link to Inicio.
-- *found by 5 reviewers*
 
 #### SCR-03 · Medium · Slow answers still navigate, reload or add history entries after the player has moved to another page
 
@@ -1063,7 +1187,6 @@ The option buttons are not rebuilt for each round. After a miss made with the mo
 - **Shown by:** Playwright with delayed answers. Salir, then Explorar: thrown to / when session_finish returned. Story opened, then Jugar: pulled out of the running session to /stories.
 - **Same root, also seen as:** A story that fails to load after the player has gone elsewhere pulls them back to the list; A word's card that arrives after leaving Explorar on a phone adds a dead history entry to the next screen
 - **Fix:** Set a `left` flag in onDestroy/beforeNavigate (as placement's submit already does) and return after each await when it is set. Disable leaving, or show an overlay, while a restore or reset runs.
-- *found by 3 reviewers*
 
 #### SCR-04 · Medium · Inicio keeps yesterday's numbers when the app is left open or brought back to the front on a later day
 
@@ -1072,7 +1195,6 @@ The option buttons are not rebuilt for each round. After a miss made with the mo
 - **Effect:** The one number that says whether to practise today is wrong at the moment it matters.
 - **Shown by:** Playwright against a live server with a movable clock. Evening: 'Solo repaso ... 0 repasos'. Clock moved 3 days on, visibilitychange and focus dispatched, 1.5 s wait: still '0 repasos'.
 - **Fix:** Call load() again when the document becomes visible or regains focus, at least if the data is older than a few minutes. Loading the profile alone is enough.
-- *found by 3 reviewers*
 
 #### SCR-05 · Medium · After the last story question is answered, "Terminar" appears outside the screen and nothing points to it
 
@@ -1108,106 +1230,106 @@ The option buttons are not rebuilt for each round. After a miss made with the mo
 
 #### SCR-09 · Low · 'Tu mezcla de juegos' computes its percentages over the six commonest kinds only and hides the rest
 
-stats_get cuts the mix to six kinds, and the page divides by the sum of what it received. A regular player has 9 to 11 kinds, so every percentage is too high and whole kinds vanish without a word.  
+stats_get cuts the mix to six kinds, and the page divides by the sum of what it received.  
 **Second check:** The defect is real, but the quoted figures come from the synthetic 'veteran' seed, whose round_log is a uniform random draw over eight kinds, so they do not show what a real player sees.  
 **Fix:** Send all kinds, or send the true total and add an 'Otros' row.  
-`crates/tilde-app/src/lib.rs:1390`, `src/routes/stats/+page.svelte:153-167` · *found by 5 reviewers*
+`crates/tilde-app/src/lib.rs:1390`, `src/routes/stats/+page.svelte:153-167`
 
 #### SCR-10 · Low · Any failure to load a lesson is shown as "No encuentro esta lección"
 
 The error handler of api.lesson() throws the error away and sets `missing`.  
 **Fix:** Show that screen only for the command's own "No existe la lección" error. Report anything else with reportError and offer a retry.  
-`src/routes/grammar/lesson/+page.svelte:22-27` · *found by 5 reviewers*
+`src/routes/grammar/lesson/+page.svelte:22-27`
 
 #### SCR-11 · Low · A second error in Ajustes disappears after a fraction of its six seconds
 
 showError starts a six-second timer without cancelling the one before it, so the first error's timer clears the second message. The 'Guardado' and 'Copiado' flashes are written the same way.  
 **Second check:** The copied flash is at lines 86-87, not 68-69 (those are the saved one). How long the second message lasts depends on the gap: six seconds minus the time since the first error.  
 **Fix:** Keep the timer id and clear it before starting a new one.  
-`src/routes/settings/+page.svelte:49-52, 68-69` · *found by 5 reviewers*
+`src/routes/settings/+page.svelte:49-52, 68-69`
 
 #### SCR-12 · Low · If the answer to "Terminar" is lost, the second try counts the story twice
 
 story_finish has nothing to tell a repeat of the same reading from a new one.  
 **Fix:** Send an id made once per reading and ignore a repeat of it, in memory as sessions do or in a column.  
-`crates/tilde-app/src/lib.rs:922-951`, `src/routes/stories/StoryReader.svelte:167-178` +1 · *found by 4 reviewers*
+`crates/tilde-app/src/lib.rs:922-951`, `src/routes/stories/StoryReader.svelte:167-178` +1
 
 #### SCR-13 · Low · One failed call in Ajustes silently drops every section that loads after it
 
 settings, ttsInfo, contentCredits, backupFolder and disputedList are awaited one after another in a single async function.  
 **Second check:** Not silent: the failed call raises the global 'Algo ha fallado' toast. What is true is that every section loading after it (credits, backup folder and restore list, 'Preguntas dudosas') is simply missing, and nothing on the page says so.  
 **Fix:** Request the five independently, each with its own catch.  
-`src/routes/settings/+page.svelte:39-47` · *found by 4 reviewers*
+`src/routes/settings/+page.svelte:39-47`
 
 #### SCR-14 · Low · One tap in Explorar wipes or overwrites a word's schedule, with no confirmation and no undo
 
 "↺ Reiniciar" deletes the word's card (stability, difficulty, reps, lapses) and the review dates of its article at the first tap.  
 **Fix:** Offer "Deshacer" for a few seconds after either (keep the previous card), or ask first when the card has reps; hide "Reiniciar" when there is no card.  
-`src/routes/explore/+page.svelte:143-162, 364-375`, `crates/tilde-app/src/deck.rs:227-248` · *found by 4 reviewers*
+`src/routes/explore/+page.svelte:143-162, 364-375`, `crates/tilde-app/src/deck.rs:227-248`
 
 #### SCR-15 · Low · Screens claim "nothing here" while their data is still loading, or when it failed
 
 Frases starts with an empty list and shows "Tu colección (0) · Aún no hay frases. ¡Importa tus primeros subtítulos arriba!" until sentences_list answers, and forever if it fails.  
 **Also:** Failed or slow loads show false or empty pages: 'Aún no hay frases', 'Nada por aquí', a blank Historias; Explorar and Frases say 'nothing here' while they are still loading  
 **Fix:** Keep sentences/results null until the first answer, show a loading line, and show the empty text only for an answer that is empty.  
-`src/routes/sentences/+page.svelte:161-167`, `src/routes/explore/+page.svelte:20, 164-169, 212-219` · *found by 3 reviewers*
+`src/routes/sentences/+page.svelte:161-167`, `src/routes/explore/+page.svelte:20, 164-169, 212-219`
 
 #### SCR-16 · Low · An exception while a screen is being drawn leaves its spinner up and says nothing
 
 The layout listens for unhandledrejection only. An error thrown while Svelte draws (a duplicate each key, a missing field) is a window "error" event, and there is no &lt;svelte:boundary>, so the player sees the loading picture for ever.  
 **Fix:** Add a "error" listener that calls reportError, and wrap {@render children()} in a &lt;svelte:boundary> with a Spanish failed snippet.  
-`src/routes/+layout.svelte:23-28, 246-255` · *found by 2 reviewers*
+`src/routes/+layout.svelte:23-28, 246-255`
 
 #### SCR-17 · Low · Two quick changes in Ajustes can store the older one
 
 Each click changes `settings` and sends the whole object in a request of its own. The requests aren't ordered and every answer overwrites the form.  
 **Fix:** Chain the saves (one in flight, the latest state sent after it), or number them as doSearch in Explorar does and ignore stale answers.  
-`src/routes/settings/+page.svelte:62-75, 191-194, 219-222 …` · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:62-75, 191-194, 219-222 …`
 
 #### SCR-18 · Low · Explorar finds nothing for a word typed with punctuation, an article, two spaces, a curly apostrophe or decomposed accents
 
-The query is looked for as one raw string with `instr`, while the tier check and `search_phrases` cut it into words. Anything that isn't in the lemma, form or gloss letter for letter finds no word.  
+The query is looked for as one raw string with `instr`, while the tier check and `search_phrases` cut it into words.  
 **Second check:** Only the word search is affected: `phrase_search` cuts the query into words, so "por favor!" still finds the phrase "por favor" and the screen is not empty for it.  
 **Also:** Explorar finds nothing for a noun typed with its article or with punctuation; Searching for decomposed (NFD) text finds nothing  
 **Fix:** Normalise the query first: NFC, curly to straight apostrophes, punctuation and repeated spaces out, and a leading article dropped when another word follows.  
-`crates/tilde-app/src/content.rs:125-209`, `crates/tilde-core/src/lib.rs:23-36` · *found by 2 reviewers*
+`crates/tilde-app/src/content.rs:125-209`, `crates/tilde-core/src/lib.rs:23-36`
 
 #### SCR-19 · Low · Explorar does not find words by an English meaning that has an accent: 'fiancé' lists only 'desafío' (defiance)
 
 The query is folded with search_key (é to e), but the SQL prefilter compares it with the unfolded gloss: instr(LOWER(gloss_en), 'fiance') > 0.  
 **Fix:** Store a folded gloss key beside lemma_key, or fold the gloss in Rust before filtering, and add ï, ç, ê, â to search_key.  
-`crates/tilde-app/src/content.rs:135-137, 195` · *found by 2 reviewers*
+`crates/tilde-app/src/content.rs:135-137, 195`
 
 #### SCR-20 · Low · Explorar never shows that a word is Latin American or vulgar, although the database flags it
 
 The app teaches the Spanish of Spain and keeps words flagged latam or vulgar out of lessons. Explorar lists them like any other word, with no label and with a 'Marcar como conocida' button.  
 **Fix:** Add region and register to WordHit and WordCard and show a chip ('América', 'vulgar') in the list, on the card and in the story word panel.  
-`src/routes/explore/+page.svelte:230-256, 264-300`, `src/lib/contract.ts (WordHit has no region or register)` +1 · *found by 2 reviewers*
+`src/routes/explore/+page.svelte:230-256, 264-300`, `src/lib/contract.ts (WordHit has no region or register)` +1
 
 #### SCR-21 · Low · Explorar finds nothing for forms of several words such as 'he comido' or 'me doy cuenta'
 
 The box invites 'palabra o forma', but a query of more than one word is only compared with the dictionary spelling of set phrases and their English.  
 **Second check:** The symptom is right, but the description of the lookup is not. A query of several words is also run whole through the word search (lemmas, forms, English glosses), so 'de acuerdo' finds acuerdo and 'tener hambre' finds hambre through text in their glosses.  
 **Fix:** When nothing matches, look up the single tokens (participle to verb) and match phrases with their verb in any form, as ReadingIndex already does.  
-`crates/tilde-app/src/content.rs:435-457`, `src/routes/explore/+page.svelte:197` · *found by 2 reviewers*
+`crates/tilde-app/src/content.rs:435-457`, `src/routes/explore/+page.svelte:197`
 
 #### SCR-22 · Low · A late placement_status answer pulls a new player out of the screen or session they have already opened
 
 Home draws itself and only then asks for placement_status; when the answer is null it calls goto("/placement") without checking that the player is still on Home. /placement does the same the other way round (goto("/") for a finished placement).  
 **Fix:** Ask for placement_status together with the other calls, before anything is drawn, and ignore the answer once the page has been left (a flag set in onDestroy, as `left` in placement/+page.svelte).  
-`src/routes/+page.svelte:52-55`, `src/routes/placement/+page.svelte:30-36` · *found by 2 reviewers*
+`src/routes/+page.svelte:52-55`, `src/routes/placement/+page.svelte:30-36`
 
 #### SCR-23 · Low · Restoring or resetting progress gives no sign that it is under way and leaves the app usable meanwhile
 
 After "Restaurar" the dialog closes and nothing is shown until the server has finished: no busy text, nothing disabled. The player can press it again, or leave and start a session.  
 **Fix:** Show the overlay ("Restaurando…") as soon as the action is confirmed and take it down on an error; the same for the reset.  
-`src/routes/settings/+page.svelte:146-158, 160-170` · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:146-158, 160-170`
 
 #### SCR-24 · Low · '✓ en el mazo' appears for a mined sentence although nothing was added
 
 '+ Añadir al mazo' gives cards to the words of the sentence. The sentence itself is never shown in a session.  
 **Fix:** Return the words added and say so ('2 palabras nuevas en tu mazo' or 'ya tenías todas sus palabras'), and word the button for words.  
-`src/routes/sentences/+page.svelte:181-192`, `crates/tilde-app/src/lib.rs:1255-1308` · *found by 2 reviewers*
+`src/routes/sentences/+page.svelte:181-192`, `crates/tilde-app/src/lib.rs:1255-1308`
 
 #### SCR-25 · Low · The story parser accepts wrong files in silence, and the story tests don't catch it either
 
@@ -1245,7 +1367,7 @@ onWordKey looks only at e.key. With the focus on a word, Alt+← (the browser's 
 
 #### SCR-30 · Low · On a phone held sideways the word panel covers the word it explains
 
-The panel may take 55vh and sits above the nav bar, while a word keeps a 96 px scroll margin at the top for the sticky bar. On a low screen both don't fit, so the picked word stops underneath the panel.  
+The panel may take 55vh and sits above the nav bar, while a word keeps a 96 px scroll margin at the top for the sticky bar.  
 **Fix:** Limit the panel's height on low windows (for example 55vh minus the bars) and reduce the top margin there, or lay the panel out beside the text.  
 `src/routes/stories/StoryReader.svelte:189-192`, `src/routes/stories/WordPanel.svelte:57`
 
@@ -1326,14 +1448,14 @@ Gramática opens the pretérito perfecto second, and rounds ask for it whole ('h
 
 #### SCR-43 · Low · Searching Explorar in English finds a word under one spelling only: 'neighbor' misses vecino and barrio, 'colorful' finds nothing
 
-The search compares letters with the English gloss, and the glosses mix British and American spelling. 'neighbor' gets only vecindad, 'theatre' misses teatro, 'behaviour' misses comportamiento.  
+The search compares letters with the English gloss, and the glosses mix British and American spelling.  
 **Second check:** The fix needs care: english_forms.tsv is only read by the pipeline, so its pairs must be built into the database or the app, and some pairs are also different words (cheque/check, tyre/tire, programme/program) and should not be folded blindly.  
 **Fix:** Fold both spellings to one key, using the pairs already in english_forms.tsv.  
 `crates/tilde-app/src/content.rs:104-200`, `crates/tilde-pipeline/curation/english_forms.tsv:400-471`
 
 #### Info: harmless today
 
-- **SCR-44** "100% hacia el siguiente nivel" can be shown on a level that isn't finished. *Fix:* Use Math.floor, as knownPercent in stories.ts does. `src/routes/+page.svelte:98-104` · *found by 2 reviewers*
+- **SCR-44** "100% hacia el siguiente nivel" can be shown on a level that isn't finished. *Fix:* Use Math.floor, as knownPercent in stories.ts does. `src/routes/+page.svelte:98-104`
 - **SCR-45** Reading the same story again pays full XP every time, with no lower limit on time. *Fix:* Give less, or nothing, for a repeat on the same day or for a reading far shorter than the text allows, and shuffle the options. `crates/tilde-app/src/lib.rs:922-951`, `crates/tilde-app/src/stories.rs:135-138` +1
 - **SCR-46** The dotted underline of new words in a story is explained nowhere. At 80% known words or more, words without a card get a dotted orange underline. The instruction above the text speaks only of tapping words and EN. *Fix:* When marks are shown, add a sentence such as "Las palabras con puntos son nuevas para ti." `src/routes/stories/StoryReader.svelte:38-41, 191`
 - **SCR-47** In a story, 🔊 on a word says the dictionary form, never the word in the text. *Fix:* Offer the tapped form too when it differs from the lemma, for example a small 🔊 beside "«vuelve» viene de". `src/routes/stories/StoryReader.svelte:114-117`, `src/routes/stories/WordPanel.svelte:78-86`
@@ -1353,7 +1475,6 @@ The search compares letters with the English gloss, and the glosses mix British 
 - **Shown by:** Downloaded both archives; their sha256 match the pins. `find -name '*.dylib*'` finds only a .dSYM folder.
 - **Second check:** Not run on a Mac, but the missing libraries leave no way for it to start. STATUS.md:271 does say that Windows and macOS were never tried, while the README and the script offer macOS without that caveat.
 - **Fix:** Stop offering Piper on macOS (point to `brew install espeak-ng`), or pin an archive that also carries the libraries. End the script with a real synthesis test and fail loudly if it does not work.
-- *found by 4 reviewers*
 
 #### AUD-02 · Medium · Every clip of a session is inlined as uncompressed WAV in session_start: 1.8 MB before the first card of a deep session
 
@@ -1362,7 +1483,6 @@ The search compares letters with the English gloss, and the glosses mix British 
 - **Effect:** About 3 s of blank waiting at 5 Mbit/s over mobile data or a VPN, a setup SERVER.md recommends, and that data is spent again every session.
 - **Shown by:** Veteran profile with a warm cache: deep = 1,787,339 bytes, of which 1,776,608 are audio and only 1,159,928 unique; gzip would make it 701,459. review_only = 1.0 MB, standard = 0.9 MB.
 - **Fix:** Send only the first one or two rounds' audio inline and let the page fetch the rest one round ahead with tts_speak. Failing that, enable gzip on /api and send each distinct clip once.
-- *found by 3 reviewers*
 
 #### AUD-03 · Medium · The printed pronunciation is wrong for some common words and contradicts the voice
 
@@ -1372,7 +1492,6 @@ The search compares letters with the English gloss, and the glosses mix British 
 - **Shown by:** Found by the same comparison of all lemmas with the engine's phonemes. The voice says the Castilian form in these cases: bˈiðeo, tʃˈofeɾ, pixˈama, bakaθjˈones, finˈanθas, oɾmˈiɣa.
 - **Second check:** The main cause is a pipeline bug, not bad source rows. lexicon.rs:1062-1072 takes the IPA from the entry the meaning came from, which may be the singular (vacación) or another spelling (video, chofer, watt, cacto, doquiera). This also gives carnet /kaɾˈne/ and elixir /eˈliɡsiɾ/. So the first fix is to prefer the headword's own entry.
 - **Fix:** Correct these rows in curation, and have the pipeline reject an ipa that lacks the lemma's final -s or whose stress contradicts the written accent.
-- *found by 2 reviewers*
 
 #### AUD-04 · Medium · About 170 loanwords are spoken by Spanish spelling rules, contradicting the pronunciation printed on the same card
 
@@ -1404,20 +1523,20 @@ The search compares letters with the English gloss, and the glosses mix British 
 profile.ttsAvailable and story.audioAvailable exist, but only Home ('Hablar') and the story reader use them.  
 **Also:** With no speech engine the 🔊 buttons stay and do nothing, and Ajustes says "Motor: none · Voz: es"; Explorar shows speaker buttons that do nothing without a speech engine, although WordDetail.audioAvailable says so; Without a speech engine nothing tells the player: Ajustes shows 'Motor: none · Voz: es', and the 🔊 buttons do nothing; Without a speech engine, speaker buttons do nothing and the app never says that a voice can be installed; Example buttons of a lesson show 🔊 even when there is no voice, and then do nothing; When speech can't be made, the 🔊 buttons do nothing and say nothing  
 **Fix:** Hide 🔊 when no engine is available, as StoryReader does, and in Ajustes say 'Sin voz' with one line on how to install one.  
-`src/routes/explore/+page.svelte:219-229, 277-285`, `src/routes/sentences/+page.svelte:171-178` +7 · *found by 7 reviewers*
+`src/routes/explore/+page.svelte:219-229, 277-285`, `src/routes/sentences/+page.svelte:171-178` +7
 
 #### AUD-08 · Low · Speech synthesis has no limit, no sharing and no cancelling: abandoned sessions keep running Piper and the first clip is made twice
 
 Each session start spawns a thread that synthesises all its texts, also after the session is left or the page reloaded.  
 **Also:** Every session leaves a background thread that synthesises all its clips, even after the session was left; Each session start launches its own speech thread; abandoned sessions keep synthesising in parallel; No sharing or limit of running syntheses: the first clip of a session is made twice, and every tap starts another process; The first clip of a session is synthesised twice at the same time  
 **Fix:** One synthesis worker with a queue in Tts: on-demand texts first, a map of texts in progress that later callers wait on, and a cancel flag per session.  
-`crates/tilde-app/src/lib.rs:237-245`, `crates/tilde-app/src/tts.rs:158-228` · *found by 5 reviewers*
+`crates/tilde-app/src/lib.rs:237-245`, `crates/tilde-app/src/tts.rs:158-228`
 
 #### AUD-09 · Low · 🔊 in Explorar, Frases and grammar lessons bypasses the clip player: late speech plays over other pages and out of order
 
 api.speak() awaits tts_speak and then calls startClip() directly. It has no generation counter and nobody ever stops it, unlike clipPlayer.ts.  
 **Fix:** Drop api.speak and call playRoundAudio(null, text) from these pages, and call stopAudio() in the layout's beforeNavigate.  
-`src/lib/api.ts:202-205`, `src/routes/explore/+page.svelte:226, 281` +2 · *found by 5 reviewers*
+`src/lib/api.ts:202-205`, `src/routes/explore/+page.svelte:226, 281` +2
 
 #### AUD-10 · Low · setup-tts.sh takes any executable at piper/piper for an installed engine: half-copied, old or without its config
 
@@ -1425,97 +1544,97 @@ The engine is skipped if piper/piper is executable. `mv` from the temp folder is
 **Second check:** The header promises this only for 'a failed or tampered download'. What breaks it is the move into place after a good download.  
 **Also:** A full disk or an interruption while setup-tts.sh moves Piper into place leaves a half-installed engine that no later run repairs; An installed Piper is never replaced or repaired: a new pin, a half-copied folder and a wrong voice config all count as "already present"; setup-tts.sh never replaces an installed Piper or a changed voice config, so moving the pins has no effect on existing installs  
 **Fix:** Unpack inside $BASE and rename the folder in one step, write a marker file with the archive's sha256 last and compare it on each run, and check the config's checksum too.  
-`scripts/setup-tts.sh:6-8, 54-63, 65-71`, `deploy/tilde-update:103` · *found by 4 reviewers*
+`scripts/setup-tts.sh:6-8, 54-63, 65-71`, `deploy/tilde-update:103`
 
 #### AUD-11 · Low · Two failed or slow clips switch the whole process to the robotic voice until it is restarted
 
 piper_failures only goes back to 0 on a Piper success, and once it reaches 2 Piper is never tried again, so the state is permanent.  
 **Second check:** Skipping Piper 'for the rest of the run' is a documented decision (ARCHITECTURE.md:672). What goes beyond it is that causes outside Piper count as strikes, and that clips Piper already made are ignored afterwards.  
 **Fix:** Make the strike expire (try Piper again after a few minutes), count only failures of Piper itself, and serve an existing Piper wav whatever the strike state.  
-`crates/tilde-app/src/tts.rs:18-20, 114-118, 179-182 …` · *found by 3 reviewers*
+`crates/tilde-app/src/tts.rs:18-20, 114-118, 179-182 …`
 
 #### AUD-12 · Low · The speech cache grows without limit on the disk that holds the progress
 
 Clips are uncompressed 22 kHz wavs and are never deleted: only .tmp leftovers are swept. Clips of the engine no longer in use stay as well.  
 **Second check:** The 8 GB is a theoretical ceiling, because only sentences the player can read, or taps on, are ever spoken.  
 **Fix:** Cap the folder (say 500 MB, least recently used first) in the start-up sweep and mention it in SERVER.md.  
-`crates/tilde-app/src/tts.rs:206-227`, `crates/tilde-app/src/backup.rs:514-518` +1 · *found by 3 reviewers*
+`crates/tilde-app/src/tts.rs:206-227`, `crates/tilde-app/src/backup.rs:514-518` +1
 
 #### AUD-13 · Low · After speaking, your own recording is held back until Tilde's voice has arrived, for up to 30 s
 
 read() awaits voiceReady before decoding the recording. If tts_speak is slow, the player sees 'Un momento…' with a disabled button and no skip until it answers or the 30 s call limit passes (the server allows Piper 10 s and then espeak-ng 10 s).  
 **Fix:** Wait for the voice a second or two at most (Promise.race), then show and play the own recording alone and add Tilde's row when it arrives.  
-`src/lib/components/rounds/Speak.svelte:63-81`, `src/lib/api.ts:45` · *found by 3 reviewers*
+`src/lib/components/rounds/Speak.svelte:63-81`, `src/lib/api.ts:45`
 
 #### AUD-14 · Low · Dictation's only replay key, Ctrl+Space, is taken by macOS for switching keyboard layouts
 
-On a Mac with two input sources, Ctrl+Space is by default 'Select the previous input source', and some Linux input methods (fcitx) use it as well. The system takes the key, so the page never sees it.  
+On a Mac with two input sources, Ctrl+Space is by default 'Select the previous input source', and some Linux input methods (fcitx) use it as well.  
 **Fix:** Accept a second shortcut (for example Ctrl+Enter, or Tab on an empty box) and show that one on macOS.  
-`src/lib/components/rounds/ListenType.svelte:55-61`, `src/routes/sidecar/+page.svelte:146-152` · *found by 3 reviewers*
+`src/lib/components/rounds/ListenType.svelte:55-61`, `src/routes/sidecar/+page.svelte:146-152`
 
 #### AUD-15 · Low · A truncated or empty clip counts as good and is cached for ever
 
-The only check on a clip is is_silent_wav: starts with 'RIFF' and is under 2,249 bytes. (1) On a full disk both Piper and espeak-ng exit 0 with a cut-off file, which is renamed into the cache.  
+The only check on a clip is is_silent_wav: starts with 'RIFF' and is under 2,249 bytes.  
 **Second check:** A power cut is not needed for the 0-byte case: a completely full disk already produces it.  
 **Fix:** Before renaming, check that the RIFF and data sizes match the file length, that it isn't all zeros, and sync_all() it.  
-`crates/tilde-app/src/tts.rs:206-227, 230-243`, `docs/ARCHITECTURE.md:673-675` · *found by 2 reviewers*
+`crates/tilde-app/src/tts.rs:206-227, 230-243`, `docs/ARCHITECTURE.md:673-675`
 
 #### AUD-16 · Low · Cache hits reset Piper's failure count, so a hung Piper costs 10 seconds for every new word
 
 speak() sets piper_failures to 0 whenever cached_or_make returns audio, even when it was read from the cache and Piper never ran.  
 **Second check:** speak() does reset the strike count on a cache hit, but the safeguard still works in sessions.  
 **Fix:** Reset the count only when synth() itself ran and succeeded. Add a test that mixes cached and new texts.  
-`crates/tilde-app/src/tts.rs:163-178, 206-227`, `docs/ARCHITECTURE.md:672` · *found by 2 reviewers*
+`crates/tilde-app/src/tts.rs:163-178, 206-227`, `docs/ARCHITECTURE.md:672`
 
 #### AUD-17 · Low · A broken espeak-ng still counts as an available voice, so listening rounds without sound are dealt
 
 available() asks only whether an espeak-ng file exists. Failures of espeak-ng are never counted, so with a broken one (missing data files, wrong architecture) the session still has 'Escucha y elige' and dictations.  
 **Second check:** The 20 s wait applies only to about the first two clips. After two strikes Piper is skipped, and each new clip then waits 10 s for espeak-ng alone.  
 **Fix:** Count espeak-ng failures as well and make available() false when both engines are out.  
-`crates/tilde-app/src/tts.rs:139-141, 184-193`, `crates/tilde-app/src/session/rounds.rs:115-118, 141-143` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/tts.rs:139-141, 184-193`, `crates/tilde-app/src/session/rounds.rs:115-118, 141-143` +1
 
 #### AUD-18 · Low · Speech failures leave no trace of their cause
 
 The engines' stderr goes to /dev/null and run() returns only true or false. A missing library, a full disk, a timeout and a wrong architecture all end in 'piper failed 2 times in a row'.  
 **Fix:** Capture the last line of stderr and the exit status or 'timed out', log it with each strike and for espeak-ng, and log at start-up which engine was found and what was missing.  
-`crates/tilde-app/src/tts.rs:179-182, 247-255, 73-80` · *found by 2 reviewers*
+`crates/tilde-app/src/tts.rs:179-182, 247-255, 73-80`
 
 #### AUD-19 · Low · 'Denied' message sends players of the installed app to an address bar that it does not have
 
-Every NotAllowedError says 'Puedes cambiarlo junto a la dirección de la página'. In Tilde installed on a phone (docs/SERVER.md recommends it, 'without the browser's bars') there is no address.  
+Every NotAllowedError says 'Puedes cambiarlo junto a la dirección de la página'.  
 **Fix:** Use a second wording when matchMedia('(display-mode: standalone)') matches ('en los ajustes del teléfono'), and when permissions.query still says 'prompt' say 'Toca otra vez y acepta'.  
-`src/lib/components/rounds/Speak.svelte:41-44`, `src/lib/recorder.ts:64-68` · *found by 2 reviewers*
+`src/lib/components/rounds/Speak.svelte:41-44`, `src/lib/recorder.ts:64-68`
 
 #### AUD-20 · Low · tts_speak accepts text of any length: 20 kB makes one Piper process use 8.5 GB of memory and leaves a 53 MB file in the cache
 
-Nothing limits the text of tts_speak except the server's 256 MB body limit, which exists for restores. Piper synthesises a text without full stops as one utterance, so memory grows with its length.  
+Nothing limits the text of tts_speak except the server's 256 MB body limit, which exists for restores.  
 **Second check:** Nothing in the app sends such text, so it takes a hand-made request. With a password set, only the owner can send one.  
 **Fix:** Refuse or cut text above about 500 characters in tts_speak, give /api/tts_speak a small body limit, and consider MemoryMax in tilde.service.  
-`crates/tilde-app/src/lib.rs:1104-1106`, `crates/tilde-app/src/tts.rs:158-194` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/lib.rs:1104-1106`, `crates/tilde-app/src/tts.rs:158-194` +1
 
 #### AUD-21 · Low · A failed Piper download is not retried until master has a new commit
 
 setup-tts.sh runs only when there is a new version to install. If the voice can't be downloaded at the first install, the following nights end at 'Tilde is on the newest version' before reaching it.  
 **Fix:** Run setup-tts.sh before the 'nothing new' return when $ROOT/tts is incomplete, and restart Tilde if it installed something.  
-`deploy/tilde-update:77-81, 103-104` · *found by 2 reviewers*
+`deploy/tilde-update:77-81, 103-104`
 
 #### AUD-22 · Low · Modo secundario asks the server again for a clip that the round already carries
 
-For a choice round with a Spanish prompt it calls playRoundAudio(null, r.prompt), although choice_round has put the same word's audio in r.audioBase64. The other two branches use the audio they were given.  
+For a choice round with a Spanish prompt it calls playRoundAudio(null, r.prompt), although choice_round has put the same word's audio in r.audioBase64.  
 **Fix:** Pass r.audioBase64 instead of null.  
-`src/routes/sidecar/+page.svelte:85` · *found by 2 reviewers*
+`src/routes/sidecar/+page.svelte:85`
 
 #### AUD-23 · Low · Speech for an answered round still plays during the next round when that one has no audio of its own
 
 clipPlayer only invalidates speech on its way when something else plays or stop() is called. Moving to the next round does neither.  
 **Fix:** When view.idx changes (or the phase becomes done), cancel speech that has not started yet, for example with a player.cancelPending() that bumps the generation without cutting a clip already playing.  
-`src/routes/play/PlaySession.svelte:165-168`, `src/lib/clipPlayer.ts:64-75` +3 · *found by 2 reviewers*
+`src/routes/play/PlaySession.svelte:165-168`, `src/lib/clipPlayer.ts:64-75` +3
 
 #### AUD-24 · Low · Nothing keeps the phone's screen on while a story is read aloud
 
 Reading a story is hands-free and follows the text on screen, but no Screen Wake Lock is requested, and audio alone does not stop a phone from locking.  
 **Fix:** Take navigator.wakeLock.request('screen') while `heard !== null` where it exists, and release it in hush().  
-`src/routes/stories/StoryReader.svelte:102-107`, `src/lib/readAloud.ts:62-71` · *found by 2 reviewers*
+`src/routes/stories/StoryReader.svelte:102-107`, `src/lib/readAloud.ts:62-71`
 
 #### AUD-25 · Low · Piper says the one-letter words 'y' and 'a' as 60-90 ms blips that start at full signal
 
@@ -1597,15 +1716,15 @@ SPOKEN_ANSWER_REVEAL_MS is described as 'Time to hear the word or phrase', but i
 
 #### AUD-37 · Low · setup-tts.sh picks the engine by the kernel, so a 32-bit system on a 64-bit kernel gets a Piper that cannot start
 
-The script chooses the download from `uname -m`, which describes the kernel. 32-bit Raspberry Pi OS on a Pi 4 or 5 normally runs a 64-bit kernel, and so does any 32-bit container on a 64-bit host.  
+The script chooses the download from `uname -m`, which describes the kernel.  
 **Fix:** Check the userland, for example with `getconf LONG_BIT`, and use the armv7l package when it says 32.  
 `scripts/setup-tts.sh:17-29, 71`
 
 #### Info: harmless today
 
-- **AUD-38** Sessions kept in memory hold every round's audio for up to six hours after they are abandoned. *Fix:* Remove audio_base64 from the copy kept in Session. `crates/tilde-app/src/lib.rs:248-272`, `crates/tilde-app/src/session/mod.rs:131-137` · *found by 2 reviewers*
-- **AUD-39** The 10-second timeout doesn't cover handing the text over: a hung engine with more than 64 kB of text blocks for good. *Fix:* Limit the text length, or write stdin from a second thread and start the clock before writing. `crates/tilde-app/src/tts.rs:256-261`, `docs/ARCHITECTURE.md:671` · *found by 2 reviewers*
-- **AUD-40** Combo pitch in sfx.correct and the exported sfxEnabled() are not used by the app. *Fix:* Pass the running combo from the flow, or rename the parameter to what Match uses it for. Drop sfxEnabled or mark it as for tests. `src/lib/sfx.ts:26-28, 102-109` · *found by 2 reviewers*
+- **AUD-38** Sessions kept in memory hold every round's audio for up to six hours after they are abandoned. *Fix:* Remove audio_base64 from the copy kept in Session. `crates/tilde-app/src/lib.rs:248-272`, `crates/tilde-app/src/session/mod.rs:131-137`
+- **AUD-39** The 10-second timeout doesn't cover handing the text over: a hung engine with more than 64 kB of text blocks for good. *Fix:* Limit the text length, or write stdin from a second thread and start the clock before writing. `crates/tilde-app/src/tts.rs:256-261`, `docs/ARCHITECTURE.md:671`
+- **AUD-40** Combo pitch in sfx.correct and the exported sfxEnabled() are not used by the app. *Fix:* Pass the running combo from the flow, or rename the parameter to what Match uses it for. Drop sfxEnabled or mark it as for tests. `src/lib/sfx.ts:26-28, 102-109`
 - **AUD-41** Clips differ by up to 12 dB in loudness, because Piper scales each one to its own peak. *Fix:* Scale clips to a common RMS with a peak limit before caching them. voice.ts already does something similar for the player's recordings. `crates/tilde-app/src/tts.rs:163-174`
 - **AUD-42** The player's recording stays loaded in the shared audio element after the round. *Fix:* In Speak's onDestroy (or in player.stop) set src to '' or to a silent clip on the same element. It stays unlocked on an iPhone. `src/lib/speaker.ts:20-47`, `src/lib/components/rounds/Speak.svelte:173-176` +1
 - **AUD-43** The sound-effects AudioContext is never suspended after the first click. *Fix:* Call ctx.suspend() a few seconds after the last scheduled tone. audioCtx() already resumes on the next one. `src/lib/sfx.ts:6-21`
@@ -1621,7 +1740,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** Read each component: one playRoundAudio call for the word, in onMount, and no other caller; the key handlers of NewWord and ReviewCard treat Space as "¡Lo tengo!" and as turning.
 - **Second check:** The defect is real and touches every player on every new word, so I rate it medium. The fix needs changing: it is five components (NewWord, NewPhrase, TrickyWord with one word, ReviewCard, Choice with a Spanish prompt), not four. On ReviewCard the whole card is a &lt;button>, so the 🔊 cannot go inside it and has to sit beside or below the card.
 - **Fix:** Add a 🔊 button beside the word in these four rounds (as in TrickyWord's two-word card) and correct STATUS.md.
-- *found by 5 reviewers*
 
 #### A11Y-02 · Medium · English glosses, options, examples and translations have no lang="en" in a page marked Spanish
 
@@ -1632,7 +1750,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Second check:** One more place: the aria-label={round.en} at ReviewCard.svelte:67. The fix must follow the data, as it says: in 'Español primero' many of these same slots hold Spanish definitions.
 - **Same root, also seen as:** English text in Explorar, the placement quiz and the credits isn't marked as English; English text in the rounds isn't marked lang="en", so it is read out with a Spanish voice; English texts in the buttons of Gramática are not marked as English
 - **Fix:** Wrap these in a small component or helper that sets lang from the data (`promptLang`, `definitionLang`, and whether glossText fell back to English).
-- *found by 4 reviewers*
 
 #### A11Y-03 · Medium · Every page has the title "Tilde · Aprende español", so tabs and history look alike and SvelteKit's route announcer stays silent
 
@@ -1642,7 +1759,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** route.js navigated by keyboard through Explorar, Gramática, Historias, Frases, Estadísticas and Ajustes and watched #svelte-announcer.
 - **Second check:** 'Or where they are' is a little strong: the active nav link has aria-current=page, so a user who looks for it can find out. On the fix: every route needs a title, since a route without one keeps the previous route's.
 - **Fix:** Add a title per route, e.g. `<svelte:head><title>Explorar · Tilde</title></svelte:head>`, with the story's or lesson's name where there is one. The announcer then works by itself.
-- *found by 4 reviewers*
 
 #### A11Y-04 · Medium · The statistics charts give no numbers, neither on screen nor to a screen reader
 
@@ -1652,7 +1768,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** Read the page and its accessibility tree: each chart is one image node with that generic name. A search of the page finds no value printed for these three series, unlike "Precisión total" and the game mix, which do print percentages.
 - **Second check:** True as written. For context, the current totals (minutes, XP, words known) are printed on Inicio, so what is missing is the weekly values and the trend, not every number.
 - **Fix:** Print the value over each bar and over the latest point, and put the series into the aria-label or a visually hidden table ("esta semana 34 min, la anterior 20…").
-- *found by 4 reviewers*
 
 #### A11Y-05 · Medium · With the keyboard, the panel of a looked-up word is 59 Tab presses away from the word
 
@@ -1663,7 +1778,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Second check:** True as written, with two details. The 59 is for a word in the first sentence; later words need fewer. Of the two fixes, only moving the focus is safe. Rendering the panel right after the sentence would break it: the article is a `.card`, whose backdrop-filter (app.css:122) makes it the containing block of the fixed panel, so the panel would no longer sit at the foot of the screen.
 - **Same root, also seen as:** In a story, a looked-up word's meaning opens at the end of the page: up to 59 Tabs from the word, and closing it loses the place in the text
 - **Fix:** Move the focus to the panel when it is opened by a key, or render the panel right after the sentence. Give the focus back to the word on close, and set aria-expanded/aria-controls on the word.
-- *found by 2 reviewers*
 
 #### A11Y-06 · Medium · White text on coral has 2.2 to 2.7:1 contrast in error messages and on the delete and exit buttons
 
@@ -1672,7 +1786,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Effect:** The texts that say something failed, or that a button deletes everything, are the hardest in the app to read. Fails WCAG 1.4.3 (AA).
 - **Shown by:** axe color-contrast and pixel measurement: button text 2.69:1, error message 2.45:1, "Recargar" on the toast 2.23:1. Needed: 4.5:1 for these sizes.
 - **Fix:** Use `text-night-900` on coral, as the lime buttons already do, or a darker red such as rose-700 with white.
-- *found by 2 reviewers*
 
 #### A11Y-07 · Medium · Listening rounds cannot be turned off or skipped, so a deaf player has to guess and is graded for it
 
@@ -1682,7 +1795,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** 36 generated veteran sessions: audio-only rounds are 9 % of a quick session's rounds, 6 % of a normal one's and 5 % of a deep one's, and appear in 10, 11 and 12 of 12 sessions.
 - **Second check:** Two refinements. (1) "The only way to avoid them is a Tilde without any speech engine" is not quite right: "Solo repaso" (gen_reviews) deals only review cards, so it has no audio-only round. Every kind of session that teaches new words does have them.
 - **Fix:** Add a setting "Preguntas de escuchar" next to the speaking one, passed to session_start as canRecord is, and an "Ahora no puedo oír" button that uses the existing flow.skip().
-- *found by 2 reviewers*
 
 #### A11Y-08 · Medium · After a miss a screen reader is told "Sin prisa. Sigue cuando quieras" but never that the answer was wrong or what the right one is
 
@@ -1693,7 +1805,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Second check:** The core is right, but 'never ... what the right one is' and 'the sfx are the only hint' are too strong. (1) Choice that asks for the Spanish word, Write and Article say the right word aloud when the answer is given, right or wrong, whatever the sfx setting (Choice.svelte pick(), Write.svelte:46, Article.svelte:34; I saw the clip start after a miss).
 - **Same root, also seen as:** After an answer, right and wrong are told apart only by colour; a screen reader hears neither the result nor the right answer; In Choice, Cloze, the sidecar and the placement quiz, right and wrong are shown by red against green alone
 - **Fix:** Keep one permanent polite live region in PlaySession (and the sidecar) and write the outcome into it: "Correcto" or "No. Era: X". Or give Held a first line with the outcome and the right answer, so that it is part of what gets focus.
-- *found by 2 reviewers*
 
 #### A11Y-09 · Medium · The review card is named "Revelar significado", so its Spanish word is hidden from screen readers; once turned only the English is left
 
@@ -1703,7 +1814,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** Accessibility tree of a review card: before, button "Revelar significado"; after pressing Space, button "well; properly; willingly" [disabled], active element BODY. axe reports label-content-name-mismatch (WCAG 2.5.3) on this button in both states.
 - **Second check:** Precision only: in Chromium the text nodes (the word, the example) are still in the raw accessibility tree under the button. It is the button's name, which is what gets announced, that leaves them out.
 - **Fix:** Drop the aria-label. Show the card as normal content (word in a heading, meaning and example in a region that is focused on turning) with a separate "Ver significado" button.
-- *found by 2 reviewers*
 
 #### A11Y-10 · Medium · A new round, the end of the session and a new placement question appear without any announcement, with focus on &lt;body>
 
@@ -1713,7 +1823,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** kb.js, a session of 6 rounds: document.activeElement was BODY at the start of every round and on the summary screen, and the only live-region text was the praise pill and a badge toast.
 - **Second check:** Small precision: several rounds (listen, listen_type, new cards, review card, Spanish-to-English choice) play their audio when they appear, so there is sometimes an indirect cue. The question itself is still never announced.
 - **Fix:** Give each round's h1 tabindex=-1 and focus it (or `.round-box`, labelled by the h1) when `view.idx` changes and the round has no input of its own. Do the same for the summary's h1 and the placement question.
-- *found by 2 reviewers*
 
 #### A11Y-11 · Medium · Which setting, verb tense or Match tile is selected is shown by colour only and not exposed to assistive technology
 
@@ -1723,7 +1832,6 @@ The script chooses the download from `uname -m`, which describes the kernel. 32-
 - **Shown by:** Accessibility tree of Ajustes: the five option buttons have no pressed or checked property, while both switches report checked=true.
 - **Second check:** The contrast between a selected and an unselected settings button measures about 2.0:1 (rgb 124,58,237 against 57,51,92), not 1.85:1; still below 3:1. The label also goes from 60% to full white, which is again only colour. The fix is fine.
 - **Fix:** Use radio groups (or aria-pressed) in Ajustes, aria-pressed on the Match tiles, and aria-pressed or tabs for the tenses. Add a visible mark such as ✓.
-- *found by 2 reviewers*
 
 #### A11Y-12 · Low · Faded small text is under 4.5:1 across the app, down to 2.5:1
 
@@ -1731,7 +1839,7 @@ White at 30 to 50 % on the violet background, and coral on tinted coral, fall sh
 **Second check:** The proposed white/60 floor does not cover everything listed. NIVEL is already white at 90 % on the violet-fuchsia gradient, so it needs a darker background or larger text.  
 **Also:** Low-contrast text in the rounds, including the instruction 'Toca para revelar' and the IPA; Two small texts on the grammar pages fall short of the contrast minimum; The review card's grade buttons and the second line of the gradient buttons fail contrast  
 **Fix:** Make white/60 the floor for text on cards (all /55 and /60 text measured passes), use white/60 in the sidecar, and drop the 50 % opacity on locked badges.  
-`src/routes/+page.svelte:90, 153, 229-233`, `src/routes/sidecar/+page.svelte:201-203, 252, 262-276` +11 · *found by 3 reviewers*
+`src/routes/+page.svelte:90, 153, 229-233`, `src/routes/sidecar/+page.svelte:201-203, 252, 262-276` +11
 
 #### A11Y-13 · Low · Enter and Space are taken from the focused button: ✕ and the nav cannot be used from an unturned review card, nor with Space in Listen and the sidecar
 
@@ -1739,51 +1847,51 @@ These window key handlers call preventDefault without looking at what has the fo
 **Second check:** The behaviour is as described, but the harm is one wasted key press that reveals the card: focus stays on ✕ or the link, and the same key works the second time.  
 **Also:** On an unflipped review card, Enter or Space on any focused control flips the card instead of using the control; Modo secundario's key handler takes Enter and Space away from the button that has the focus; Listen: Space can't activate any focused control, it always replays the audio  
 **Fix:** Start ReviewCard's handler with `if (!activates(e)) return;` and let Listen and the sidecar ignore Space when `e.target.closest("button, a")`.  
-`src/lib/components/rounds/ReviewCard.svelte:36-42`, `src/lib/components/rounds/Listen.svelte:37-44` +1 · *found by 3 reviewers*
+`src/lib/components/rounds/ReviewCard.svelte:36-42`, `src/lib/components/rounds/Listen.svelte:37-44` +1
 
 #### A11Y-14 · Low · What a badge is for, and what the chips on Inicio count, is only in title tooltips
 
-The badge strip shows names only ("Imparable", "Veta Rica"). How to earn one, and that it is locked, is in the `title` of a &lt;div> that cannot take focus. The 🔒/🏅 that shows the state is aria-hidden.  
+The badge strip shows names only ("Imparable", "Veta Rica"). How to earn one, and that it is locked, is in the `title` of a &lt;div> that cannot take focus.  
 **Fix:** Show the description under the name (or on tap, with a real button), and add visually hidden "bloqueada" / "conseguida".  
-`src/routes/+page.svelte:107-109, 226-235` · *found by 3 reviewers*
+`src/routes/+page.svelte:107-109, 226-235`
 
 #### A11Y-15 · Low · The story page scrolls smoothly even when reduced motion is asked for
 
 Three scrollIntoView calls pass behavior: "smooth" outright. The reduced-motion rule in app.css doesn't reach a behaviour given in JavaScript.  
 **Fix:** Use prefersReducedMotion.current ? "auto" : "smooth" in all three, as Explorar does.  
-`src/routes/stories/StoryReader.svelte:99, 133, 140` · *found by 2 reviewers*
+`src/routes/stories/StoryReader.svelte:99, 133, 140`
 
 #### A11Y-16 · Low · Focus falls to &lt;body> after many ordinary actions because the pressed button is disabled or removed
 
-Examples: "Grabar", which is disabled while the browser opens the microphone, so it loses the focus although the comment above it says it is one button "so that it keeps the focus from start to stop" …  
+Examples: "Grabar", which is disabled while the browser opens the microphone, so it loses the focus although the comment above it says it is one button "so that it keeps the focus from start …  
 **Fix:** Use aria-disabled plus an ignored click instead of `disabled` for the button in use, and focus the element that replaces a removed one (the opened word in Explorar's list, the reasons group in Held).  
-`src/lib/components/rounds/Speak.svelte:259-271`, `src/lib/components/Held.svelte:93-104` +4 · *found by 2 reviewers*
+`src/lib/components/rounds/Speak.svelte:259-271`, `src/lib/components/Held.svelte:93-104` +4
 
 #### A11Y-17 · Low · A story's text is 214 separate "buttons" for a screen reader, with 46 buttons all named "En inglés" between them
 
 Each word is a span with role=button inside the paragraph, so continuous reading breaks up into "vive, botón, solo, botón…". The EN buttons do not say which sentence they belong to.  
 **Second check:** The counts and names are right. "Close to impossible" is not proven, as no screen reader was run: the words are read in order with "botón" after each.  
 **Fix:** Offer the plain sentence to assistive technology (visually hidden text, with the words' spans hidden until a "palabra por palabra" mode is on), and name the buttons with their sentence or "frase 3".  
-`src/routes/stories/StoryReader.svelte:185-195, 240-250`, `src/lib/components/EnglishButton.svelte:24` +1 · *found by 2 reviewers*
+`src/routes/stories/StoryReader.svelte:185-195, 240-250`, `src/lib/components/EnglishButton.svelte:24` +1
 
 #### A11Y-18 · Low · Progress through a session has no text or value: 40 unlabelled dots and an aria-label on elements that may not have one
 
 "Progreso de la sesión" is an aria-label on a &lt;div> without a role, which ARIA forbids (many screen readers ignore it), and even if read it does not say how far along the session is.  
 **Fix:** Use role="progressbar" with aria-valuenow, aria-valuemax and aria-valuetext "Pregunta 3 de 12" (or role="img" with that label), and role="group" or a list for Build's box and the results.  
-`src/routes/play/PlaySession.svelte:314-321`, `src/routes/placement/+page.svelte:156-167` +3 · *found by 2 reviewers*
+`src/routes/play/PlaySession.svelte:314-321`, `src/routes/placement/+page.svelte:156-167` +3
 
 #### A11Y-19 · Low · Lists of identical buttons don't say what each one acts on, and Modo secundario has no landmark or heading
 
 Every backup has "Descargar" and "Restaurar", every unfair question "Copiar" and "Quitar", and every mined sentence "Escuchar frase" and "+ Añadir al mazo", with no name that tells them apart (Explorar does it well: "Escuchar «una vez»"). /sidecar is drawn outside &lt;main> and has no heading.  
 **Fix:** Give them labels such as `Restaurar la copia del ${when(b)}`, wrap the sidecar in &lt;main> with an sr-only h1, and move the focus to the next row after a removal.  
-`src/routes/settings/+page.svelte:365-378, 415-420`, `src/routes/sentences/+page.svelte:172-192` +2 · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:365-378, 415-420`, `src/routes/sentences/+page.svelte:172-192` +2
 
 #### A11Y-20 · Low · With Windows high contrast (forced colours) switches, selected options, progress and right or wrong all disappear
 
 State is drawn with background and border colours only, which forced colours replace, and there is no `forced-colors` rule or system colour anywhere.  
 **Second check:** The part about inputs is misleading. They have no outline, but in Chromium their border turns to the system highlight colour on focus, so the focus stays visible and `outline-hidden` is only an extra.  
 **Fix:** Add an `@media (forced-colors: active)` block: borders on switch, thumb and buttons, `Highlight` for selected and right …  
-`src/routes/settings/+page.svelte:236-249, 267-280, 188-225`, `src/lib/components/rounds/Choice.svelte:68-84` +6 · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:236-249, 267-280, 188-225`, `src/lib/components/rounds/Choice.svelte:68-84` +6
 
 #### A11Y-21 · Low · In the story reader the sticky bar and the word panel cover the control that has the focus
 
@@ -1813,7 +1921,7 @@ In a session only a miss waits. In the placement quiz a miss does not wait eithe
 
 #### A11Y-25 · Low · The visible text of several buttons is not in their accessible name
 
-"🔊 otra vez" is named "Reproducir audio de nuevo", "Tú" is "Oírte a ti", and the two-word card shows "el actor" but is named "Escuchar actor". (The review card has the same fault, reported separately.)  
+"🔊 otra vez" is named "Reproducir audio de nuevo", "Tú" is "Oírte a ti", and the two-word card shows "el actor" but is named "Escuchar actor".  
 **Fix:** Remove the aria-label where the visible text is enough, or begin the label with it ("otra vez: reproducir el audio", "Tú: oírte", "el actor: escuchar").  
 `src/routes/sidecar/+page.svelte:243-253`, `src/lib/components/rounds/Speak.svelte:212-220` +1
 
@@ -1864,7 +1972,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Shown by:** Measured in Chromium. 768 px: home cards leave 1-2 words per line (description on 5 lines), the 'N repasos' chip sticks out of 5 of 8 cards (1005 due) or 1 (12 due) and over the neighbouring card; stats charts are 163 px wide, so their axis labels are 5.1 px.
 - **Same root, also seen as:** The progress dots vanish in a deep session on a window 768 to about 850 px wide; On an upright tablet Inicio and Estadísticas squeeze two columns into 528 px: words run over the arrows and chart labels are 5 px high
 - **Fix:** Raise the two-column breakpoints to what is left beside the nav (or use container queries on `main`), and drop the gaps between dots before the dots themselves.
-- *found by 3 reviewers*
 
 #### LOOK-02 · Medium · On a phone, 'Más' opens behind a story's word panel, and the story's top bar stays lit and tappable above the dimming layer
 
@@ -1873,7 +1980,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Effect:** While a word is open, three of the four entries of the menu can't be reached; the menu looks broken.
 - **Shown by:** Story open at 390x844, a word tapped, then 'Más': only 'Historias' is visible, 'Frases', 'Estadísticas' and 'Ajustes' are under the panel; at 580x390 the whole menu is.
 - **Fix:** Close the word panel when 'Más' opens (or put the nav above it, e.g. z-[45]), and give the dimming layer a z-index above the sticky bar.
-- *found by 2 reviewers*
 
 #### LOOK-03 · Medium · Explorar: the conjugation table is wider than a small phone, runs out of its card and widens the whole page and the bottom bar
 
@@ -1882,7 +1988,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Effect:** The verb tables, a main use of Explorar, are cut or make the screen scroll sideways on small phones.
 - **Shown by:** At 320 px, conocer/condicional: scrollWidth 337, bar right edge 337. comprometer: 360-384 in most tenses.
 - **Fix:** Below about 420 px use shorter persons ('ellos/-as/uds.') or let that cell wrap at the slashes, use text-base and less padding, and set overflow-wrap:anywhere on the form cell.
-- *found by 2 reviewers*
 
 #### LOOK-04 · Medium · On a phone most dictations don't fit the one-line answer box: after a miss the player can't see what they wrote
 
@@ -1891,7 +1996,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Effect:** The one round where comparing your answer with the right one is the point hides half of it on phones, the documented way to play away from the desk.
 - **Shown by:** 24 real dictations from 16 deep sessions (veteran profile), scrollWidth > clientWidth: 22 of 24 at 320 px, 15 at 360, 11 at 390, 10 at 412.
 - **Fix:** Use a textarea that grows (Enter submits), or on an answered round show the typed text as wrapped text in place of the disabled input.
-- *found by 2 reviewers*
 
 #### LOOK-05 · Medium · On a phone held sideways, turning a review card over leaves all four grade buttons below the screen's edge
 
@@ -1901,7 +2005,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Shown by:** A review card with a typical short example: grade buttons at y 390-450 in windows of 667x375, 844x390 and 915x412, so all are off screen or show 22 px; scrollY stays 0.
 - **Second check:** 'No sign of what to do next' is too strong. The line 'Sé honesto: tu memoria decide cuándo volver a verla' is visible at the lower edge at 844x390 and 915x412 (y 354-378), and at 915x412 the top 22 px of the buttons shows. What is missing is any sight of the buttons themselves.
 - **Fix:** After flipping, scroll the grades into view (block: 'nearest', as Held does), and pack the round for height < 500 px: no heading, smaller word and paddings. Do the same after an undo.
-- *found by 2 reviewers*
 
 #### LOOK-06 · Medium · Dialogs have no background of their own: without backdrop blur the page's text shows through the dialog's text
 
@@ -1910,7 +2013,6 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 - **Effect:** On Linux desktops with an NVIDIA card (and any engine without backdrop-filter) the exit, restore and the two 'erase everything' confirmations are hard or impossible to read.
 - **Shown by:** WebKitGTK 2.52.6 MiniBrowser under Xvfb: with WEBKIT_DISABLE_DMABUF_RENDERER=1 (the only variable main.rs sets), and also with compositing disabled …
 - **Fix:** Give the panel an opaque colour (for example `bg-night-700`, as the word panel and the 'Más' menu have) and keep the blur as decoration only.
-- *found by 2 reviewers*
 
 #### LOOK-07 · Medium · With a large default font the side nav overflows: 'Ajustes' is below the window and can't be scrolled to
 
@@ -1924,100 +2026,100 @@ Text fields are a `border-white/15` line and a `bg-white/5` fill on the dark pag
 
 --font-sans starts with "Nunito", but there is no @font-face and no font file in static/.  
 **Fix:** Bundle a subset of Nunito as woff2 (SIL OFL), or take it out of the list.  
-`src/app.css:4` · *found by 6 reviewers*
+`src/app.css:4`
 
 #### LOOK-09 · Low · The phone's Back gesture (or a pull-to-refresh, or a tap on a tablet's side nav) ends a running session at once, without the question the ✕ asks
 
 The bottom bar is hidden in a session because a stray thumb 'would end the session without asking'. Three other stray gestures still do exactly that.  
 **Fix:** In beforeNavigate, while phase is 'playing' and an answer was given, cancel() a popstate/link navigation and open the exit dialog (Back again, or 'Salir', leaves).  
-`src/routes/play/PlaySession.svelte:145-149`, `src/routes/+layout.svelte:66-68` +2 · *found by 4 reviewers*
+`src/routes/play/PlaySession.svelte:145-149`, `src/routes/+layout.svelte:66-68` +2
 
 #### LOOK-10 · Low · Page-level toasts are centred on the window instead of on the page beside the nav
 
 The error toast, the errors in Ajustes, "¡Guardado!" and "¡Copiado!" use left-1/2 of the window. The badge toasts allow for --nav-w. On a computer these are 120px left of the content's middle.  
 **Fix:** left-[calc((100%+var(--nav-w))/2)], as --nav-w is 0 on a phone.  
-`src/routes/+layout.svelte:289`, `src/routes/settings/+page.svelte:459, 465` · *found by 4 reviewers*
+`src/routes/+layout.svelte:289`, `src/routes/settings/+page.svelte:459, 465`
 
 #### LOOK-11 · Low · The right answer in Modo secundario is yellow-green because lime-400 is not in the app's palette
 
 The theme redefines only lime-500 (#34d399). text-lime-400 falls back to Tailwind's own lime.  
 **Fix:** Use text-lime-500, or define --color-lime-400.  
-`src/routes/sidecar/+page.svelte:267`, `src/app.css:12` · *found by 4 reviewers*
+`src/routes/sidecar/+page.svelte:267`, `src/app.css:12`
 
 #### LOOK-12 · Low · The date labels under the statistics charts are cut at the bottom
 
 The labels have their baseline at y=140 in a viewBox 140 high, so the parts of letters below the line are clipped.  
 **Second check:** Only the 'Palabras que conoces' chart (line 123) is cut. The weekly charts (lines 83 and 103) use the same baseline, but their labels ('-7 sem' to '-1 sem', 'ahora') have no letters below the line.  
 **Fix:** Use viewBox '0 0 320 146', or put the labels at y=136.  
-`src/routes/stats/+page.svelte:83, 103, 123` · *found by 3 reviewers*
+`src/routes/stats/+page.svelte:83, 103, 123`
 
 #### LOOK-13 · Low · Explorar breaks common words in two without a hyphen, in the default 1160x780 window too
 
 In the result list the two chips never shrink and the word has `[overflow-wrap:anywhere]`, so in a ~356 px card a word of 12 or more letters is cut anywhere.  
 **Fix:** Let the chips wrap under the word when it is long, and use `.fit-word`/`fitWord()` for the word in the list, the card heading and the article round; use `overflow-wrap: break-word` only as a last resort.  
-`src/routes/explore/+page.svelte:239-244, 206, 270`, `src/lib/components/rounds/Article.svelte:50` +2 · *found by 3 reviewers*
+`src/routes/explore/+page.svelte:239-244, 206, 270`, `src/lib/components/rounds/Article.svelte:50` +2
 
 #### LOOK-14 · Low · Centred texts are pushed off centre by the 'EN' button beside them
 
 The text is centred in what the button leaves free, not in the card, while the heading above and the microphone below are centred on the card.  
 **Fix:** Place the button absolutely in the corner and give the text equal padding on both sides.  
-`src/lib/components/rounds/Speak.svelte:192-200`, `src/lib/components/rounds/TrickyWord.svelte:80-88` +1 · *found by 2 reviewers*
+`src/lib/components/rounds/Speak.svelte:192-200`, `src/lib/components/rounds/TrickyWord.svelte:80-88` +1
 
 #### LOOK-15 · Low · With a stalled connection an answered round freezes for 30 seconds with no sign of anything happening
 
 After an answer the flow awaits round_submit before it moves on or offers 'Seguir'.  
 **Fix:** Show a small 'guardando…' after about 1-2 s, and move on (or allow 'Seguir') while the submit is still under way or being retried in the background.  
-`src/lib/sessionFlow.ts:345-395`, `src/lib/api.ts:45` · *found by 2 reviewers*
+`src/lib/sessionFlow.ts:345-395`, `src/lib/api.ts:45`
 
 #### LOOK-16 · Low · After the placement quiz, Back is caught in a loop: /placement sends the player to '/' again with a new history entry
 
 Home sends a new player to /placement with goto() (a push), and a finished /placement sends them to '/' with another push. Going back lands on /placement, which pushes '/' again.  
 **Fix:** Use goto(..., { replaceState: true }) for all three automatic or final redirects between '/' and '/placement'.  
-`src/routes/+page.svelte:53-55`, `src/routes/placement/+page.svelte:31-36, 226-229` · *found by 2 reviewers*
+`src/routes/+page.svelte:53-55`, `src/routes/placement/+page.svelte:31-36, 226-229`
 
 #### LOOK-17 · Low · On an upright tablet a word's card in Explorar opens below the list with no way back, and Back leaves Explorar
 
 Between 768 and 1023 px Explorar has one column but isn't 'phone': the card appears under a 60vh scrolling list, the page jumps down to it, 'Volver' is hidden (side:hidden) and no history entry is made.  
 **Fix:** Use the phone behaviour (card in place of the list, own history entry) whenever the page is in one column, not only below 768 px.  
-`src/routes/explore/+page.svelte:89-94, 125-141, 264-266` · *found by 2 reviewers*
+`src/routes/explore/+page.svelte:89-94, 125-141, 264-266`
 
 #### LOOK-18 · Low · The placement quiz and a story's questions keep the bottom bar, and one tap on it (or Back) throws all answers away without asking
 
 The reason given for hiding the bar in a session holds here just as well, but inSession is true only for /play.  
 **Fix:** Hide the bar while placement's phase is 'quiz' too, and keep placement and story answers in sessionStorage or ask before leaving once there are some.  
-`src/routes/+layout.svelte:68, 176-183`, `src/routes/placement/+page.svelte:35-60` +1 · *found by 2 reviewers*
+`src/routes/+layout.svelte:68, 176-183`, `src/routes/placement/+page.svelte:35-60` +1
 
 #### LOOK-19 · Low · Inconsistent looks: two sizes of page heading, and a green from outside the theme
 
 Gramática and Historias have their h1 at text-3xl, while Explorar, Frases, Estadísticas and Ajustes have text-4xl.  
 **Fix:** Use text-4xl for both, and text-lime-500 in the sidecar.  
-`src/routes/grammar/+page.svelte:83`, `src/routes/stories/StoryList.svelte:45` +1 · *found by 2 reviewers*
+`src/routes/grammar/+page.svelte:83`, `src/routes/stories/StoryList.svelte:45` +1
 
 #### LOOK-20 · Low · The new-word card doesn't always fit the smallest window, though its comment says it does
 
 The comment promises that in the smallest window the card still ends above the bottom edge. That holds for a word with a short example only.  
 **Fix:** Tighten the `short:` spacing a little more (IPA and part of speech on one line, for example), or correct the comment.  
-`src/lib/components/rounds/NewWord.svelte:45-47` · *found by 2 reviewers*
+`src/lib/components/rounds/NewWord.svelte:45-47`
 
 #### LOOK-21 · Low · Result cards in Explorar are cut at the left and top when hovered
 
 card-hover lifts and enlarges a card inside a list with overflow-y:auto and no padding on that side, so its rounded corners, border and glow are clipped.  
 **Second check:** Every hovered card is cut at the left. Only a card at the top edge of the list is also cut at the top.  
 **Fix:** Give the list a few pixels of padding with a matching negative margin, or drop the scale there.  
-`src/routes/explore/+page.svelte:209`, `src/app.css:132-138` · *found by 2 reviewers*
+`src/routes/explore/+page.svelte:209`, `src/app.css:132-138`
 
 #### LOOK-22 · Low · The page behind a dialog or the 'Más' menu still scrolls under the finger
 
 Neither locks the page or contains the scroll. A swipe on the dimmed background, or on the dialog itself, moves the page behind; at the top of the page it can also start a pull-to-refresh under the dialog.  
 **Second check:** The pull-to-refresh part is an inference, not observed. On the fix: html:has([role=dialog]) doesn't cover the 'Más' menu, which has no dialog role, so it needs a selector of its own.  
 **Fix:** overflow: hidden on html while a dialog or the menu is open (html:has([role=dialog])), or touch-action: none on the backdrops and overscroll-behavior: contain on the panel.  
-`src/lib/components/Modal.svelte:57-76`, `src/routes/+layout.svelte:229-239` · *found by 2 reviewers*
+`src/lib/components/Modal.svelte:57-76`, `src/routes/+layout.svelte:229-239`
 
 #### LOOK-23 · Low · The greeting on Inicio breaks after its dot, with the level's name alone on the next line
 
 The title shares its row with the level tile and three chips, so with ordinary data it reads '¡Hola! Nivel 1 · / Aprendiz', and 'nivel' is left alone under the bar.  
 **Fix:** Keep 'Nivel 28 · Leyenda' together (`whitespace-nowrap` on it), or drop the number that the tile already shows.  
-`src/routes/+page.svelte:86-111` · *found by 2 reviewers*
+`src/routes/+page.svelte:86-111`
 
 #### LOOK-24 · Low · After a session, Back from Inicio starts a new session
 
@@ -2086,7 +2188,7 @@ The pill has `left-1/2` and no width, so it may only take half of the window. Th
 
 #### LOOK-34 · Low · The panel after a miss is narrower than the round above it in build, cloze and match rounds
 
-Held is always `max-w-xl` (576 px), while these three rounds are `max-w-2xl` (672 px). 'Seguir' and 'No ha sido culpa mía' don't line up with the tiles and cards over them, as they do in the other rounds.  
+Held is always `max-w-xl` (576 px), while these three rounds are `max-w-2xl` (672 px).  
 **Fix:** Pass the width to Held, or give all rounds the same maximum width.  
 `src/lib/components/Held.svelte:57`, `src/lib/components/rounds/Build.svelte:81` +2
 
@@ -2104,7 +2206,7 @@ Four copies of one button have drifted apart: minimum height 96 px (choice), 80 
 
 #### LOOK-37 · Low · In Explorar the open word isn't marked in the list, and the list scrolls away from its long card
 
-Beside each other the list is 60vh high and the card as tall as its content, and only the page scrolls. No row shows which word is open, and 'Marcar como conocida' is the last thing in the card.  
+Beside each other the list is 60vh high and the card as tall as its content, and only the page scrolls.  
 **Fix:** Make the list sticky, highlight the open row, and put the two actions at the top of the card.  
 `src/routes/explore/+page.svelte:206-209, 233-236, 364-375`
 
@@ -2152,7 +2254,6 @@ app.css defines .card (background, border) and .pressable (transition) outside a
 - **Second check:** Stands as written. For scale: someone who guesses every question gets some unseen words marked as known about one time in six (15.6%), usually 40 to 350 words, because the cut needs two right answers before the second miss.
 - **Same root, also seen as:** A complete beginner goes through placement, Inicio and whole sessions with no English help for the interface
 - **Fix:** Add EnglishButton to the intro and result cards, and put English permanently under the two buttons, e.g. «Empiezo de cero» / 'I'm starting from zero'.
-- *found by 2 reviewers*
 
 #### COPY-02 · Medium · Settings, Frases, Explorar, review grading and the undo buttons explain things only in Spanish, against the documented 'English one tap away' rule
 
@@ -2168,48 +2269,48 @@ app.css defines .card (background, border) and .pressable (transition) outside a
 It speaks of 'todas tus palabras aprendidas, XP e insignias', but progress_reset empties every table, including mined, disputed and settings.  
 **Second check:** The defect is the wording only. Emptying the mined sentences is intended: the test 'reset_clears_everything_at_once_including_mined_sentences' (crates/tilde-app/src/tests.rs:643) asserts that every table ends empty.  
 **Fix:** List what goes, or keep settings and mined sentences.  
-`src/routes/settings/+page.svelte:485-488`, `crates/tilde-app/src/lib.rs:1513-1517` · *found by 5 reviewers*
+`src/routes/settings/+page.svelte:485-488`, `crates/tilde-app/src/lib.rs:1513-1517`
 
 #### COPY-04 · Low · Errors in Ajustes are shown with the English prefix 'Error: ', and then again in the global toast
 
 `showError` does `String(e)`. A lost connection or a timeout is an `Error` object, so the pill reads «Error: No se puede conectar con Tilde.» The layout uses `describe(e)`, which avoids this.  
 **Second check:** After a failed save the two messages sit in the same place and the toast (z-index 9800) covers the pill (z-50), so a sighted player sees only the toast while a screen reader gets both.  
 **Fix:** Use `describe(e)` from errors.svelte.ts in `showError`, and catch the getSettings call in the failure branch.  
-`src/routes/settings/+page.svelte:49-52, 62-75`, `src/lib/api.ts:58, 70` · *found by 5 reviewers*
+`src/routes/settings/+page.svelte:49-52, 62-75`, `src/lib/api.ts:58, 70`
 
 #### COPY-05 · Low · Error texts for the player end in raw English from SQLite, the OS or the code
 
 ARCHITECTURE.md says a command's error 'is a sentence in Spanish for the player'.  
 **Second check:** This is partly deliberate: the comment at db.rs:363-364 says that for the other failures the player gets SQLite's words.  
 **Fix:** Keep the Spanish sentence for the player and log the detail, or show it on a separate line («Detalle técnico: …»).  
-`crates/tilde-app/src/db.rs:390, 148`, `crates/tilde-app/src/backup.rs:111-114, 174, 228 …` +4 · *found by 4 reviewers*
+`crates/tilde-app/src/db.rs:390, 148`, `crates/tilde-app/src/backup.rs:111-114, 174, 228 …` +4
 
 #### COPY-06 · Low · STATUS.md says the word badges count any word answered once; the code counts only known ones
 
 STATUS: '"Known" takes time… Badges count words answered at least once instead.' `learned_count` requires the word to be known (state 2, 21 days) and also reviewed, as ARCHITECTURE.md says.  
 **Fix:** Correct the sentence in STATUS.md: 'known words answered at least once'.  
-`docs/STATUS.md:170-173`, `crates/tilde-app/src/deck.rs:326-342` +1 · *found by 3 reviewers*
+`docs/STATUS.md:170-173`, `crates/tilde-app/src/deck.rs:326-342` +1
 
 #### COPY-07 · Low · English help about the imperative is ungrammatical: 'The commands comes first', 'The commands is open now'
 
 The English name of the imperativo is 'Commands' (plural), and it is put into sentences written for a singular: 'You have enough words already.  
 **Second check:** The name is at tenses.ts:49, not :53. The English shows only after a tap on EN, and on the subjuntivo's card only from 800 words met.  
 **Fix:** Name it 'Imperative' (with '(commands)' in its title only), or give each tense a separate English name for use in sentences.  
-`src/lib/tenses.ts:53, 97-101, 107-123`, `src/lib/stories.ts:35-43` · *found by 3 reviewers*
+`src/lib/tenses.ts:53, 97-101, 107-123`, `src/lib/stories.ts:35-43`
 
 #### COPY-08 · Low · Spanish texts use English typography: '87%', spaced dashes, straight quotes and ungrouped figures
 
 Spanish puts a space before % («87 %»). Historias does so, but Inicio, the summary, Estadísticas, Explorar and Ajustes don't.  
 **Second check:** The summary's percentage is at src/lib/format.ts:34, not :41. The dash in the window title «Tilde — español» is a title separator, not a sentence, so it is the weakest instance.  
 **Fix:** One helper for percentages (Intl.NumberFormat('es-ES', {style:'percent'}) gives the space), «…» around examples, and reworded sentences in place of the dashes.  
-`src/routes/+page.svelte:104`, `src/lib/format.ts:41` +12 · *found by 3 reviewers*
+`src/routes/+page.svelte:104`, `src/lib/format.ts:41` +12
 
 #### COPY-09 · Low · «Casi — era: …» tells the player they were close whatever they typed
 
 Conjugation and dictation say «Casi» (almost) for every miss, even for one unrelated letter.  
 **Second check:** True for conjugation and dictation, which say «Casi — era:» for any miss, even 'x'. The writing round and the sidecar's own dictation say plain «Era:»/«era:».  
 **Fix:** Use «Era:» for all of them, and keep «Casi» for when the grader finds a near miss.  
-`src/lib/components/rounds/Conjugation.svelte:92`, `src/lib/components/rounds/ListenType.svelte:102` · *found by 3 reviewers*
+`src/lib/components/rounds/Conjugation.svelte:92`, `src/lib/components/rounds/ListenType.svelte:102`
 
 #### COPY-10 · Low · Heading «Vamos a ver qué ya sabes» is not grammatical Spanish
 
@@ -2217,55 +2318,55 @@ In an indirect question the interrogative word must stand next to the verb: «qu
 **Second check:** The defect is real for Castilian Spanish: a native would say «qué sabes ya» or «lo que ya sabes».  
 **Also:** The normal session is described as «el dulce punto», a word-for-word 'sweet spot' that means nothing in Spanish; Unnatural Spanish on the first screens: 'el dulce punto' and 'Vamos a ver qué ya sabes'; Two lines of the first screens are English in Spanish words: 'Vamos a ver qué ya sabes', 'el dulce punto'  
 **Fix:** «Vamos a ver qué sabes ya» or «Vamos a ver lo que ya sabes».  
-`src/routes/placement/+page.svelte:134` · *found by 3 reviewers*
+`src/routes/placement/+page.svelte:134`
 
 #### COPY-11 · Low · Frases says 'lo leemos todo en local', but in the browser version the file's text goes to the server
 
 The sentence is true in the desktop app. In the web shell the whole text is sent with POST /api/srt_import. The backup section already words itself by inBrowser; this one does not.  
 **Fix:** When inBrowser, say that the file is read on the player's own Tilde server.  
-`src/routes/sentences/+page.svelte:99`, `src/lib/api.ts` · *found by 3 reviewers*
+`src/routes/sentences/+page.svelte:99`, `src/lib/api.ts`
 
 #### COPY-12 · Low · Explorar lists the imperative under «él/ella/usted» and «ellos/ellas/ustedes», though he, she and they have none
 
 The conjugation round corrects this (its comment: 'a command is given to "usted": to nobody else of "él/ella/usted"'), but the table in Explorar prints the person from the database, so «hable» is given as a command for él and ella.  
 **Second check:** Do the mapping in `word_detail` or in the page, not in the pipeline as the fix also allows.  
 **Fix:** Apply the same mapping to «usted» and «ustedes» in `word_detail`, or in the pipeline.  
-`src/routes/explore/+page.svelte:352-359`, `crates/tilde-app/src/session/conjugation.rs:73-78` · *found by 3 reviewers*
+`src/routes/explore/+page.svelte:352-359`, `crates/tilde-app/src/session/conjugation.rs:73-78`
 
 #### COPY-13 · Low · Badge names use English Title Case, wrong gender and odd words
 
 Spanish capitalises only the first word of a name: «Primer Paso», «Una Hora», «Cinco Horas», «Quince Horas», «Treinta Horas», «Maestro de Verbos», «Veta Rica», «De Vuelta» and «Oído Fino» follow English rules.  
 **Second check:** Nine of the twenty labels have wrong capitals, not twenty: Primer Paso, Una Hora, Cinco Horas, Quince Horas, Treinta Horas, Maestro de Verbos, Veta Rica, De Vuelta, Oído Fino.  
 **Fix:** «Primer paso», «Una hora», «Maestro de verbos», «Doscientas», «Quinientas», «Habitual», «Diez seguidas», etc.  
-`crates/tilde-core/src/lib.rs:60-81` · *found by 2 reviewers*
+`crates/tilde-core/src/lib.rs:60-81`
 
 #### COPY-14 · Low · Praise is random and ignores the answer: «¡Perfecto!» after an intro card, «Difícil», a missing accent or a match with a wrong pair
 
-`flashText` takes any of six cheers for every result sent as correct. That includes tapping «¡Lo tengo!» on a new word (nothing was answered), grading a card «Difícil», an answer with a missing accent, and a match round with one wrong pair.  
+`flashText` takes any of six cheers for every result sent as correct.  
 **Second check:** The defect is as described. That a held answer (accent slip, one wrong pair) still gets some praise is deliberate: tests/sessionFlow.test.ts has 'a right answer that was held still gets its praise' and 'one wrong pair is enough to wait, and the round is still right'.  
 **Fix:** No cheer for intro cards and self-graded cards; «¡Bien!» or «¡Casi perfecto!» for an accent slip or one wrong pair.  
-`src/routes/play/PlaySession.svelte:77, 109-114`, `src/lib/sessionFlow.ts:387-389, 417-431` +1 · *found by 2 reviewers*
+`src/routes/play/PlaySession.svelte:77, 109-114`, `src/lib/sessionFlow.ts:387-389, 417-431` +1
 
 #### COPY-15 · Low · The button 'Ver 279 frases más' loads 100
 
 The label gives all that is left, but one click fetches one page of 100.  
 **Second check:** Of the two fixes, take the relabelling ('Ver 100 más (quedan 279)', with the smaller number on the last page).  
 **Fix:** Write 'Ver 100 más (quedan 279)', or load the rest.  
-`src/routes/sentences/+page.svelte:196-205` · *found by 2 reviewers*
+`src/routes/sentences/+page.svelte:196-205`
 
 #### COPY-16 · Low · «más idiomas pronto…» promises something the README rules out
 
 Ajustes says that more languages are coming soon. README says 'Tilde teaches Castilian Spanish only' and lists why another language would need its own pipeline run and reworked parts.  
 **Second check:** The README doesn't rule other languages out: it calls one 'doable, but more than a configuration change'.  
 **Fix:** Remove the line, or the whole «Idioma objetivo» section, and leave the voice information.  
-`src/routes/settings/+page.svelte:286-288`, `README.md:187-206` · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:286-288`, `README.md:187-206`
 
 #### COPY-17 · Low · The tense names don't match those used in Spain: «Pretérito» alone and «subjuntivo imperfecto»
 
 In grammars and courses in Spain hablé is the «pretérito indefinido» or «pretérito perfecto simple».  
 **Second check:** The label facts are right: «Pretérito» alone stands beside «Pretérito perfecto», and Explorar shows the raw «subjuntivo imperfecto».  
 **Fix:** Show «Pretérito indefinido» (EN: 'Preterite (simple past)') and «Imperfecto de subjuntivo». The internal keys can stay as they are.  
-`src/lib/tenses.ts:32-36`, `crates/tilde-app/src/tenses.rs:26-27` +2 · *found by 2 reviewers*
+`src/lib/tenses.ts:32-36`, `crates/tilde-app/src/tenses.rs:26-27` +2
 
 #### COPY-18 · Low · Failure messages and the 'progress damaged' dialogs are Spanish only, although the same event sent to the phone is bilingual 'because it has to be understood'
 
@@ -2282,14 +2383,14 @@ ntfy.rs sends every problem in Spanish and English on the stated grounds that 's
 
 #### COPY-20 · Low · «Mina frases» / «Frases minadas» translates 'sentence mining' literally; to a Spaniard it suggests explosives or undermining
 
-'Sentence mining' is jargon among English-speaking learners and has no everyday Spanish equivalent. «Minar» commonly means to lay mines or to undermine, and «frases minadas» reads as booby-trapped sentences.  
+'Sentence mining' is jargon among English-speaking learners and has no everyday Spanish equivalent.  
 **Second check:** «Mina frases» is an unexplained literal translation of 'sentence mining' and reads oddly.  
 **Fix:** «Saca frases de subtítulos y textos reales»; section name «Tus frases»; badges «Importa tu primera frase» and «Importa 50 frases».  
 `src/routes/sentences/+page.svelte:91, 160`, `crates/tilde-core/src/lib.rs:76-77`
 
 #### COPY-21 · Low · Set phrases have four names, one of them wrong, and collide with the «Frases» screen
 
-The same items are «Frase hecha» (rounds), «Frases hechas» (statistics), «El, la y frases» (Inicio) and «Expresiones» (Explorar). «Frases» in the nav, and «Di 8 frases» on the next card, mean sentences.  
+The same items are «Frase hecha» (rounds), «Frases hechas» (statistics), «El, la y frases» (Inicio) and «Expresiones» (Explorar).  
 **Second check:** There are three names, not four: «Frase hecha / Frases hechas» (rounds, empty state, statistics), «El, la y frases» (Inicio) and «Expresiones» (Explorar).  
 **Fix:** Use «expresión / expresiones» everywhere: «Expresión nueva», «El, la y expresiones», label «Expresiones». Keep «frase» for sentences.  
 `src/lib/components/rounds/NewPhrase.svelte:43`, `src/routes/play/PlaySession.svelte:62, 341` +4
@@ -2302,7 +2403,7 @@ Frases says «+ Añadir al mazo» and «✓ en el mazo»; Explorar «🌱 sin ta
 
 #### COPY-23 · Low · «No se ha podido cerrar la sesión» reads as 'could not log you out'
 
-«Cerrar la sesión» is the fixed Spanish term for logging out. Here it means that a practice session could not be finished. In a browser, where Tilde sits behind a password, the wrong reading is the natural one.  
+«Cerrar la sesión» is the fixed Spanish term for logging out. Here it means that a practice session could not be finished.  
 **Second check:** The impact is overstated. Both places go on with «Tus respuestas ya estaban guardadas», the app has no login or logout of its own (the password is the browser's HTTP Basic prompt), and it uses «sesión» for practice throughout, so the wrong reading is possible but not the natural one.  
 **Fix:** «No se ha podido terminar la sesión».  
 `src/routes/play/PlaySession.svelte:245`, `src/routes/sidecar/+page.svelte:181`
@@ -2323,7 +2424,7 @@ Levels 3, 5 and 6 greet the player as «Charlatán» (windbag, swindler), «Cuen
 
 #### COPY-26 · Low · «Palabras difíciles» is labelled 4 min but has more rounds than the 6-minute session
 
-With ten tricky words the session has 30 rounds: ten cards to read and twenty questions, some of them dictation and writing. The normal session, labelled 6 min, has 23, and the deep one, 12 min, has 43-44.  
+With ten tricky words the session has 30 rounds: ten cards to read and twenty questions, some of them dictation and writing.  
 **Second check:** True for a player with many tricky words. The session is three rounds per word and ten words is the maximum, so with up to about five tricky words the 4-minute label is right.  
 **Fix:** Work the label out from the number of tricky words (`profile.trickyWords`), or write «hasta 8 min».  
 `src/routes/+page.svelte:30`, `crates/tilde-app/src/session/mod.rs:238-252`
@@ -2398,7 +2499,6 @@ A minus sign and an abbreviation without its full stop aren't how Spanish says '
 - **Shown by:** decodeText on a UTF-8 .srt plus one Latin-1 'José' returned 'MaÃ±ana me voy a la montaÃ±a con mi compaÃ±era.'.
 - **Second check:** The decoding order itself is documented (ARCHITECTURE, Sentence mining, step 1), but this consequence is not. It needs a file with mixed encodings, or one cut exactly inside a character, which is rare, so I rate it low. The suggested fix is sound.
 - **Fix:** Count the errors: decode non-fatally as UTF-8 and use that result if the file has several valid multi-byte sequences and only a few U+FFFD. Fall back to Windows-1252 only when valid multi-byte sequences are absent or outnumbered.
-- *found by 2 reviewers*
 
 #### IMP-02 · Medium · HTML character references in subtitles are not decoded: '&amp;', '&nbsp;' and '&lrm;' end up in the mined sentences
 
@@ -2407,7 +2507,6 @@ A minus sign and an abbreviation without its full stop aren't how Spanish says '
 - **Effect:** Sentences look broken in Frases and the voice gets the raw reference. The same sentence from a clean file has a different key, so it is not recognised as a duplicate.
 - **Shown by:** A small .vtt sent to srt_import stored these rows in `mined`: '&lrm;¿Dónde está mi hermano?', 'Mi casa&nbsp;es muy grande.', 'Rock &amp; roll toda la noche, amigo.', '&quot;Vamos a la playa&quot;, dijo mi madre.'.
 - **Fix:** Decode &amp; &lt; &gt; &quot; &nbsp; &lrm; &rlm; and numeric references in parse_subtitles, after tags are removed and before sentences are split.
-- *found by 2 reviewers*
 
 #### IMP-03 · Medium · YouTube auto-caption .vtt files import as text repeated two or three times
 
@@ -2438,11 +2537,11 @@ A minus sign and an abbreviation without its full stop aren't how Spanish says '
 
 #### IMP-06 · Low · Importing a file again reports '0 palabras reconocidas'
 
-Words are counted only for sentences that are added, but the figure is labelled 'palabras reconocidas'. A file with nothing new says 0, right under 'Ya tenías todas las frases que reconocimos'.  
+Words are counted only for sentences that are added, but the figure is labelled 'palabras reconocidas'.  
 **Second check:** If the words of every recognised sentence are counted, topWords ('Las palabras que más aparecen') changes too, since it comes from the same word_freq map; keep the two apart if that is not wanted.  
 **Also:** Re-importing a file says '0 palabras reconocidas' next to 'las frases que reconocimos'; The import report counts words only of newly added sentences, and orders equally frequent words at random; The order of equally frequent 'top words' changes from one import to the next  
 **Fix:** Count the words of every recognised sentence, or label the figure 'palabras en las frases nuevas'.  
-`crates/tilde-app/src/lib.rs:1138-1168, 1201`, `src/routes/sentences/+page.svelte:131-134` · *found by 3 reviewers*
+`crates/tilde-app/src/lib.rs:1138-1168, 1201`, `src/routes/sentences/+page.svelte:131-134`
 
 #### IMP-07 · Low · Sentences longer than 220 bytes or 12 s are cut in two and both fragments are mined as sentences
 
@@ -2480,7 +2579,7 @@ Subtitles for the deaf mark speakers as 'JUAN: …'. The label is neither remove
 
 #### IMP-12 · Low · A caption or song line inside a cue drops the dialogue next to it, or sticks to it
 
-The lines of a cue are joined into one turn first, and is_noise is applied to the joined text. A sign plus speech in the same cue is dropped if capitals prevail and otherwise kept with the sign in front.  
+The lines of a cue are joined into one turn first, and is_noise is applied to the joined text.  
 **Second check:** The defect is right, but the suggested fix is harmful as worded. I applied is_noise per raw line in a private copy; the existing tests still pass, but new faults appear.  
 **Fix:** Apply is_noise to each raw line before joining, and accept '#…#' and '\*…\*' lines as songs.  
 `crates/tilde-core/src/srt.rs:170-187, 240-262`
@@ -2507,7 +2606,7 @@ word_count("- Muy bien.") is 3, which reaches MIN_WORDS, so the piece is emitted
 
 #### IMP-16 · Low · A blank line inside a cue ends it, so double-spaced .srt files yield no sentences
 
-Any empty line flushes the current cue, even one directly after the timing line, and text after it is ignored because no cue is open. A file whose line breaks were doubled by a conversion loses everything.  
+Any empty line flushes the current cue, even one directly after the timing line, and text after it is ignored because no cue is open.  
 **Second check:** Tilde does lose this text, but the impact is overstated: not 'every video player' shows such files correctly.  
 **Fix:** Keep the cue open across blank lines until the next timing line (or a cue number followed by one), at least for SRT.  
 `crates/tilde-core/src/srt.rs:188-193`
@@ -2527,13 +2626,13 @@ UTF-16 is recognised only by its BOM. Without one, the bytes fail as UTF-8 at th
 
 #### IMP-19 · Low · Leftover markup: '&lt;br>' glues words together and '{an8}' without a backslash stays
 
-Tags are replaced by nothing, also the ones that mean a line break, so the words on both sides become one token run. Position codes that lost their backslash in a conversion are not matched by the pattern.  
+Tags are replaced by nothing, also the ones that mean a line break, so the words on both sides become one token run.  
 **Fix:** Replace &lt;br> with a space before removing the other tags, and let the ASS pattern match '{\\?an?\d…}' too.  
 `crates/tilde-core/src/srt.rs:75-79, 210`
 
 #### IMP-20 · Low · Words with letters outside Spanish are cut up, so 'el Barça' teaches 'bar'
 
-tokenize_es takes runs of [a-záéíóúüñ], so any other letter splits the word and the pieces are looked up on their own. Catalan, French and Portuguese names are common in Peninsular Spanish text.  
+tokenize_es takes runs of [a-záéíóúüñ], so any other letter splits the word and the pieces are looked up on their own.  
 **Fix:** Tokenise on [\p{L}\p{M}]+ and let words that aren't Spanish simply fail the lookup.  
 `crates/tilde-core/src/srt.rs:64-67, 410-416`
 
@@ -2545,7 +2644,7 @@ unos, algunos, estos, ese, éstos, su, sus, e, o and y are skipped; unas, alguna
 
 #### IMP-22 · Low · Subtitle import counts only words in Spanish letters, so sentences mostly in Russian, Arabic or Chinese are stored as Spanish
 
-tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from those tokens alone. Words in another script are not counted as unknown, and a letter such as ç or ã cuts a word into pieces.  
+tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from those tokens alone.  
 **Fix:** Count every \p{L}+ token as a word when working out the coverage, and drop sentences above a few hundred characters.  
 `crates/tilde-core/src/srt.rs:64-67, 411-416, 464-498 …`
 
@@ -2564,7 +2663,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** The defect is real, but the list of nouns graded wrongly is incomplete. 'beta' (rank 4629, defined as the Greek letter) has gender m and article 'el'. The letter is feminine, 'la beta'. It is within the article rounds' rank limit and not in NOT_ASKED, so three nouns are drilled wrongly: pijama, lama and beta.
 - **Same root, also seen as:** "¿El o la?" marks "el pijama" wrong and teaches "la pijama", "la lama" (the monk) and "el beta" (the letter); «¿El o la?» teaches «la pijama», «el beta» and «la lama (Buddhist monk)» and marks the right article wrong; Wrong Peninsular gender where the source's first code is not Spain's: "la pijama", "los blues", "el demo", "el beta", "el cachemira"; El/la rounds count the right article as wrong for pijama, lama and beta, and explain why it is 'wrong'; genders.tsv lacks pijama, lama and beta, so the 'El o la' game marks the right article wrong; giga, mercancías, cachemira and demo also show the wrong one
 - **Fix:** Add rows to curation/genders.tsv (pijama m, lama m, mercancías f-p, jeans m-p, hincha mf, recluta mf, granuja mf, canalla mf, tata f, cachemira f) and make article() keep "la" for loanwords such as app; until the rebuild add pijama and lama to NOT_ASKED.
-- *found by 6 reviewers*
 
 #### WORD-02 · Medium · "sed" (thirst), "vela" (candle), "llama" (flame), "cuesta" (slope) and "era" (age) are not words in content.db; their sentences are filed under ser, ver, ir, velar, llamar, costar
 
@@ -2575,7 +2673,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** The defect is real, but three points need correcting. (1) FIX IS HARMFUL AS WRITTEN. A word in curation/lemmas.txt takes the whole count of its written form. Adding all five puts "era" (era, age) at rank 75 and "llama" (flame) at rank 297, so both would be taught in the first weeks. It also pushes llamar from 93 to 133 and costar from 619 to 1087.
 - **Same root, also seen as:** "sed" (thirst), "vela" (candle, sail) and "velo" (veil) are not words in the database: they exist only as verb forms; The noun 'sed' (thirst) is missing, so 'Tengo mucha sed.' is a confirmed example of ser; The noun "vela" (candle, sail) is not in the dictionary, and the reader takes it for "ve" + "la"
 - **Fix:** Add sed, vela, llama, cuesta and era to curation/lemmas.txt (with glosses), rebuild, and have the build report list nouns with a plain sense that exist only as a verb form.
-- *found by 4 reviewers*
 
 #### WORD-03 · Medium · capital, cura, disco and editorial have the wrong article, and new-word and review cards teach it too, not only Explorar as STATUS says
 
@@ -2586,7 +2683,7 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** 'titular' does not belong in the list of person nouns. Its gloss starts with 'headline' and its Spanish definition is 'Cada uno de los títulos de una publicación', which is 'el titular'. The suggested mf row would show 'el/la titular' for a headline, so leave it m, or teach only one sense. That leaves sixteen person nouns shown only with 'el'.
 - **Same root, also seen as:** A curated gloss is paired with the gender, article and pronunciation of the page's first entry even when it describes another one: "la cura: priest", "la lama: lama (Buddhist monk)"; The first gloss belongs to the noun's other gender, so article and meaning don't go together (la orden defined as el orden, la frente "front", la radio "radius")
 - **Fix:** Add rows capital f, cura m, disco m, editorial f, and mf for the seventeen person nouns, then rebuild. Correct the STATUS sentence until that is done.
-- *found by 3 reviewers, already noted in the docs*
+- *already noted in the docs*
 
 #### WORD-04 · Medium · Reflexive verbs get almost no conjugation table: every cell with a space ("me quejo") is thrown away
 
@@ -2596,7 +2693,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Shown by:** SQL: conjugations per verb is 49 for 2,193 verbs, 7 for quejarse, entrometerse, escabullirse, incautarse and pegarse, 2 for antojar. forms has quejo, quejó and quejaba with tag '' for quejarse.
 - **Same root, also seen as:** quejarse and other -se headwords can't be read in their finite forms and have no real conjugation table; Reflexive verbs have no finite tenses, and quejarse is split into two words that lock its sentences
 - **Fix:** For a lemma ending in -se, strip the leading me/te/se/nos/os from multi-word cells and store the finite form with its tag. Drop quejar as a word, or merge the two.
-- *found by 3 reviewers*
 
 #### WORD-05 · Medium · Rude words are not flagged and are taught, mild ones are flagged and never taught, and innocent words are glossed with a sexual sense
 
@@ -2607,7 +2703,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** Dropping senses tagged vulgar or slang would change nothing: the pipeline does that already, and these carry no such tag. Of the words to unflag, only capullo is in vulgar.txt; the others are flagged by their Wiktionary tags, so an exception list would be needed.
 - **Same root, also seen as:** Sexual meanings reach unflagged everyday words because only Wiktionary's "vulgar" tag counts (pepino "penis", higo "snatch, pussy", cubana, pinche "fucking"); Ordinary words are taught with a sexual, vulgar or grotesque sense: 'cubana' is only 'tit fuck, titwank, titjob', 'manguera' is 'hose; penis'; vulgar.txt misses words whose everyday Spanish meaning is vulgar: chocho, mamada, pajero, mamón, putada, furcia
 - **Fix:** Give the listed words glosses.tsv rows and add the vulgar ones to vulgar.txt. In the pipeline, check the English of a sense against a short list of obscene words, because Wiktionary tags most of these senses only as colloquial or not at all.
-- *found by 3 reviewers*
 
 #### WORD-06 · Medium · Latin-American words that are not flagged and so are taught as Peninsular, and standard Spanish words flagged Latin-American
 
@@ -2618,7 +2713,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** The stated cause is wrong for three of its examples. Philippines and Canary-Islands are both in REGION_TAGS and already count as outside Spain, so 'treat Philippines as not Spain' would change nothing.
 - **Same root, also seen as:** Words used only in Latin America are not flagged when their spelling is also a verb form or a function word: lindo, visa, vos, maní, nomás, aló; Words standard in Spain are flagged "latam" and never taught (traficar, jugoso, liviano, saudita), and Andalusia and the Canary Islands count as "outside Spain"; traficar and jugoso, ordinary words in Spain, are flagged Latin American and so never taught
 - **Fix:** Treat Philippines as not Spain, decide by the entry the gloss is taken from, add a curated latam list for unlabelled words, and add traficar, jugoso, liviano, estacionamiento, compa, testear and batata to not_regional.txt.
-- *found by 3 reviewers*
 
 #### WORD-07 · Medium · esta, estos and estas are glossed only "this one / these ones", which almost none of their examples show; four words share the gloss "these ones"
 
@@ -2628,7 +2722,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Shown by:** Share of linked sentences whose English shows the gloss: estos 2% of 227, estas 0% of 201, esta 24% of 144, nuestras 33%, against este 97%, esos 89%, esas 92%.
 - **Second check:** The glosses are bad and the fix works, but the claim that a prompt 'these ones' has several right answers is defeated by guards. distractor_candidates never offers a word that shares a meaning with the asked one. has_a_double drops the typed round for words with the same meaning, first letter and length, which covers estos/estas and éstos/éstas.
 - **Fix:** glosses.tsv: esta "this (feminine)" det, estos "these" det, estas "these (feminine)" det, nuestras "our; ours (feminine)" det.
-- *found by 3 reviewers*
 
 #### WORD-08 · Medium · Everyday nouns glossed and typed as an obscure adjective: tractor "driving", azulejo "blue colored", bombo "reckless", follón "lazy"
 
@@ -2638,7 +2731,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Shown by:** For each adj row a script printed the noun senses the raw snapshot has and the gloss lacks: azulejo noun "tile", bombo noun "bass drum", tractor noun "tractor".
 - **Second check:** (1) The suggested pipeline fix already exists. used() (lexicon.rs:1431-1474) does compare all of a word's entries by their translations. It fails here because it needs at least 3 confirming sentences and 3 times as many as the first entry. Most of these words have few or no sentences, and tractor scores 6 against 3.
 - **Fix:** Choose the entry by the translations across parts of speech, not only within one, or add glosses.tsv rows with pos noun for the list.
-- *found by 2 reviewers*
 
 #### WORD-09 · Medium · "Female equivalent of…", "diminutive of…" and "plural of…" senses are dropped, so the next sense, often rude or absurd, becomes the gloss
 
@@ -2648,7 +2740,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Shown by:** Raw snapshot: jueza senses are "female equivalent of juez" [form-of] then "wife of a judge"; the same pattern holds for all of them.
 - **Second check:** Always taking the other word's gloss would break words whose second sense is the everyday one and is right today (cochera, guantera, patilla, cazadora, bragas). Use glosses.tsv rows for the listed words, or prefer the pointer only where the example translations support it.
 - **Fix:** Turn a leading "female equivalent of X" or "diminutive of X" into X's gloss (as is already done for clippings) instead of skipping it, and add glosses.tsv rows for these words.
-- *found by 2 reviewers*
 
 #### WORD-10 · Medium · 371 of today's 3,000 commonest words have no reviewed Spanish definition, and many show a wrong sense (euro = a wind, digital = of the fingers)
 
@@ -2659,7 +2750,6 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Second check:** The core stands, with three corrections. (1) Of the 371 teachable words, 19 have no Spanish definition at all and fall back to English; 352 show an unreviewed one. (2) 'The next --refresh can change any of these without anyone noticing' is wrong: docs/WORD_DATABASE.md step 3 tells the maintainer to list every changed gloss_es by SQL, commonest first.
 - **Same root, also seen as:** 371 of the 3,000 commonest words have no reviewed Spanish definition, though README and STATUS say they were all reviewed by hand; Spanish definitions of common words (rank under 3,000) describe another word entirely, e.g. euro = "Viento del este"
 - **Fix:** Write rows for the current top 3,000 words that lack one, starting with the wrong ones named here. Have the build report list words above a chosen rank that have no curated definition.
-- *found by 2 reviewers*
 
 #### WORD-11 · Medium · Over 100 Spanish definitions past rank 3,000 are for a different sense than the card's English gloss
 
@@ -2669,7 +2759,7 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 - **Shown by:** Read gloss_en beside gloss_es for the filtered list of ranks 3,000-8,120 and the domain-labelled definitions beyond; each text above was printed again from content.db.
 - **Second check:** A handful of the 120 do match a later part of the card's English gloss, so they are 'not the everyday sense' rather than 'a different sense than the gloss': prenda ('pledge, pawn'), rancho ('mess'), grifo ('griffin'), avatar ('vicissitudes, ups and downs'), tara ('tare') and resaca ('undertow'). Over 110 remain.
 - **Fix:** Add definiciones.tsv rows for the listed words. In the pipeline prefer the Wikcionario sense that shares the English gloss's meaning, and show the English gloss when none does.
-- *found by 2 reviewers, already noted in the docs*
+- *already noted in the docs*
 
 #### WORD-12 · Medium · Counts of the inflected forms of function words (otra, todos, alguna, nuestra, tus...) go to no lemma, so those words are ranked far too late, and "tus" is a form of no word
 
@@ -2709,14 +2799,14 @@ tokenize_es matches only [a-záéíóúüñ]+, and coverage is worked out from t
 `collect_targets` follows spelling variants after inflections: veces is a form of vezar, a variant of avezar, so "veces" becomes a form of avezar.  
 **Also:** Rare words are taught and listed only with sentences about another word (avezar: "Llamé dos veces."); About 30 rare words have nothing but another word's sentences as examples; `forms` lists common spellings under the wrong word: veces under avezar, suele under solar, valles under vale  
 **Fix:** Do not follow spelling_of for a form that already has a mainstream target (vez).  
-`crates/tilde-pipeline/src/lexicon.rs:579-600, 688-702`, `content.db words: avezar (10597), humar (10772), rever (11265), agir (11864), principar (11911)` · *found by 4 reviewers, already noted in the docs*
+`crates/tilde-pipeline/src/lexicon.rs:579-600, 688-702`, `content.db words: avezar (10597), humar (10772), rever (11265), agir (11864), principar (11911)` · *already noted in the docs*
 
 #### WORD-17 · Low · genders.tsv says 'app' is 'la app', but its row 'app f' still teaches 'el app'
 
 The article function gives every feminine word that starts with a stressed a the article 'el'.  
 **Second check:** It is shown on cards, in Explorar and in the story panel, but the 'El o la' game does not ask it, since its rank is past 6,500.  
 **Fix:** Let genders.tsv carry an article, or exempt listed words from the stressed-a rule, and add a test that 'app' is 'la'.  
-`crates/tilde-pipeline/curation/genders.tsv:1-3, 20`, `crates/tilde-pipeline/src/lexicon.rs:995-1007` +1 · *found by 3 reviewers*
+`crates/tilde-pipeline/curation/genders.tsv:1-3, 20`, `crates/tilde-pipeline/src/lexicon.rs:995-1007` +1
 
 #### WORD-18 · Low · Everyday words of Spain are missing, and six curated glosses are for words that aren't in the list (nochevieja, pedicura, tilde, crepe)
 
@@ -2724,102 +2814,102 @@ Checked 753 everyday words; absent altogether: merluza, gazpacho, turrón, bocat
 **Second check:** The words are missing because they fall below the 12,000-word frequency cut, not because 1,600 rare words were 'kept instead'.  
 **Also:** Curated words never reach the dictionary: the app has no 'tilde' and no 'nochevieja', and the glosses.tsv row for 'aplique' can never work; Rows of glosses.tsv for words not in the list are not reported, unlike definiciones.tsv: "tilde" itself is curated but missing  
 **Fix:** Add a small list of words to include whatever their rank, take prostituta and embarazada as headwords, and report curated rows that match no word.  
-`content.db words`, `crates/tilde-pipeline/curation/glosses.tsv` +2 · *found by 3 reviewers*
+`content.db words`, `crates/tilde-pipeline/curation/glosses.tsv` +2
 
 #### WORD-19 · Low · The same word taught twice under misspelt, unaccented, inflected or pre-2010 spellings
 
-Unaccented misspellings with a gloss of their own: incomodo noun "uncomfortable" (incómodo 2417), limite "limitation" (límite 1241), valido "valued" (válido 3822), practicamente (prácticamente 1246), barbaro (bárbaro 3366), caracter 13437, mio 13546, aja (ajá 3942), bunker (búnker 7612), popo (popó 12191), pudin (pudín 12418), síp (sip 8253).  
+Unaccented misspellings with a gloss of their own: incomodo noun "uncomfortable" (incómodo 2417), limite "limitation" (límite 1241), valido "valued" (válido 3822) …  
 **Second check:** The duplicates are real, but these claims are wrong: 1. 'Write rounds have several equally right answers' does not happen. has_a_double refuses a write round when another teachable word shares a meaning, the first letter and the length.  
 **Also:** Misspellings are taught as words, one of them through a curated gloss: 'el incomodo' = uncomfortable, 'practicamente', 'limite', 'aja'; Pre-2010 accents are mixed with the current spelling: sólo in 255 sentences, éste and its kin in 166, and éste, ése, éstas, éstos, aquél, ésos taught as separate words  
 **Fix:** Put the misspellings in exclude.txt, merge the accented demonstratives into este/ese/aquel and the inflected forms into their base word through inflections.txt.  
-`content.db words: éste 555, ése 3115, aquél 6770, quejarse 2431 / quejar 7238, incomodo 12664, limite 9263 …` · *found by 3 reviewers*
+`content.db words: éste 555, ése 3115, aquél 6770, quejarse 2431 / quejar 7238, incomodo 12664, limite 9263 …`
 
 #### WORD-20 · Low · 42 set phrases with a poor or American meaning are blocked by name in the app, and none has been added to bad_phrases.txt
 
 STATUS says the next rebuild should mend these phrases in bad_phrases.txt.  
 **Second check:** Only 40 of the 42 have a poor or American gloss; 'heavy metal' and 'ping pong' are left out because they are the same in both languages.  
 **Fix:** Move the 42 phrases to bad_phrases.txt at the next rebuild and empty the first two groups of NOT_ASKED.  
-`crates/tilde-app/src/phrases.rs:12-23`, `crates/tilde-pipeline/curation/bad_phrases.txt:3-18` +1 · *found by 2 reviewers, already noted in the docs*
+`crates/tilde-app/src/phrases.rs:12-23`, `crates/tilde-pipeline/curation/bad_phrases.txt:3-18` +1 · *already noted in the docs*
 
 #### WORD-21 · Low · Defective verbs are shown with invented forms (haber: habe, habed; soler: soleré, solería, soled; llover: lluevo), and haber's table lacks hay
 
 Tables come from Wiktionary with all 49 cells. haber has no command in modern Spanish, soler no future, conditional or imperative, and llover and nevar no yo, tú or nosotros in their weather sense.  
 **Fix:** Add a curation list of cells to blank per verb, and add hay to haber's present (for example as the impersonal form of él/ella).  
-`content.db conjugations of haber (13), soler (r859), llover (r1988), nevar (r6586), ocurrir (r306)`, `src/routes/explore/+page.svelte` · *found by 2 reviewers*
+`content.db conjugations of haber (13), soler (r859), llover (r1988), nevar (r6586), ocurrir (r306)`, `src/routes/explore/+page.svelte`
 
 #### WORD-22 · Low · "tus" and "china" are forms of no word, so Explorar and subtitle import don't know them
 
-"tus" is patched in for the reader only (`MISSING_FORMS`); `search` and `FormIndex` still lack it. "china" is excluded as a country's name, which also takes away the feminine of chino (rank 1582).  
+"tus" is patched in for the reader only (`MISSING_FORMS`); `search` and `FormIndex` still lack it.  
 **Second check:** The "tus" half stands: it is patched for the reader only, so Explorar never offers tu for it and a subtitle sentence with "tus" is not linked to tu.  
 **Also:** The feminine china is no form of chino: "comida china" is readable by nobody, and a search for "china" finds only enredo; tus is still missing from the database and patched in the app  
 **Fix:** Add both forms in the pipeline at the next rebuild (tus as plural of tu, china as feminine of chino), then drop `MISSING_FORMS`.  
-`content.db forms (no rows for tus or china)`, `crates/tilde-app/src/reading.rs:168-169` +1 · *found by 2 reviewers, already noted in the docs*
+`content.db forms (no rows for tus or china)`, `crates/tilde-app/src/reading.rs:168-169` +1 · *already noted in the docs*
 
 #### WORD-23 · Low · aterrar "to terrify" has the conjugation of the other aterrar: atierro, atierras, atierra
 
 There are two verbs aterrar. The one glossed (to terrify) is regular: aterro, aterras, aterra. The table taken is the first one found, that of "to bring down to earth", with e > ie.  
 **Fix:** Take the table from the entry the gloss was taken from rather than the first with one, or add an override for aterrar.  
-`content.db conjugations of aterrar (r5938)`, `crates/tilde-pipeline/src/lexicon.rs:1081` · *found by 2 reviewers*
+`content.db conjugations of aterrar (r5938)`, `crates/tilde-pipeline/src/lexicon.rs:1081`
 
 #### WORD-24 · Low · Everything after the first semicolon of a sense is dropped, losing the everyday half: zapatería "shoe factory", jaqueca "headache", cultural "culture"
 
 `clean_gloss` keeps only the part before the first ';', although a gloss may be 48 characters long and is usually much shorter. Wiktionary often puts the better translation second.  
 **Fix:** Treat the parts split by ';' as further alternatives of the same sense and let join_glosses fill the 48 characters.  
-`crates/tilde-pipeline/src/lexicon.rs:1653, 1636`, `content.db words: cada (150), cuánto (415), cultural (2650), nieto (2724), corporal (3462), braga (12546), jaqueca (12199), zapatería (13001), retirado (13599)` · *found by 2 reviewers*
+`crates/tilde-pipeline/src/lexicon.rs:1653, 1636`, `content.db words: cada (150), cuánto (415), cultural (2650), nieto (2724), corporal (3462), braga (12546), jaqueca (12199), zapatería (13001), retirado (13599)`
 
 #### WORD-25 · Low · Glosses that are dictionary notes, broken or misspelt text rather than a meaning
 
 pedo "fart; lie or joke, see puro pedo"; quejar "to complain, see quejarse"; mestizo "of mixed" ("race" cut off) …  
 **Second check:** Small points. For mestizo the source reads 'of mixed, Spanish and Native American heritage' and was cut at the comma, so what is missing is 'heritage', not 'race'.  
 **Fix:** glosses.tsv rows for these; let the build fail or report on "see X", "form of", "pejorative of", a final "…" and a verb gloss without "to".  
-`content.db words.gloss_en: pedo 4419, insinuar 4871, delatar 5210, vencedor 6774, quejar 7238, mestizo 8761 …`, `docs/STATUS.md:336-337` · *found by 2 reviewers*
+`content.db words.gloss_en: pedo 4419, insinuar 4871, delatar 5210, vencedor 6774, quejar 7238, mestizo 8761 …`, `docs/STATUS.md:336-337`
 
 #### WORD-26 · Low · 19 words are defined only as 'Grafía alternativa de…' or 'Grafía anticuada de…', among them tejano, whose headword spellings.tsv chose on purpose
 
-The filter for definitions that merely point at another word does not know 'Grafía'. marketing (3740), consciencia (4273), ferry, spa, hockey, aquél, curry, spoiler, graffiti, catering, sticker …  
+The filter for definitions that merely point at another word does not know 'Grafía'. marketing (3740), consciencia (4273), ferry, spa, hockey, aquél, curry, spoiler, graffiti, catering …  
 **Second check:** One location is wrong: spellings.tsv:18 is cactus/cacto. The promoted ferry/ferri is line 15, and tejano/texano is line 40. ferry, like tejano, was therefore promoted on purpose and is then defined by the spelling it replaced.  
 **Fix:** Add 'grafía ' to POINTERS and write rows for ferry, tejano, marketing, pañuelo and horquilla.  
-`crates/tilde-pipeline/curation/spellings.tsv:40, 18`, `crates/tilde-pipeline/src/definiciones.rs:73-84` · *found by 2 reviewers*
+`crates/tilde-pipeline/curation/spellings.tsv:40, 18`, `crates/tilde-pipeline/src/definiciones.rs:73-84`
 
 #### WORD-27 · Low · 66 uncurated definitions contain the very word they define, starting with ángulo (rank 2327) and estándar (2730)
 
 Only the curated file is held to the rule that a definition never has its own word.  
 **Fix:** Skip a sense whose text has the headword when another exists, or give these words a row; '-' falls back to English.  
-`crates/tilde-pipeline/curation/definiciones.tsv:1-10`, `crates/tilde-pipeline/src/definiciones.rs:144-175` · *found by 2 reviewers*
+`crates/tilde-pipeline/curation/definiciones.tsv:1-10`, `crates/tilde-pipeline/src/definiciones.rs:144-175`
 
 #### WORD-28 · Low · Synonyms that only share an ambiguous English word: ventilador = abanico, cerradura = candado, reflejar = reflexionar, contratar = contraer
 
-Pairs shown in Explorar that a learner should not swap, with the shared English: ventilador-abanico (fan), cerradura-candado (lock), reflejar-reflexionar (to reflect), reflejo-reflexión (reflection) …  
+Pairs shown in Explorar that a learner should not swap, with the shared English: ventilador-abanico (fan), cerradura-candado (lock), reflejar-reflexionar (to reflect) …  
 **Second check:** mirada is not linked to face (rostro and cara are), and bad_synonyms.tsv already blocks 218 pairs, not 170.  
 **Fix:** Add the pairs to bad_synonyms.tsv; removing the junk headwords clears the second group.  
-`content.db synonyms`, `crates/tilde-pipeline/src/lexicon.rs:1172-1262` +1 · *found by 2 reviewers, already noted in the docs*
+`content.db synonyms`, `crates/tilde-pipeline/src/lexicon.rs:1172-1262` +1 · *already noted in the docs*
 
 #### WORD-29 · Low · freír and imprimir show only the participles freído and imprimido
 
 Both verbs have two correct participles. The table keeps the first Wiktionary lists and has room for one, so "he frito" and "he impreso", the usual forms in Spain, are missing. frito and impreso are stored for these verbs only as untagged spellings.  
 **Second check:** freír is right: "frito" is the usual participle everywhere and is missing. For imprimir the claim is overstated: imprimido and impreso are both normal in compound tenses in Spain, and it is America that clearly prefers impreso.  
 **Fix:** Prefer frito and impreso through a small override file, or show both.  
-`content.db conjugations: freír (r3099) participio freído, imprimir (r3239) participio imprimido`, `crates/tilde-pipeline/src/lexicon.rs:1323` · *found by 2 reviewers*
+`content.db conjugations: freír (r3099) participio freído, imprimir (r3239) participio imprimido`, `crates/tilde-pipeline/src/lexicon.rs:1323`
 
 #### WORD-30 · Low · 263 words have no pronunciation, among them "y", tecnología and navidad
 
-Wiktionary has no sound section for most of them, and "y" is lost because its /i/ has the note "preconsonantal". Spanish spelling determines the pronunciation, so a gap for a native word is avoidable.  
+Wiktionary has no sound section for most of them, and "y" is lost because its /i/ has the note "preconsonantal".  
 **Fix:** Fill the gap for non-loanwords by rule, and accept the note "preconsonantal".  
-`content.db words.ipa IS NULL: y 7, tecnología 1045, navidad 1150, quiénes 1822, supervivencia 3363, formulario 3468, furgoneta 4174, papás 4442, chiquillo 5166, periodismo 5503, financiación 5665`, `crates/tilde-pipeline/src/lexicon.rs:1009-1026` · *found by 2 reviewers*
+`content.db words.ipa IS NULL: y 7, tecnología 1045, navidad 1150, quiénes 1822, supervivencia 3363, formulario 3468, furgoneta 4174, papás 4442, chiquillo 5166, periodismo 5503, financiación 5665`, `crates/tilde-pipeline/src/lexicon.rs:1009-1026`
 
 #### WORD-31 · Low · Curated definitions describe another sense or part of speech than the card's gloss and article (orden, tercera, blanco, interior, conocedor, subtítulo)
 
 orden (rank 464) is taught as 'la orden' but defined as 'Organización de cosas de acuerdo con una secuencia' …  
 **Second check:** All six rows read as quoted, but the title fits only four of them. orden: 'la orden' is defined with the sense of 'el orden'. tercera: glossed 'third (feminine)', defined as third gear. interior and conocedor: nouns with an article, defined like adjectives.  
 **Fix:** Rewrite these six rows, for example orden: 'Mandato que hay que obedecer'; blanco: 'Del color de la nieve o de la leche'.  
-`crates/tilde-pipeline/curation/definiciones.tsv:421, 456, 1597 …` · *found by 2 reviewers*
+`crates/tilde-pipeline/curation/definiciones.tsv:421, 456, 1597 …`
 
 #### WORD-32 · Low · english_forms.tsv has no afraid, hot, true, elves or gentlemen, so the most natural examples of miedo, calor and verdad count as not showing the word
 
 The file's section for adjectives English uses where Spanish has a noun covers luck/lucky and hunger/hungry, but not fear/afraid, heat/hot or truth/true.  
 **Second check:** The effect is stronger than 'shown last'. In sessions, reading.rs `examples` uses quality-1 sentences only when the player can read no quality-0 one, and `could_meet` ignores them altogether.  
 **Fix:** Add the rows: fear/afraid, heat/hot, truth/true and the five plurals.  
-`crates/tilde-pipeline/curation/english_forms.tsv:335-363, 365-393` · *found by 2 reviewers*
+`crates/tilde-pipeline/curation/english_forms.tsv:335-363, 365-393`
 
 #### WORD-33 · Low · Obsolete, archaic and rare words are taught like any other when they have no current sense
 
@@ -2835,14 +2925,14 @@ A full stop, a space and a capital are taken for the end of a sentence, so "EE. 
 
 #### WORD-35 · Low · Misspellings, English and archaic words are shown as synonyms of common words: porque = car, éxito = hit, perfecto = perfect, carácter = caracter
 
-`synonyms_of` accepts any word of the list without a region or register flag. Words from uncounted.txt, described there as hasty spellings, English and names, are in the list and unflagged, so they are offered.  
+`synonyms_of` accepts any word of the list without a region or register flag.  
 **Second check:** The wrong synonyms are real, but many of the 36 rows are good ones. Leaving out all uncounted words not in inflections.txt would also drop residir/morar, estafar/timar, barril/cuba and rebaño/grey.  
 **Fix:** Leave uncounted words out of `taught` in synonyms_of unless they are listed in inflections.txt too.  
 `crates/tilde-pipeline/src/lexicon.rs:1211-1262`, `content.db synonyms of pero (27), porque (55), sino (337), cara (367), perfecto (394), negocio (458), éxito (745), rostro (1428), carácter (1892), rebaño (5677)`
 
 #### WORD-36 · Low · Labels on a noun's second gender mark all its senses "uncommon", which drops "apocalipsis" from the dictionary and strips others of synonyms and examples
 
-In kaikki's data a head such as "m,f&lt;l:nonstandard,uncommon>" puts the tags nonstandard and uncommon on every sense. `sense` takes them for a judgement on the meaning, so presidente "president" is marginal.  
+In kaikki's data a head such as "m,f&lt;l:nonstandard,uncommon>" puts the tags nonstandard and uncommon on every sense.  
 **Fix:** Ignore uncommon, nonstandard, archaic and rare on a sense when the same label stands in the head template's gender argument.  
 `crates/tilde-pipeline/src/lexicon.rs:391-394, 560-568, 871-875`, `content.db words: fin (310), presidente (544), web (1445), pijama (5474), selfie (10322); missing: apocalipsis`
 
@@ -2867,21 +2957,21 @@ Garbage: dopamina "-CH-CH-NH)"; deliberadamente "De un modo sensual o patas, con
 
 #### WORD-40 · Low · English glosses past rank 5,000 that are wrong or miss the everyday Spanish sense
 
-Wrong: apache 7967 "jaguarundi" -> Apache; legua 11562 "mile" -> league; ántrax 13240 "carbuncle" -> anthrax; graficar 11436 "to sign" -> to plot; caerle 13398 "to come here"; decano 7442 "senior …  
+Wrong: apache 7967 "jaguarundi" -> Apache; legua 11562 "mile" -> league; ántrax 13240 "carbuncle" -> anthrax; graficar 11436 "to sign" -> to plot; caerle 13398 "to come here" …  
 **Second check:** The list is real, but the 'Wrong' group mixes two cases.  
 **Fix:** Add the rows to curation/glosses.tsv; prefer senses tagged Spain or colloquial-in-Spain when ordering.  
 `content.db words.gloss_en, ranks 5160-13240`, `docs/STATUS.md:304-306` · *already noted in the docs*
 
 #### WORD-41 · Low · About 40 verbs and other words that hardly exist are taught because accentless misspellings, plurals and names are counted for them (ojalar, victimar, seriar, elijar, barbar)
 
-Verb and the form that feeds it: ojalar "to make buttonholes" <- "ojala" (ojalá); victimar "to murder someone" <- "victima(s)"; seriar <- "seria" (sería); paginar <- "pagina(s)"; barbar "to beard" <- barba …  
+Verb and the form that feeds it: ojalar "to make buttonholes" <- "ojala" (ojalá); victimar "to murder someone" <- "victima(s)"; seriar <- "seria" (sería); paginar <- "pagina(s)" …  
 **Second check:** The words and the kind of cause are right, but several stated feeders are wrong.  
 **Fix:** Add them to exclude.txt, and let the report flag verbs whose infinitive is (nearly) absent from both counts while one form supplies almost all of them.  
 `content.db words: orlar 6510, barbar 5722, victimar 7682, combar 7843, paginar 8272, barritar 8340, toar 8532, ferrar 8741, ojalar 9008, seriar 9126, moscar 10083, humar 10772, elijar 12877`, `crates/tilde-pipeline/curation/exclude.txt`
 
 #### WORD-42 · Low · Conjugated forms and gerunds are taught as rare nouns (cierro, cuido, lloro, operando, cancela)
 
-cierro "close, closing" (I close); cuido "care"; lloro "cry"; tardo adj "tardy"; percibo "receipt"; alquilo 13223 "alkyl"; tiemblo 13227 "weeping willow"; escapo 12284 "scape"; cancela "lattice gate" …  
+cierro "close, closing" (I close); cuido "care"; lloro "cry"; tardo adj "tardy"; percibo "receipt"; alquilo 13223 "alkyl"; tiemblo 13227 "weeping willow"; escapo 12284 "scape" …  
 **Second check:** - nadando does not belong here: it is already in both inflections.txt and uncounted.txt, which is why it is at 13,553.  
 **Fix:** Add these forms to curation/inflections.txt so that they count for their verb (or adjective).  
 `content.db words: cierro 4239, monto 4995, cuido 6072, operando 6372, lloro 7051, remonta 7673, cancela 7921 …`, `crates/tilde-pipeline/curation/inflections.txt`
@@ -2929,13 +3019,13 @@ The header says Wikcionario wordings that were cut short were rewritten.
 
 #### WORD-49 · Low · The curated gloss of eventualmente includes 'eventually', the false friend that its own Spanish definition contradicts
 
-In Spain eventualmente means possibly or occasionally, and the definition row says so ('De manera incierta o casual'). The gloss row adds 'eventually', an American use under English influence.  
+In Spain eventualmente means possibly or occasionally, and the definition row says so ('De manera incierta o casual').  
 **Fix:** Drop 'eventually' from the gloss and rebuild, so that those sentences are no longer confirmed examples.  
 `crates/tilde-pipeline/curation/glosses.tsv:1653`, `crates/tilde-pipeline/curation/definiciones.tsv:3137`
 
 #### WORD-50 · Low · A gloss that is the word itself with a capital letter is thrown away, so apache is taught as "jaguarundi", tao as "tau cross" and zumba as "bashing, beating"
 
-entry_glosses skips a sense whose gloss equals the headword ignoring case, on the grounds that it is a name. For these three the capitalised sense is the everyday one, and the next, obscure sense is taught.  
+entry_glosses skips a sense whose gloss equals the headword ignoring case, on the grounds that it is a name.  
 **Second check:** The case rule alone explains only apache. For tao and zumba the capitalised sense is in a later entry, and the first entry (tau cross; bashing) would win even if it were accepted, so those two need rows in glosses.tsv.  
 **Fix:** Accept such a gloss when it leads the entry, as is done for 'hotel', and add glosses.tsv rows.  
 `crates/tilde-pipeline/src/lexicon.rs:1535-1551`, `content.db words apache 7967, tao 9261, zumba 12889`
@@ -2971,7 +3061,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Shown by:** Read in the database and seen through the running server: word_detail returned 33123 first for violación and 6087 first for liberar; the gap questions for «tener sexo» used the explicit pair in all four generated rounds. The code has no other filter than `unsuitable` in sentences.rs and curation/bad_sentences.txt.
 - **Second check:** "First example" means the first on the word's Explorar card. In sessions the example is drawn at random among readable ones of the right length, so there these turn up by chance.
 - **Fix:** Put the listed ids in bad_sentences.txt now, 49115 first, and publish a new content.db. Then add a reject list to `pick` that looks at both the Spanish and the English (slurs, sex acts, rape, suicide, obscenities, named politicians and wars) and drops the pair instead of sorting it last. Apply the list to phrase examples as well (see the entry on blocked sentences coming back as phrase examples).
-- *found by 3 reviewers*
 
 #### SENT-02 · Medium · 84 sentences written with vos forms are still in the database, and 46 of them are served in sessions
 
@@ -2981,7 +3070,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Shown by:** Regex over all sentences for unaccented command+pronoun, read by hand: 84 sentences.
 - **Second check:** Real, and the count is right. The cause in reading.rs and the fix for it are only half the story. - The "+d" rule explains contame, decime, ponete, haceme and seguilo. - Quedate, Dejame, Avisame, Mirate, Perdoname, Matalo, Fijate and the like get in another way.
 - **Fix:** In the build, treat a token as voseo when it is &lt;vos command without accent> + pronoun and not a tú, usted or vosotros form. In reading.rs apply the "+d" rule only to the pronoun "os".
-- *found by 4 reviewers*
 
 #### SENT-03 · Medium · Some translations say the opposite of the Spanish or something else entirely
 
@@ -2991,7 +3079,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Shown by:** Scans for a negation, number, weekday, pronoun or tense present in only one of the two languages, with every hit read by hand.
 - **Same root, also seen as:** Pairs whose English says something else, often the opposite, are used as examples; Example sentence 716 has a wrong translation: 'Ahora le llamo.' = 'I see him now.'
 - **Fix:** Blocklist these ids, and add the negation, weekday and identical-text checks to the build report so new source data is screened.
-- *found by 3 reviewers*
 
 #### SENT-04 · Medium · About 600 sentences use Latin-American words or grammar as the norm, and they are the first example of 58 words
 
@@ -3001,7 +3088,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Shown by:** A regex for 25 clear markers finds 603 of 73,889 sentences, first example for 58 words, 11 of them in the first 2,600.
 - **Second check:** Real, with these corrections. - "computadora" does not belong in the list. It is flagged latam, and its 35 sentences are numbered last (from id 73342). The unflagged words are computador, celular, auto, carro, jugo, boleto, anteojos, refrigerador and the grammar patterns. - "Nothing to warn them" is wrong for auto and carro.
 - **Fix:** Extend the "untaught" rule to a curated list of markers (words, qué tan, cuál + noun, recién + verb) so those pairs are numbered last, and blocklist the first examples listed here.
-- *found by 2 reviewers*
 
 #### SENT-05 · Medium · About 18 set phrases have an example that is ungrammatical, mistyped, or does not show the phrase
 
@@ -3011,7 +3097,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Shown by:** Read all 1,134 phrases with gloss and example and checked these against NOT_ASKED in phrases.rs: all of them are asked about.
 - **Second check:** The examples are bad, but two statements are wrong. - The example is not "the first sentence used for its rounds". sentence_of in session/phrases.rs orders all uses by length with a shuffle, so the example is one candidate. It is always used only for the 9 phrases that have no other.
 - **Fix:** Block these examples (after fixing the blocklist for phrases) so the next best sentence is taken, and let bad_phrases.txt pin an example by hand.
-- *found by 2 reviewers*
 
 #### SENT-06 · Medium · First examples of common words are mistranslated, not good Spanish, or show another word or meaning
 
@@ -3022,7 +3107,6 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 - **Second check:** The 20 sentences are linked and mistranslated as listed. Corrections: - They are the first example on the Explorar card, not the sentence a word "is introduced with". Sessions choose among the readable examples by length and chance: día got "¿Sabes qué día es?", real "Su nombre real es Tom.", marcar "...marcaron el primer punto." pasada did get the bad one (18957).
 - **Same root, also seen as:** The example 'Ni uno ni lo otro.' is not correct Spanish and is used as a question
 - **Fix:** Add these to curation/bad_sentences.txt. Two rules remove whole classes: a token that is a form of the word only when capitalised and matches a first name confirms nothing, and "passed" before "away" is not "pass".
-- *found by 2 reviewers*
 
 #### SENT-07 · Medium · Participles after haber/había/haya/habría are linked to the adjective, so 'dejado: sloppy, careless' is shown only in 'to have left'
 
@@ -3037,14 +3121,14 @@ Both are glossed and defined as a person, who can be el or la, but carry the gen
 "Déjame ayudarte con ese paquete pesado." has U+200B before the full stop. norm() removes punctuation and symbols but not format characters, so the answer keeps an invisible character that nobody can type.  
 **Second check:** Only 18788 can be a dictation: 35439 and 48327 are 49 and 50 characters long. The round counts as a miss, but wroteWord() still finds dejar, paquete and ese, so those words keep a right grade; only pesado is marked wrong.  
 **Fix:** Strip U+200B-U+200F, U+FEFF and U+00AD from both languages in the pipeline, and also remove \p{Cf} in norm().  
-`content.db sentence 18788 (also 35439, 48327; 31027 in the English)`, `src/lib/grading.ts:18` +1 · *found by 4 reviewers*
+`content.db sentence 18788 (also 35439, 48327; 31027 in the English)`, `src/lib/grading.ts:18` +1
 
 #### SENT-09 · Low · Everyday phrases are missing from the phrase list: de nada, buenas noches, de acuerdo, qué tal, tener que
 
 The list has buenos días, buenas tardes, hasta luego and por favor, but not de nada, buenas noches, hasta mañana, qué tal, de acuerdo, muchas gracias, tener que, hacer falta, tener hambre or hacer caso.  
 **Second check:** All ten are absent from `phrases`, but not all are unfindable. Searching 'de acuerdo' shows 'acuerdo: agreement (de acuerdo: agreed, OK)', and 'tener hambre' shows 'hambre: hunger; to be hungry (tener hambre)'.  
 **Fix:** Add a curated list of phrases that must be present, and have the build report the ones that were dropped.  
-`content.db table phrases` · *found by 2 reviewers*
+`content.db table phrases`
 
 #### SENT-10 · Low · A few phrases still asked about have a gloss that is wrong or too narrow, or are not said in Spain
 
@@ -3052,7 +3136,7 @@ al azar is glossed "random" (at random); ahora bien "now then" (it mostly means 
 **Second check:** Four of the seven hold as faults: "ahora bien" (now then) is the one where a right understanding can be marked wrong, abuelo paterno is too broad, and dar vuelta and sala de emergencias are American.  
 **Also:** Several set phrases are taught with a wrong or partial meaning, or are not Spain's, and are missing from NOT_ASKED  
 **Fix:** Correct the four glosses in the build and add the three American phrases to NOT_ASKED or bad_phrases.txt.  
-`content.db phrases 308 (al azar), 324 (dar vuelta), 348 (tener sexo), 620 (buena gente), 800 (ahora bien), 947 (abuelo paterno), 1105 (sala de emergencias)`, `crates/tilde-app/src/phrases.rs:12` · *found by 2 reviewers*
+`content.db phrases 308 (al azar), 324 (dar vuelta), 348 (tener sexo), 620 (buena gente), 800 (ahora bien), 947 (abuelo paterno), 1105 (sala de emergencias)`, `crates/tilde-app/src/phrases.rs:12`
 
 #### SENT-11 · Low · Phrases are filed under words they do not contain: "a veces" under avezar, "morir de sed" under ser
 
@@ -3060,39 +3144,39 @@ The words of a phrase are looked up with linker.link(t, &[]), without the Englis
 **Second check:** The wrong links are real, but the last claim is imprecise: "morir de sed" opens for a player who has met ser, morir and de and has the imperative open ("sed" is read as the vosotros command of ser).  
 **Also:** Phrases are listed on the cards of unrelated verbs: 'a veces' under avezar, 'guerra fría' under freír  
 **Fix:** Link with the phrase's gloss or example as English, and where several readings remain keep the commonest one of a fitting part of speech.  
-`crates/tilde-pipeline/src/phrases.rs:159`, `content.db phrase_words` · *found by 2 reviewers*
+`crates/tilde-pipeline/src/phrases.rs:159`, `content.db phrase_words`
 
 #### SENT-12 · Low · Sentences blocked in bad_sentences.txt come back as the examples of set phrases
 
 phrases::pick gets the list of blocked phrases but not that of blocked sentences, and chooses an example from all pairs.  
 **Fix:** Filter `pairs` by the blocklist once, before both sentences::pick and phrases::pick, and add a test with a blocked sentence that contains a phrase.  
-`crates/tilde-pipeline/src/main.rs:365`, `crates/tilde-pipeline/src/phrases.rs:47` +2 · *found by 2 reviewers*
+`crates/tilde-pipeline/src/main.rs:365`, `crates/tilde-pipeline/src/phrases.rs:47` +2
 
 #### SENT-13 · Low · About 135 sentences are misspelled, some of them the first example of a common word
 
 105 sentences have a word with a missing or wrong accent (facil, reir, adios, increible, maiz, verguenza, historicamente, usásteis, estabá, ésto).  
 **Second check:** The counts of the sentences that sessions really use are too low: 24 sentences (not 13) start with 'El' for 'Él' (6743, 8756, 16897, 17604, 20656 …  
 **Fix:** Drop a pair at build time when a token is unknown but its accent-folded form is known, and when "El" starts a sentence whose English starts with "He".  
-`content.db sentences 8756 (retirar r805: "El tuvo"), 8689 (colocar r608: "Dime donde"), 13016 (aceite r1309: "Vacia") …` · *found by 2 reviewers*
+`content.db sentences 8756 (retirar r805: "El tuvo"), 8689 (colocar r608: "Dime donde"), 13016 (aceite r1309: "Vacia") …`
 
 #### SENT-14 · Low · Over 90 words are illustrated by a person's, place's or brand name spelled like them
 
 "A Ron le gusta el surf. = Ron likes surfing." is the example for rum, "Viene de Ginebra. = He comes from Geneva." for gin, "A Rosario le encantará este plan." for rosary.  
 **Fix:** Do not link a token that is capitalised in mid-sentence, or that appears capitalised in the English, to a lower-case headword.  
-`content.db sentences 48777 (ron r3262), 27529 (trauma r3570, quality 0), 33562 (look r3990), 49770 (rosario r4506) …` · *found by 2 reviewers*
+`content.db sentences 48777 (ron r3262), 27529 (trauma r3570, quality 0), 33562 (look r3990), 49770 (rosario r4506) …`
 
 #### SENT-15 · Low · About 70 sentences lack final punctuation, an opening ¿ or ¡, or have a space before the full stop
 
 41 end without punctuation, 13 are questions without ¿, 4 exclamations without ¡, 2 open one and never close it, 12 have a space before a mark, 2 start in lower case, 1 ends in two dots.  
 **Second check:** Four of the twelve 'space before a mark' hits are a spaced ellipsis (' ...') and one is a game title ('Metroid Prime 3 : Corruption'), so about seven are real.  
 **Fix:** Repair these mechanically in the build (trim, add the final stop, reject unbalanced ¿? and ¡!).  
-`content.db sentences 9774 (velocidad r912), 26378 (fortalecer r3360), 26875 (letras r2371), 23575 (cuero r3052) …` · *found by 2 reviewers*
+`content.db sentences 9774 (velocidad r912), 26378 (fortalecer r3360), 26875 (letras r2371), 23575 (cuero r3052) …`
 
 #### SENT-16 · Low · 91 sentences are about Tatoeba itself, and 18 words get one as their first example
 
-"¿Para qué utilizas Tatoeba?", "Apoya a Tatoeba.", "Tatoeba es una comunidad.", "Bienvenido a Tatoeba, tequila, sexo y marihuana." are in-jokes of the source site. "Poseo esta frase." makes sense only there.  
+"¿Para qué utilizas Tatoeba?", "Apoya a Tatoeba.", "Tatoeba es una comunidad.", "Bienvenido a Tatoeba, tequila, sexo y marihuana." are in-jokes of the source site.  
 **Fix:** Number pairs that mention Tatoeba after all the others, like those with an untaught word.  
-`content.db sentences 2823 (significar r318), 4072 (utilizar r324), 6595 (apoyar r785), 8945 (comunidad r913), 16866 (fan r1709), 22679 (contribuir r2972), 24610, 50113, 21532, 11804 (poseer r1722)` · *found by 2 reviewers*
+`content.db sentences 2823 (significar r318), 4072 (utilizar r324), 6595 (apoyar r785), 8945 (comunidad r913), 16866 (fan r1709), 22679 (contribuir r2972), 24610, 50113, 21532, 11804 (poseer r1722)`
 
 #### SENT-17 · Low · One slang sentence makes all 257 uses of the name María unreadable; about 900 sentences are lost to names
 
@@ -3103,20 +3187,20 @@ phrases::pick gets the list of blocked phrases but not that of blocked sentences
 
 #### SENT-18 · Low · "We found…" counts as the present, and "we now work" or "are we fighting?" as the past
 
-`we_do_now` takes the word after "we" for a present if it heads some verb's gloss, and "found" does ("to found"). So "Lo encontramos acá. / We found it here." can be read with only the present open.  
+`we_do_now` takes the word after "we" for a present if it heads some verb's gloss, and "found" does ("to found").  
 **Second check:** The found/took half is already admitted in STATUS (a past let through as a present), though its reason, "loose translation", is wrong because these translations are exact.  
 **Fix:** Leave irregular pasts (found, lay) out of `english_verbs`, look only at the "we" of the clause, add now, just and generally to the words skipped, and accept "are we", "do we" and "we'll".  
 `crates/tilde-app/src/reading.rs:174-175, 199-233`
 
 #### SENT-19 · Low · An unknown first word counts as a name, so sentences with a word nobody can look up are numbered among the easiest
 
-`unknown_names` counts every capitalised token the dictionary lacks, including the first word of a sentence, which always has a capital. `proper` handles sentence starts, this function does not.  
+`unknown_names` counts every capitalised token the dictionary lacks, including the first word of a sentence, which always has a capital.  
 **Fix:** Count as names only tokens capitalised in the middle of a sentence (reuse `proper`), or first words that are seen capitalised in the middle of other sentences, as reading.rs `names_in` does.  
 `crates/tilde-pipeline/src/sentences.rs:684-691, 790-805`, `content.db sentences 411, 498, 1546, 1569, 1870, 1992, 3017, 3162, 3239, 3893, 5775, 5945`
 
 #### SENT-20 · Low · A headword loses its sentence to a verb because some other word of the English matches the verb's gloss
 
-`choose` compares glosses with the whole English sentence, in any order. If the headword's own gloss is not in it and any word matches another reading, the token is given to that reading with quality 0.  
+`choose` compares glosses with the whole English sentence, in any order.  
 **Second check:** The 'reporte' cases have another cause: the noun is not in the word list, so reportar is the only reading. link_in rules it out after 'el' or 'mi', then falls back to it anyway (sentences.rs:583-586).  
 **Fix:** Let a headword give way only when the token's context allows a verb: not after 'de', 'un', 'el día' or 'hacer(se)', and not after estar.  
 `crates/tilde-pipeline/src/sentences.rs:602-634`, `content.db sentences 5483, 5489, 6822, 14398, 12691, 12709, 13990, 18079, 18200, 1433, 21050, 29048, 30396, 37058, 44015, 68577, 7724, 14692, 21882, 65222`
@@ -3143,7 +3227,7 @@ In Spain hoy, esta mañana, esta semana and todavía no go with the perfecto (¿
 
 #### Info: harmless today
 
-- **SENT-24** 2,056 teachable words have no usable example. Of 13,509 teachable words, 2,056 have no sentence of 15 to 140 characters. 26 of them are among the first 5,000, as STATUS says; it gives no figure for the rest. (Also: Beyond rank 5,000 more than a thousand teachable words have no example, and the docs give only the figure for the first 5,000.) *Fix:* Take the 26 commonest from Wiktionary's examples or write them by hand, and print the full count in the build report. `content.db words, e.g. inspector (r2726), vincular (r2925), milímetro (r3265), despido (r3585), fusión (r3912)` · *found by 2 reviewers, already noted in the docs*
+- **SENT-24** 2,056 teachable words have no usable example. Of 13,509 teachable words, 2,056 have no sentence of 15 to 140 characters. 26 of them are among the first 5,000, as STATUS says; it gives no figure for the rest. (Also: Beyond rank 5,000 more than a thousand teachable words have no example, and the docs give only the figure for the first 5,000.) *Fix:* Take the 26 commonest from Wiktionary's examples or write them by hand, and print the full count in the build report. `content.db words, e.g. inspector (r2726), vincular (r2925), milímetro (r3265), despido (r3585), fusión (r3912)` · *already noted in the docs*
 - **SENT-25** A statement and a question with the same words count as one sentence, and only the first in the file is considered. *Fix:* Add to the key whether the sentence is a question, and among equal ones keep the pair with the most confirmed links. `crates/tilde-pipeline/src/sentences.rs:754-756`, `content.db sentences 7364, 24265, 11081, 13622`
 - **SENT-26** The second pass forgets the examples a word already has, so 628 sentences are stored for nothing. *Fix:* Count all links of a picked sentence towards a second counter, and use that one in the second pass. `crates/tilde-pipeline/src/sentences.rs:8-9, 812-827`
 - **SENT-27** 35 sentences are in the database twice, differing only in an accent. sentence_key folds case only, so spelling variants of one sentence both count towards a word's dozen: "Mandame un mensaje." and "Mándame un mensaje.", "Solo para adultos." and "Sólo para adultos.". *Fix:* Compare by accent-free words when picking, and keep the variant whose tokens are all known. `content.db sentence pairs 52/511, 292/374, 317/318, 3328/3488, 3931/3932, 5908/5909, 5945/6903, 6015/6150, 6246/6476 …`
@@ -3158,21 +3242,20 @@ In Spain hoy, esta mañana, esta semana and todavía no go with the perfecto (¿
 - **Shown by:** Read TENSE_TEXTS, the grammar page, conjugation.rs `practice`/`round` and Conjugation.svelte. lessons_list on a running server returns one lesson with "opens": null.
 - **Second check:** Three details. (1) The hint is the first letter plus one underscore per remaining letter, so the length is shown too. (2) 'Learns the endings only by failing' is too strong: once a tense is open, example sentences in it also appear on cards and in games ('No les dije nada', 'Lo dije sin pensarlo'), and the right form is shown after a miss.
 - **Fix:** Give each tense card its forms (regular endings for -ar/-er/-ir and two or three irregulars), or at least a link to a model verb in Explorar. Then write the tense lessons that `opens:` was built for.
-- *found by 2 reviewers*
 
 #### LES-02 · Low · Opening 'Subjuntivo' also lets in the imperfect subjunctive (dijeras, quisiera, hubiera), which no text mentions and no round practises
 
 The key 'subjuntivo' covers two tables, 'subjuntivo presente' and 'subjuntivo imperfecto'.  
 **Second check:** Small imprecision: Explorar does name it, since its conjugation table has a 'subjuntivo imperfecto' tab with the forms.  
 **Fix:** Make the imperfect subjunctive a tense of its own, or mention it on the card with a second example ('Quería que comieras').  
-`crates/tilde-app/src/tenses.rs:32-37`, `src/lib/tenses.ts:53-57` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/tenses.rs:32-37`, `src/lib/tenses.ts:53-57` +1
 
 #### LES-03 · Low · The twelve months are asked with 'el', and the learner is told to memorise 'el septiembre'
 
 Months take no article in Spanish ('en septiembre', 'enero es frío'), unlike the days of the week. Tilde asks '¿«El» o «la»? ___ septiembre' and after a miss says 'Su final no dice nada.  
 **Second check:** The advice to learn 'el &lt;month>' appears only for the five months that do not end in -o: abril, septiembre, octubre, noviembre and diciembre.  
 **Fix:** Add the months, satanás and hércules to NOT_ASKED, and store no article for them in the database.  
-`crates/tilde-app/src/session/articles.rs:22-36, 95-102`, `src/lib/articles.ts:45-50` +1 · *found by 2 reviewers*
+`crates/tilde-app/src/session/articles.rs:22-36, 95-102`, `src/lib/articles.ts:45-50` +1
 
 #### LES-04 · Low · Home and Gramática say 'Ya conoces todas sus palabras' of the lesson when over a quarter of its text is words the player has not met
 
@@ -3180,7 +3263,7 @@ Months take no article in Spanish ('en septiembre', 'enero es frío'), unlike th
 **Second check:** The numbers are slightly high because the English words quoted in the lesson ('to be', 'How are you?') were counted as unknown Spanish.  
 **Also:** Tilde says "Ya conoces todas sus palabras" of a lesson with 19 words the player has never met  
 **Fix:** Say what is true ('Ya puedes leer sus preguntas'), or also count the words of the lesson text in `Reads::count`.  
-`src/lib/lessons.ts:19-22, 46`, `src/routes/+page.svelte:200` +1 · *found by 2 reviewers*
+`src/lib/lessons.ts:19-22, 46`, `src/routes/+page.svelte:200` +1
 
 #### LES-05 · Low · When Home proposes the ser/estar lesson, only 10 of its 32 questions can be read, and none has cansado, abierto, roto or cerrado
 
@@ -3212,14 +3295,14 @@ The text starts 'En español hay dos verbos para «to be»' and gives estar one 
 
 #### LES-09 · Low · 12 of the 32 reasons only repeat the answer ('«Cerrado»… dice cómo está…, no cómo es. Por eso, estar')
 
-For solo, cansado, dormidos, ocupado, grande, importante, fácil, alto, inteligente, cerrado, abierta and vacía, the Spanish reason is 'X dice cómo está/es…, no cómo es/está. Por eso, estar/ser'.  
+For solo, cansado, dormidos, ocupado, grande, importante, fácil, alto, inteligente, cerrado, abierta and vacía, the Spanish reason is 'X dice cómo está/es…, no cómo es/está.  
 **Second check:** The twelve reasons do only assign the adjective to 'cómo es' or 'cómo está' without saying why it belongs there, and in Spanish that is close to circular.  
 **Fix:** Name the difference, e.g. 'La ventana puede estar abierta o cerrada: es la misma ventana.  
 `crates/tilde-app/lessons/ser-estar.txt:111, 132, 146 …`
 
 #### LES-10 · Low · 'Su final no dice nada' is said of nouns whose ending is a better guide than the rules Tilde does teach (‑ón, ‑r, ‑ez)
 
-Any noun outside the 11 listed endings gets 'Su final no dice nada'. Among the 555 nouns that get this text, those in ‑ón are 57 masculine to 1 feminine (razón), those in ‑r are 33 to 0 and those in ‑ín are 8 to 0.  
+Any noun outside the 11 listed endings gets 'Su final no dice nada'.  
 **Fix:** Add 'ón' (m, but: la razón) and 'ez' (f, but: el pez, el ajedrez) to ENDINGS and RULES, and perhaps consonant + r.  
 `src/lib/articles.ts:12-24, 45-50`, `crates/tilde-app/src/session/articles.rs:38-53`
 
@@ -3247,7 +3330,6 @@ In 'Dentro de unos días vuelve en tus sesiones, para no olvidarla' the subject 
 - **Effect:** The server never updates again, and the phone is told that new versions don't start, which points at the wrong cause.
 - **Shown by:** Server started with TILDE_ADDR=localhost:18645: log "Tilde abc is on http://localhost:18645" and curl on /healthz gave ok:true.
 - **Fix:** Resolve the address in `healthcheck` with `ToSocketAddrs`, as the bind does, or refuse a host name at startup with a clear message. State the format in SERVER.md.
-- *found by 5 reviewers*
 
 #### SRV-02 · Medium · The phone message about damaged progress or a failing backup is tried once and lost if ntfy isn't reachable at that moment
 
@@ -3256,7 +3338,6 @@ In 'Dentro de unos días vuelve en tus sesiones, para no olvidarla' the subject 
 - **Effect:** The message is missed in the very situation it is for, and on a server without it the player gets no other notice that progress was replaced by an older backup.
 - **Shown by:** lost.py. A: damaged file and nothing on the ntfy port: log "didn't reach ntfy: Connection refused"; second start with ntfy up: 0 messages.
 - **Fix:** Retry with growing pauses for some hours, set `backup_failing` only once a message was accepted, keep an undelivered damage notice in a file for the next start, and use `After=network-online.target` with `Wants=`.
-- *found by 2 reviewers*
 
 #### SRV-03 · Medium · In a browser nothing tells the player that damaged progress was replaced by an older backup or by an empty profile
 
@@ -3271,44 +3352,44 @@ In 'Dentro de unos días vuelve en tus sesiones, para no olvidarla' the subject 
 
 The timeout only stops waiting; the request is neither cancelled nor looked at again.  
 **Fix:** Use no timeout, or a long one, for backup_import, backup_restore, progress_reset and srt_import, or on a timeout say the result is unknown and reload.  
-`src/lib/api.ts:44-78`, `src/routes/settings/+page.svelte:146-158` +1 · *found by 4 reviewers*
+`src/lib/api.ts:44-78`, `src/routes/settings/+page.svelte:146-158` +1
 
 #### SRV-05 · Low · One stalled client keeps the server from stopping until it is killed
 
 Graceful shutdown waits for every request under way with no limit. A client that has sent half a request, or stopped reading an answer (a phone that lost its Wi-Fi in the middle), holds it for good.  
 **Fix:** Give up on open connections about 5 s after the signal, or at once on a second one, and set `TimeoutStopSec=15` in the unit.  
-`crates/tilde-server/src/main.rs:426-445, 498-501`, `deploy/tilde.service:11-26` · *found by 3 reviewers*
+`crates/tilde-server/src/main.rs:426-445, 498-501`, `deploy/tilde.service:11-26`
 
 #### SRV-06 · Low · Failed commands and a full connection table leave no trace in the server's log
 
 SERVER.md sends the owner to `journalctl -u tilde` to see "what it says", but a command that fails (progress not saved because the disk is full or the file is damaged, an import or export that fails) is only answered with 422 to the browser.  
 **Fix:** In `command()`, print the command's name and the error for each 422 and 500, and log the original SQLite error in `user_error`.  
-`crates/tilde-server/src/main.rs:240-247`, `crates/tilde-app/src/db.rs:385-392` · *found by 2 reviewers*
+`crates/tilde-server/src/main.rs:240-247`, `crates/tilde-app/src/db.rs:385-392`
 
 #### SRV-07 · Low · A long command blocks other requests and the health check, though ARCHITECTURE.md says it never does
 
 "A slow command (speech, a large subtitle file, a backup) never blocks the window or other requests" holds for speech only.  
 **Fix:** Correct the sentence. In `healthz`, use `try_lock` and answer "busy, but well" when the lock is taken, or ask through a read-only connection of its own.  
-`docs/ARCHITECTURE.md:88-90`, `crates/tilde-server/src/main.rs:278-284` +1 · *found by 2 reviewers*
+`docs/ARCHITECTURE.md:88-90`, `crates/tilde-server/src/main.rs:278-284` +1
 
 #### SRV-08 · Low · ntfy: a redirect or any page that answers 200 counts as delivered
 
 ureq follows a 301, 302 or 303 by asking for the new address with GET, without the message and without the token. If that answers 200, `send` returns Ok.  
-**Fix:** Set `max_redirects(0)` and treat 3xx as an error that names the target. Check that the answer is ntfy's JSON, with an `id` and the topic.  
-`crates/tilde-server/src/ntfy.rs:57-64`, `docs/SERVER.md:142-146` · *found by 2 reviewers*
+**Fix:** Set `max_redirects(0)` and treat 3xx as an error that names the target.  
+`crates/tilde-server/src/ntfy.rs:57-64`, `docs/SERVER.md:142-146`
 
 #### SRV-09 · Low · The restart check for sessions depends on the clock: after it goes back, answers are lost silently
 
 `first_session` is the wall clock at the start, and an older id counts as one from before the restart. The comment says ids start "above any that an earlier run gave out".  
 **Fix:** Decide by whether the session is known, not by its number, or give each run a random part in the id.  
-`crates/tilde-server/src/main.rs:62-66, 51-54, 185` · *found by 2 reviewers*
+`crates/tilde-server/src/main.rs:62-66, 51-54, 185`
 
 #### SRV-10 · Low · Nothing the server sends is compressed: 200 KB for the first page where 70 KB would do
 
 There is no compression layer and there are no precompressed files, so JS, CSS and JSON go out raw even when the browser sends `Accept-Encoding: gzip, br`.  
 **Second check:** Nothing is compressed, as stated, but base64 WAV does not shrink to about 40%: gzip leaves 50-54% of a single word and 61-68% of a sentence.  
 **Fix:** Add tower-http's CompressionLayer (gzip and/or br, default predicate) around the router, or write .gz/.br files at build time and use ServeDir::precompressed_gzip()/precompressed_br().  
-`crates/tilde-server/src/main.rs:299-302, 384-399`, `crates/tilde-server/Cargo.toml:18` +1 · *found by 2 reviewers*
+`crates/tilde-server/src/main.rs:299-302, 384-399`, `crates/tilde-server/Cargo.toml:18` +1
 
 #### SRV-11 · Low · A mistyped or unknown argument starts a server instead of an error
 
@@ -3330,7 +3411,7 @@ SERVER.md says that an https address doesn't work for Tilde's own messages and t
 
 #### SRV-14 · Low · PlacementResult is both wire type and storage format: a new field in it would bring the placement quiz back
 
-The stored placement is the JSON of the wire struct, read back with from_str(..).ok() and no serde defaults. If a later version adds a field, every stored result fails to parse and counts as "never placed".  
+The stored placement is the JSON of the wire struct, read back with from_str(..).ok() and no serde defaults.  
 **Second check:** True for a new required field only: serde reads a missing Option field as None, so adding one of those breaks nothing.  
 **Fix:** Store the result in a struct of its own with #[serde(default)] on each field, or treat a value that can't be read as "done".  
 `crates/tilde-app/src/lib.rs:954-958, 972-981`, `crates/tilde-core/src/types.rs:510-516`
@@ -3362,7 +3443,7 @@ All addresses are absolute from the root (/_app/…, /api/…, the manifest's st
 
 #### Info: harmless today
 
-- **SRV-19** Any address that isn't a file answers 200 with the app, including robots.txt, favicon.ico and /healthz/. *Fix:* Fall back to index.html only for paths whose last part has no dot and that aren't under /api or /healthz, and answer 404 to the rest. `crates/tilde-server/src/main.rs:295-302, 397` · *found by 2 reviewers*
+- **SRV-19** Any address that isn't a file answers 200 with the app, including robots.txt, favicon.ico and /healthz/. *Fix:* Fall back to index.html only for paths whose last part has no dot and that aren't under /api or /healthz, and answer 404 to the rest. `crates/tilde-server/src/main.rs:295-302, 397`
 - **SRV-20** Empty settings are treated as unset for some variables and used as they are for others. *Fix:* Filter out empty values in `env_path` and for TILDE_ADDR too, so that the defaults apply. `crates/tilde-server/src/main.rs:360-362, 449, 461-462`
 - **SRV-21** A "not modified" answer for a hashed piece says no-store. `cache_headers` marks a piece as kept for good only when the status is a success. *Fix:* Count 304 as well: `status.is_success() || status == StatusCode::NOT_MODIFIED`. `crates/tilde-server/src/main.rs:313-323`
 - **SRV-22** The word "basic" in small letters is refused in the Authorization header. *Fix:* Split at the first space and compare the scheme with `eq_ignore_ascii_case`. `crates/tilde-server/src/main.rs:336`
@@ -3395,15 +3476,15 @@ All addresses are absolute from the root (/_app/…, /api/…, the manifest's st
 
 #### DEP-03 · Low · The Docker image reports its version as "dev", though the server's documentation comment says the image sets the commit
 
-main.rs documents TILDE_VERSION as "what /healthz says is running (the image sets the commit)". The Dockerfile neither has a build argument for it nor sets it, so the code falls back to "dev".  
+main.rs documents TILDE_VERSION as "what /healthz says is running (the image sets the commit)".  
 **Fix:** Add `ARG VERSION=dev` and `ENV TILDE_VERSION=$VERSION` to the Dockerfile, pass `--build-arg VERSION=$(git rev-parse HEAD)` in the documented command, and correct whichever text remains wrong.  
-`crates/tilde-server/src/main.rs:13, 462`, `Dockerfile:59-64` +1 · *found by 2 reviewers*
+`crates/tilde-server/src/main.rs:13, 462`, `Dockerfile:59-64` +1
 
 #### DEP-04 · Low · A development server keeps its player's progress in `data/`, the folder that also holds the pipeline's downloads
 
 SERVER.md's command for working on the server sets no TILDE_DATA_DIR, so it uses `./data` under the repository root.  
 **Fix:** Give the documented command `TILDE_DATA_DIR=.dev-data` (and ignore it), or change one of the two defaults.  
-`crates/tilde-server/src/main.rs:458`, `crates/tilde-pipeline/src/main.rs:62` +1 · *found by 2 reviewers*
+`crates/tilde-server/src/main.rs:458`, `crates/tilde-pipeline/src/main.rs:62` +1
 
 #### DEP-05 · Low · With Podman the image's health check is dropped at build time
 
@@ -3449,7 +3530,7 @@ The first install makes `current` first and enables tilde.service and the timer 
 
 #### DEP-12 · Low · The "60 seconds to come up healthy" are 60 attempts: a version that hangs keeps Tilde down for over five minutes
 
-The loop runs 60 times, and each round may wait 4 s for a server that accepts the connection and never answers, plus 1 s of sleep. The limit is about 300 s, not the 60 that the WAIT comment promises.  
+The loop runs 60 times, and each round may wait 4 s for a server that accepts the connection and never answers, plus 1 s of sleep.  
 **Fix:** Loop on `$SECONDS` against a deadline, as `is_up` already does.  
 `deploy/tilde-update:23, 49-54`, `crates/tilde-server/src/main.rs:407-414`
 
@@ -3538,7 +3619,7 @@ The timer is at night 'because an update cuts off a session being played', but P
 - **Shown by:** Novice profile in the real app: answered several rounds, then closed the window with WM_DELETE_WINDOW.
 - **Same root, also seen as:** Closing the window in the middle of a session skips session_finish: no automatic backup and no badges; A session whose page is killed is dropped without being finished: no automatic backup and no badges for it; Placement, subtitle imports, 'Ya me la sé' and a session cut off by closing the window make no backup
 - **Fix:** Handle `WindowEvent::CloseRequested` in the shell: finish open sessions that have answers, or at least write the automatic backup, before the window goes. Alternatively, back up at start when the newest event is later than the newest backup.
-- *found by 4 reviewers, already noted in the docs*
+- *already noted in the docs*
 
 #### DESK-04 · Medium · With current stable cargo, the release binary in target/release says the dictionary is missing unless it is started from src-tauri
 
@@ -3570,99 +3651,99 @@ The version has been 0.1.0 in seven files since the first commit, no tag or rele
 **Second check:** 'In seven files since the first commit' should read: 0.1.0 in every manifest since each was created (five at the first commit, tilde-app and tilde-server later).  
 **Also:** There is no release of the app: no binaries, no app tags, and the version has stayed at 0.1.0; No changelog, and no way to see which version of the desktop app is running; The app never shows its version, and the desktop version has been 0.1.0 through three schemas; There is no way to update the desktop app or to see its version, yet a startup dialog says 'Actualiza Tilde para abrirlo'  
 **Fix:** Take the version from one place (workspace.package, with tauri.conf.json's version removed so that it falls back to Cargo's), stamp the commit into the build, show it in Ajustes and in the backup description.  
-`package.json:3`, `src-tauri/tauri.conf.json:4` +7 · *found by 5 reviewers*
+`package.json:3`, `src-tauri/tauri.conf.json:4` +7
 
 #### DESK-08 · Low · The desktop window cannot be zoomed: Ctrl + and Ctrl − do nothing and there is no text-size setting
 
-`zoomHotkeysEnabled` is not set, and it defaults to off, so the usual browser zoom keys have no effect in the app window. Settings has no text size either. In a browser the same screens can be zoomed.  
+`zoomHotkeysEnabled` is not set, and it defaults to off, so the usual browser zoom keys have no effect in the app window. Settings has no text size either.  
 **Fix:** Set `"zoomHotkeysEnabled": true` on the window and grant `core:webview:allow-set-webview-zoom`, which it needs on Linux and macOS.  
-`src-tauri/tauri.conf.json:13-21`, `src-tauri/capabilities/default.json:6-10` · *found by 3 reviewers*
+`src-tauri/tauri.conf.json:13-21`, `src-tauri/capabilities/default.json:6-10`
 
 #### DESK-09 · Low · The shell also builds a static and a dynamic library for a mobile app that does not exist
 
 `crate-type` is staticlib, cdylib and rlib, and `run` has a mobile entry point, as in Tauri's template. The first two types are only for Android and iOS, and there is no such project here.  
 **Fix:** Keep only `rlib` and drop the mobile_entry_point attribute until a mobile build is wanted.  
-`src-tauri/Cargo.toml:9-11`, `src-tauri/src/lib.rs:278` · *found by 3 reviewers*
+`src-tauri/Cargo.toml:9-11`, `src-tauri/src/lib.rs:278`
 
 #### DESK-10 · Low · On the desktop a command that crashes leaves the screen waiting for 30 seconds before anything is said
 
-When a command panics, Tauri never answers the call, so the page waits for its own 30 s timeout and then says 'Tilde no ha respondido'. The web server answers at once with 'Tilde ha fallado al hacer eso'.  
+When a command panics, Tauri never answers the call, so the page waits for its own 30 s timeout and then says 'Tilde no ha respondido'.  
 **Fix:** Wrap each command body in `catch_unwind`, or run it through `spawn_blocking` and turn the join error into the same Spanish message the server gives.  
-`src-tauri/src/lib.rs:22-230`, `src/lib/api.ts:44-81` +1 · *found by 2 reviewers, already noted in the docs*
+`src-tauri/src/lib.rs:22-230`, `src/lib/api.ts:44-81` +1 · *already noted in the docs*
 
 #### DESK-11 · Low · A slow command can stall every other command on the desktop, although ARCHITECTURE.md says it never does
 
 `#[tauri::command(async)]` on a plain function runs its blocking body directly on one of Tokio's async worker threads, of which there is one per CPU core. The server uses `spawn_blocking`.  
 **Fix:** Make the wrappers `async fn`s that run the call in `tauri::async_runtime::spawn_blocking`, or correct the claim in ARCHITECTURE.md.  
-`src-tauri/src/lib.rs:22-230`, `docs/ARCHITECTURE.md:86-90` · *found by 2 reviewers*
+`src-tauri/src/lib.rs:22-230`, `docs/ARCHITECTURE.md:86-90`
 
 #### DESK-12 · Low · The app window flashes light grey and white at every start before the dark page appears
 
 The window is shown as soon as it is created and has no `backgroundColor`, so GTK's grey and then the empty webview's white are painted until index.html's own dark background arrives.  
 **Fix:** Set `"backgroundColor": "#171040"` on the window, or create it hidden and show it once the page has painted.  
-`src-tauri/tauri.conf.json:13-21` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:13-21`
 
 #### DESK-13 · Low · The window forgets its size and position between runs
 
 Nothing stores the window's geometry, so each start opens at 1160x780 (clamped to the screen) wherever the window manager puts it.  
 **Fix:** Add tauri-plugin-window-state.  
-`src-tauri/tauri.conf.json:13-21`, `src-tauri/src/lib.rs:296-298` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:13-21`, `src-tauri/src/lib.rs:296-298`
 
 #### DESK-14 · Low · A right click anywhere shows the web view's own menu, and 'Reload' there replaces a running session without asking
 
 The default browser menu (Back, Forward, Stop, Reload) is left on in the desktop app.  
 **Fix:** Suppress the menu outside text fields with a `contextmenu` handler when not in a browser, keeping copy and paste in inputs.  
-`src-tauri/src/lib.rs:296-351`, `src/routes/+layout.svelte:1` · *found by 2 reviewers*
+`src-tauri/src/lib.rs:296-351`, `src/routes/+layout.svelte:1`
 
 #### DESK-15 · Low · `npm run tauri dev` runs on the installed app's real progress and will migrate it
 
 Development builds use the same identifier as the installed app, so they share its data folder.  
 **Fix:** Give development its own identifier with a `--config` file (for example com.tazwinator.tilde.dev) in the npm script, or say in the README to set XDG_DATA_HOME.  
-`src-tauri/tauri.conf.json:5`, `README.md:96-99` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:5`, `README.md:96-99`
 
 #### DESK-16 · Low · The desktop build accepts any content.db, although it watches the pin that says which one belongs to the commit
 
 build.rs re-runs when content.db.pin changes but only checks that content.db exists.  
 **Fix:** Compare the file's sha256 with the pin in build.rs and print a `cargo:warning`, or fail for release builds, when they differ.  
-`src-tauri/build.rs:5-12`, `src-tauri/resources/content.db.pin:6-7` · *found by 2 reviewers*
+`src-tauri/build.rs:5-12`, `src-tauri/resources/content.db.pin:6-7`
 
 #### DESK-17 · Low · The Linux packages have no menu category, no licence files and '(none)' as their description
 
 The bundle section sets only targets, resources and icons. The .desktop file has an empty `Categories=`, so menus file Tilde under 'Other'.  
 **Fix:** Set `category: "Education"`, `longDescription`, `licenseFile`, `copyright` and `homepage` in the bundle section, and add CONTENT_LICENSE.md to `resources`.  
-`src-tauri/tauri.conf.json:47-58`, `src-tauri/Cargo.toml:4-7` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:47-58`, `src-tauri/Cargo.toml:4-7`
 
 #### DESK-18 · Low · An installed package comes without a voice, and nothing in the app says how to get one
 
 The .deb and .rpm neither depend on nor recommend espeak-ng, and setup-tts.sh is only in the repo. Without an engine the listening, dictation and speaking rounds are simply left out.  
 **Second check:** Without a speech engine the installed app leaves out listening and dictation rounds, and Ajustes shows only 'Motor: none · Voz: es' with no hint how to get a voice.  
 **Fix:** Add `bundle.linux.deb.recommends: ["espeak-ng"]` and the rpm equivalent, and show a sentence in Ajustes when the engine is 'none'.  
-`src-tauri/tauri.conf.json:47-58`, `src/routes/settings/+page.svelte:289-295` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:47-58`, `src/routes/settings/+page.svelte:289-295`
 
 #### DESK-19 · Low · 'Mostrar' opens the folder above the backups, not the backup folder itself
 
 `revealItemInDir` selects an item in its parent folder. Given the backup folder, it shows Tilde's data folder with `backups` highlighted, next to the live database, its -wal file, the lock file and the web view's caches.  
 **Fix:** Reveal the newest backup file when there is one, or open the folder with `openPath` and a scope limited to it.  
-`src/routes/settings/+page.svelte:323`, `crates/tilde-app/src/backup.rs:125` · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:323`, `crates/tilde-app/src/backup.rs:125`
 
 #### DESK-20 · Low · The Linux window icon is the 32x32 picture because it is listed first; the 512x512 one is not listed
 
 For Linux, Tauri embeds the first .png in `bundle.icon` as the window icon. That is icons/32x32.png.  
 **Second check:** The defect is real and now proven, but the suggested fix makes it worse. With icons/icon.png (512x512) first, an X11 window gets no icon at all, because GTK 3 drops window icons over its size limit: 511x511 is accepted and 512x512 is not.  
 **Fix:** Put icons/icon.png first in `bundle.icon` and keep the others after it.  
-`src-tauri/tauri.conf.json:51-57`, `src-tauri/icons/icon.png` · *found by 2 reviewers*
+`src-tauri/tauri.conf.json:51-57`, `src-tauri/icons/icon.png`
 
 #### DESK-21 · Low · Earned badges spin without end on Home and keep the CPU busy while nothing happens
 
 Each earned badge's medal has `anim-sparkle`, an infinite animation, so a page left open repaints for ever, and the more badges, the more of them move.  
 **Fix:** Let the medals sparkle once or twice when they come into view (animation-iteration-count: 2), and the empty-state icons too.  
-`src/routes/+page.svelte:232`, `src/routes/sentences/+page.svelte:97` +2 · *found by 2 reviewers*
+`src/routes/+page.svelte:232`, `src/routes/sentences/+page.svelte:97` +2
 
 #### DESK-22 · Low · The background gradient in app.css never shows: app.html paints over it
 
-&lt;body style="background:#171040"> is an inline style and beats the `background` that app.css gives the body: two radial gradients and a linear one, fixed. The app has a flat colour, and the rule is dead.  
+&lt;body style="background:#171040"> is an inline style and beats the `background` that app.css gives the body: two radial gradients and a linear one, fixed.  
 **Fix:** Keep the inline colour on &lt;html> only (it is there already) and take it off &lt;body>.  
-`src/app.html:14`, `src/app.css:101-111` · *found by 2 reviewers*
+`src/app.html:14`, `src/app.css:101-111`
 
 #### DESK-23 · Low · The 940x620 minimum window size keeps 'Modo secundario' from sitting beside a film on most laptops
 
@@ -3721,10 +3802,10 @@ The sidecar leaves on Esc and says so. In an ordinary session, otherwise playabl
 
 #### Info: harmless today
 
-- **DESK-32** On the desktop every change of page makes a request that the app's own CSP blocks. *Fix:* Return early from `loadNewest` when `inBrowser` is false. `src/routes/+layout.svelte:20-22`, `src/lib/newest.ts:10-12` +1 · *found by 4 reviewers*
-- **DESK-33** What goes wrong on the desktop is written only to standard error. Panics, a Piper that was given up on, lock problems and startup failures go to stderr with eprintln!. *Fix:* Add tauri-plugin-log writing a small rotating file in the app's log folder, and mention it in Ajustes. `src-tauri/src/lib.rs:266`, `crates/tilde-app/src/lib.rs:98-101` +1 · *found by 3 reviewers*
-- **DESK-34** On Windows a console window would open with Tilde: main.rs lacks the windows_subsystem attribute. *Fix:* Add the attribute to main.rs, and set creation_flags(0x08000000) on the speech commands under cfg(windows). `src-tauri/src/main.rs:1-15`, `crates/tilde-app/src/tts.rs:164-196, 247-255` · *found by 2 reviewers, already noted in the docs*
-- **DESK-35** Eleven committed icon files are used by nothing. The nine Square\*Logo.png files and StoreLogo.png are Microsoft Store tiles, a format that Tauri's bundler does not make and tauri.conf.json does not list. icon.png is only Tauri's fallback when no .png is listed, and three are. *Fix:* Delete the ten Store tiles and add icon.png to `bundle.icon`, where it is useful. `src-tauri/icons/Square30x30Logo.png`, `src-tauri/icons/Square44x44Logo.png` +9 · *found by 2 reviewers*
+- **DESK-32** On the desktop every change of page makes a request that the app's own CSP blocks. *Fix:* Return early from `loadNewest` when `inBrowser` is false. `src/routes/+layout.svelte:20-22`, `src/lib/newest.ts:10-12` +1
+- **DESK-33** What goes wrong on the desktop is written only to standard error. Panics, a Piper that was given up on, lock problems and startup failures go to stderr with eprintln!. *Fix:* Add tauri-plugin-log writing a small rotating file in the app's log folder, and mention it in Ajustes. `src-tauri/src/lib.rs:266`, `crates/tilde-app/src/lib.rs:98-101` +1
+- **DESK-34** On Windows a console window would open with Tilde: main.rs lacks the windows_subsystem attribute. *Fix:* Add the attribute to main.rs, and set creation_flags(0x08000000) on the speech commands under cfg(windows). `src-tauri/src/main.rs:1-15`, `crates/tilde-app/src/tts.rs:164-196, 247-255` · *already noted in the docs*
+- **DESK-35** Eleven committed icon files are used by nothing. The nine Square\*Logo.png files and StoreLogo.png are Microsoft Store tiles, a format that Tauri's bundler does not make and tauri.conf.json does not list. icon.png is only Tauri's fallback when no .png is listed, and three are. *Fix:* Delete the ten Store tiles and add icon.png to `bundle.icon`, where it is useful. `src-tauri/icons/Square30x30Logo.png`, `src-tauri/icons/Square44x44Logo.png` +9
 - **DESK-36** The stated reason for having no microphone on the desktop is wrong for current WebKitGTK. *Fix:* Correct the two texts. If speaking on the desktop is wanted, handle the permission request in the shell and find out what MediaRecorder needs. `docs/ARCHITECTURE.md:826-831`, `src/lib/mic.ts:5-10`
 - **DESK-37** After a 'Tilde no puede arrancar' dialog the process still reports success. *Fix:* Build the app, use `run_return` and pass its code to `std::process::exit`. `src-tauri/src/lib.rs:271-275`
 - **DESK-38** If no data folder can be found, progress is silently written to the current directory. *Fix:* Treat it like the other startup problems and call `cannot_start` with an explanation. `src-tauri/src/lib.rs:300-304`
@@ -3745,39 +3826,39 @@ The sidecar leaves on Esc and says so. In an ordinary session, otherwise playabl
 
 The docs say the `version` in `meta` is 4 and an older file fails to open. The app never reads it. An older file is refused only if one of nine columns of `words` is missing.  
 **Fix:** Compare `meta.version` with a constant in `open` and refuse any other.  
-`crates/tilde-app/src/content.rs:44-55`, `crates/tilde-pipeline/src/db.rs:222` +1 · *found by 5 reviewers*
+`crates/tilde-app/src/content.rs:44-55`, `crates/tilde-pipeline/src/db.rs:222` +1
 
 #### PIPE-03 · Low · `tilde-pipeline` ignores arguments it does not know: `--help` or a mistyped `--out` starts the real build
 
 The parser prints "unknown arg" and goes on. So `tilde-pipeline --help`, `--output (a scratch path)` or `--out=(a scratch path)` is not a trial build.  
 **Fix:** Print usage and exit with status 2 for unknown arguments and missing values, and support `--help`.  
-`crates/tilde-pipeline/src/main.rs:65-79` · *found by 5 reviewers*
+`crates/tilde-pipeline/src/main.rs:65-79`
 
 #### PIPE-04 · Low · Source snapshots are released under a name made of the date only, so a second refresh on the same day pins files that are never uploaded
 
 The tag is `sources-<UTC date>`. If a refresh was already published that day and another gives a different snapshot (a site changed, or a rule in sources.rs was fixed), sources.tsv gets new hashes under the same tag. publish-sources.sh sees the release, says 'already exists; not uploading again' and exits 0.  
 **Fix:** Put part of a hash over the pinned files into the tag, or have publish-sources.sh compare the digests of an existing release's assets with the pins and fail when they differ.  
-`crates/tilde-pipeline/src/sources.rs:177-180`, `scripts/publish-sources.sh:41-44` · *found by 2 reviewers*
+`crates/tilde-pipeline/src/sources.rs:177-180`, `scripts/publish-sources.sh:41-44`
 
 #### PIPE-05 · Low · After a refresh is discarded or fails half-way, the data folder no longer matches the pins and every build stops, one file at a time
 
 refresh() overwrites the snapshots in data/ in place and writes sources.tsv only at the end.  
 **Fix:** Keep snapshots in a folder per release (data/&lt;tag>/).  
-`crates/tilde-pipeline/src/sources.rs:143-166, 193-202`, `docs/WORD_DATABASE.md:81-83` · *found by 2 reviewers*
+`crates/tilde-pipeline/src/sources.rs:143-166, 193-202`, `docs/WORD_DATABASE.md:81-83`
 
 #### PIPE-06 · Low · An interrupted upload makes the publish scripts pin a draft release that nobody can download
 
 `gh release create` with files first makes a draft, uploads, then publishes. If it is killed during the 62 MB (or 150 MB) upload, for example with Ctrl+C or a closed laptop, the draft stays.  
 **Second check:** The mechanism is right, the impact is overstated. Both CI jobs run scripts/fetch-content-db.sh, and the cache key is the hash of the pin, so a pin that names a draft gets a 404 and turns the pull request red before it is merged.  
 **Fix:** Check `gh release view "$TAG" --json isDraft,assets` for a non-draft release with the expected asset digest, and otherwise upload with `gh release upload --clobber` and publish it.  
-`scripts/publish-content-db.sh:25-27, 35-36`, `scripts/publish-sources.sh:36-39` · *found by 2 reviewers*
+`scripts/publish-content-db.sh:25-27, 35-36`, `scripts/publish-sources.sh:36-39`
 
 #### PIPE-07 · Low · The data releases are tagged on commits that contain neither their pin nor the code that built them, and the notes show a raw Unix time
 
 Both scripts create the tag with `--target master`, and the documented order is publish first, commit the pin afterwards. So the tag always lands on the commit before the change.  
 **Second check:** The defect is as described (the value the script prints for the current database is 1798596014, not 1798600000), but the first form of the fix cannot work as the scripts are written. publish-content-db.sh itself writes the pin after publishing, so there is no pin to commit and push beforehand; and pushing one first makes CI's fetch-content-db.sh fail with a 404 until the release exists.  
 **Fix:** Pass `--target "$(git rev-parse HEAD)"` after committing and pushing the pin and the curation change (or tag later), and format built_at with `datetime(value,'unixepoch')`.  
-`scripts/publish-content-db.sh:28-31`, `scripts/publish-sources.sh:41` +1 · *found by 2 reviewers*
+`scripts/publish-content-db.sh:28-31`, `scripts/publish-sources.sh:41` +1
 
 #### PIPE-08 · Low · --refresh pins the date the site shows now, not the date of the file it used, so --check can report 'no change' over old data
 
@@ -3838,9 +3919,9 @@ ARCHITECTURE says the tests read the real curation files 'so a malformed row fai
 
 #### Info: harmless today
 
-- **PIPE-17** Rebuilding the word database from the same inputs never gives the same file, because `built_at` is the current time. *Fix:* Derive built_at from the date of the sources release, or honour SOURCE_DATE_EPOCH, and add a CI or manual check that compares the rebuilt sha256 with the pin. `crates/tilde-pipeline/src/main.rs:390, 451-456`, `scripts/publish-content-db.sh:8-10` · *found by 2 reviewers*
-- **PIPE-18** publish-sources.sh can publish to another repository, but the pipeline downloads snapshots only from the original. *Fix:* Read the same variable in sources.rs, or put the base URL in sources.tsv beside the release name, and document it in WORD_DATABASE.md. `crates/tilde-pipeline/src/sources.rs:20, 154`, `scripts/publish-sources.sh:16` +1 · *found by 2 reviewers*
-- **PIPE-19** The docs say no word ever leaves the list, but 282 registered words are not in the database. *Fix:* Say in the three places that only rarity never removes a word, and that a line in inflections.txt or exclude.txt does and hides its card. `docs/STATUS.md:218-219`, `docs/ARCHITECTURE.md:906-908` +1 · *found by 2 reviewers*
+- **PIPE-17** Rebuilding the word database from the same inputs never gives the same file, because `built_at` is the current time. *Fix:* Derive built_at from the date of the sources release, or honour SOURCE_DATE_EPOCH, and add a CI or manual check that compares the rebuilt sha256 with the pin. `crates/tilde-pipeline/src/main.rs:390, 451-456`, `scripts/publish-content-db.sh:8-10`
+- **PIPE-18** publish-sources.sh can publish to another repository, but the pipeline downloads snapshots only from the original. *Fix:* Read the same variable in sources.rs, or put the base URL in sources.tsv beside the release name, and document it in WORD_DATABASE.md. `crates/tilde-pipeline/src/sources.rs:20, 154`, `scripts/publish-sources.sh:16` +1
+- **PIPE-19** The docs say no word ever leaves the list, but 282 registered words are not in the database. *Fix:* Say in the three places that only rarity never removes a word, and that a line in inflections.txt or exclude.txt does and hides its card. `docs/STATUS.md:218-219`, `docs/ARCHITECTURE.md:906-908` +1
 - **PIPE-20** A real build replaces content.db before it saves the id registry, so a failure in between leaves a database with unregistered ids. *Fix:* Save the registry first: spare lines in it are harmless, missing ones are not. `crates/tilde-pipeline/src/main.rs:421, 439-442`
 - **PIPE-21** The pipeline's own redirect handling fails on a relative Location header. *Fix:* Resolve Location against the current URL before the next request. `crates/tilde-pipeline/src/sources.rs:252-268`
 - **PIPE-22** --credits is documented as a count of each lemma's forms but writes the blended frequency. *Fix:* Correct the comment, or write the two counts and the blend as separate columns. `crates/tilde-pipeline/src/main.rs:12-13, 172-178`
@@ -3860,7 +3941,6 @@ ARCHITECTURE says the tests read the real curation files 'so a malformed row fai
 - **Second check:** Stands. For precision: nothing is broken at this commit, and following the README does not trigger the mismatch, since `npm install` respects the lockfile. It takes a committed `npm update` or a similar bump. src-tauri/Cargo.toml:23-24 already explains why the Rust side is held at 2.11; the npm ranges simply don't follow that decision.
 - **Same root, also seen as:** No check ever bundles or starts the desktop app, and the shell crate has no tests; CI never builds the Docker image; CI never builds the desktop app the way it is shipped
 - **Fix:** Add a CI job that runs `npx tauri build --debug --bundles deb` and one that runs `docker build --build-arg PIPER=0 .`. Pin the @tauri-apps packages to `~2.11`, `~2.7` and `~2.5` to match Cargo.lock.
-- *found by 3 reviewers*
 
 #### CI-02 · Medium · Dependabot alerts are off and no check audits dependencies, so 22 Rust and 5 npm advisories sit unnoticed in the lockfiles
 
@@ -3871,7 +3951,6 @@ ARCHITECTURE says the tests read the real curation files 'so a malformed row fai
 - **Second check:** The counts and the missing checks are right, but 'all with `npm audit fix` available' is wrong: after that command 3 of the 5 npm advisories remain (1 high), and they need SvelteKit 3, which does not build on the servers' Node 20 (repo-hygiene-6). Likewise `cargo update` clears only 14 of the 22 Rust ones; zip 9 and rusqlite 0.41 are deliberate upgrades.
 - **Same root, also seen as:** Nothing watches dependencies for known vulnerabilities, and CI passes with 22 RustSec vulnerabilities and 5 npm ones present; Nothing looks for vulnerable or outdated dependencies, and every npm install in the scripts silences the audit; Cargo.lock has 22 known vulnerabilities, 4 unsoundness notices and 7 yanked crates; nearly all have a compatible fix; package-lock.json has five packages with advisories, among them a critical one in Vite's dev server
 - **Fix:** Enable Dependabot alerts and security updates, add .github/dependabot.yml for cargo, npm and github-actions, and add a scheduled weekly job with `cargo deny check advisories` and `npm audit --audit-level=high`.
-- *found by 3 reviewers*
 
 #### CI-03 · Medium · The web app breaks on browsers older than Safari/iOS 16.4 or Chrome 111, while SERVER.md promises "any browser" and nothing warns the player
 
@@ -3886,21 +3965,21 @@ ARCHITECTURE says the tests read the real curation files 'so a malformed row fai
 CI and the Dockerfile build with Node 22, while the documented server install uses Debian 13's own Node 20.19.2, a line that reached end of life upstream in April 2026. package.json has no `engines`, there is no .nvmrc, and the README asks for "Rust, Node.js" without versions.  
 **Also:** No minimum Rust or Node version is stated, and the stock versions of Debian 13 are too old for the build or the tests; No minimum Rust version is declared, although the code needs 1.89; The code needs Rust 1.89, but no rust-version is declared and the README does not say it; Tests need Node 22.18 or newer, but no document or package.json engines field says so; The minimum Node and Rust versions are stated nowhere: 'npm test' cannot run on Node 20, and the README only says 'Rust, Node.js'; The Node version the tests need is stated nowhere, and npm test fails on Debian 13's own Node 20; README lists "Rust, Node.js" as prerequisites without versions, and the versions in current Debian and Ubuntu do not work  
 **Fix:** Add `engines` (and engine-strict) plus `rust-version`, name the minimum versions in the README, and have deploy/build bring its own Node 22, as it already does for Rust through rustup.  
-`package.json:1-32`, `README.md:85` +3 · *found by 7 reviewers*
+`package.json:1-32`, `README.md:85` +3
 
 #### CI-05 · Low · Four of the five Rust crates are not rustfmt-clean and nothing records their style, so format-on-save rewrites whole files
 
 Only tilde-pipeline is formatted. The rest follows a wide hand style that no rustfmt.toml or .editorconfig describes, and the TypeScript, Svelte and CSS have no formatter either.  
 **Second check:** "Format-on-save rewrites whole files" and "rewrites most of a file" are wrong. rustfmt with default settings would replace 1,737 of 19,584 lines in the four crates (about 9 %), at most 23 % of any one file, and 0 to 2 % of several.  
 **Fix:** Choose a rustfmt.toml, format all crates in one commit listed in .git-blame-ignore-revs, and check the whole workspace in CI.  
-`docs/ARCHITECTURE.md:1082-1083`, `.github/workflows/ci.yml:60-61` +2 · *found by 5 reviewers, already noted in the docs*
+`docs/ARCHITECTURE.md:1082-1083`, `.github/workflows/ci.yml:60-61` +2 · *already noted in the docs*
 
 #### CI-06 · Low · All toolchains float: CI, servers and the image take whatever Rust stable is current, with `clippy -D warnings` on top
 
 There is no rust-toolchain.toml. CI uses `dtolnay/rust-toolchain@stable`, deploy/build installs `stable`, and the image uses `rust:1-slim-trixie`, `node:22-trixie-slim` and `debian:trixie-slim` without digests.  
 **Second check:** 'The same commit gives different server binaries on different nights' holds only between machines or manual rebuilds: tilde-update builds a commit once, keeps it in releases/&lt;commit> and skips the build if version.env is there.  
 **Fix:** Commit a rust-toolchain.toml with an exact channel plus clippy and rustfmt, drop RUSTUP_TOOLCHAIN=stable from deploy/build so that the file decides, and raise it on purpose.  
-`.github/workflows/ci.yml:29, 58`, `deploy/build:14-15` +1 · *found by 3 reviewers*
+`.github/workflows/ci.yml:29, 58`, `deploy/build:14-15` +1
 
 #### CI-07 · Low · CI uses action majors that target the retired Node 20 runtime, by floating tag, and does not state its permissions
 
@@ -3908,23 +3987,23 @@ actions/checkout, setup-node and cache are at v4, which GitHub now forces onto N
 **Second check:** The facts are right: old majors, a deprecation warning on every run, six mutable refs, no permissions block. The impact is not established.  
 **Also:** Actions are referenced by movable tags, two of them from third parties; CI runs third-party actions by movable tags and does not limit the job token; The workflow declares no permissions and leaves the token in .git/config while npm and cargo scripts run; checkout, setup-node and cache are at v4, which targets the retired Node 20 runtime; The GitHub actions in CI target Node 20, which GitHub has retired  
 **Fix:** Update to the current majors pinned by commit SHA with the version in a comment, let Dependabot keep them current, and add `permissions: contents: read` at the top.  
-`.github/workflows/ci.yml:17, 24, 29 …` · *found by 3 reviewers*
+`.github/workflows/ci.yml:17, 24, 29 …`
 
 #### CI-08 · Low · The app asks players to copy a doubtful question "para avisar del error", but nothing says where to send it
 
 Ajustes shows the unfair questions with "Cópialas para avisar del error".  
 **Fix:** Add an issue template for a wrong word or question and link to it from the Ajustes section and from a short "Found a mistake?" part of the README.  
-`src/routes/settings/+page.svelte:396`, `README.md:119-163` · *found by 2 reviewers*
+`src/routes/settings/+page.svelte:396`, `README.md:119-163`
 
 #### CI-09 · Low · No .gitattributes: a Windows checkout gives the shell scripts CRLF line ends, and none of them runs
 
 Git for Windows converts text files to CRLF by default (core.autocrlf=true), and the repository has no .gitattributes to stop it. `set -euo pipefail` then fails on its first use.  
 **Fix:** Add a .gitattributes with `* text=auto eol=lf`, or at least `*.sh`, `deploy/*`, `Dockerfile` and `*.pin` with eol=lf.  
-`scripts/fetch-content-db.sh:13`, `scripts/setup-tts.sh:10` +2 · *found by 2 reviewers*
+`scripts/fetch-content-db.sh:13`, `scripts/setup-tts.sh:10` +2
 
 #### CI-10 · Low · chrono, which decides when Tilde's day starts, is deprecated by its authors
 
-chrono is a direct dependency used for the 04:00 day boundary, the statistics by day and the dates of backups. Its README now begins 'Chrono is deprecated and no longer maintained' and recommends jiff or time.  
+chrono is a direct dependency used for the 04:00 day boundary, the statistics by day and the dates of backups.  
 **Fix:** Move day.rs and the few formatting calls to jiff. The existing day tests cover the switch.  
 `crates/tilde-app/Cargo.toml:17`, `crates/tilde-app/src/day.rs:10` +2
 
@@ -3967,7 +4046,7 @@ The lockfile was last written by a newer npm than the one that comes with Node 2
 
 #### Info: harmless today
 
-- **CI-17** Package manifests do not guard against publishing and repeat or omit metadata. *Fix:* Add `"private": true` and a description to package.json. `package.json:1-5`, `src-tauri/Cargo.toml:2-7` +3 · *found by 3 reviewers*
+- **CI-17** Package manifests do not guard against publishing and repeat or omit metadata. *Fix:* Add `"private": true` and a description to package.json. `package.json:1-5`, `src-tauri/Cargo.toml:2-7` +3
 - **CI-18** tilde-server uses tokio::fs without asking for tokio's fs feature. The manifest enables rt-multi-thread, macros, signal and net. backup_download calls tokio::fs::read, which needs `fs`. *Fix:* Add "fs" to tokio's features in tilde-server. `crates/tilde-server/Cargo.toml:14`, `crates/tilde-server/src/main.rs:262`
 - **CI-19** Compiled-in code Tilde has no use for: a second deflate compressor, a second base64 and a root certificate list. *Fix:* Use zip's `deflate-flate2-zlib-rs`, raise base64 to 0.23, and choose ureq's TLS features without webpki-roots. `Cargo.toml:14`, `crates/tilde-app/Cargo.toml:14` +2
 - **CI-20** The `check` job has no time limit. The `server` job has timeout-minutes: 30; `check` has none, so a hung test or a stalled download runs until GitHub's default of six hours. *Fix:* Add `timeout-minutes: 20` to the job. `.github/workflows/ci.yml:14-16`
@@ -3987,7 +4066,6 @@ The lockfile was last written by a newer npm than the one that comes with Node 2
 - **Effect:** A renamed Rust field reaches players as undefined or NaN. A renamed request field such as missedWordIds has #[serde(default)] and would be ignored without any error.
 - **Shown by:** In a copy I renamed one wire field in each of 20 places in types.rs, among them reviewsDue, xpGained, missedWordIds, quality, glossEn, answerIndex and wordsMarkedKnown. npm check, npm test and both contract tests passed.
 - **Fix:** Generate contract.ts from types.rs (ts-rs or specta) and fail CI on a difference. Or check the JSON of every command against the TypeScript types; a checker of about 100 lines with the compiler API did that here.
-- *found by 2 reviewers*
 
 #### TEST-02 · Medium · None of the round components' key and focus handling is covered by a test
 
@@ -4025,20 +4103,20 @@ The lockfile was last written by a newer npm than the one that comes with Node 2
 
 with() gives a test 30 seconds of real time, including opening the word database, and reports a timeout as 'command did not return (deadlock?)'.  
 **Fix:** Raise the limit to several minutes, since it only has to end a real hang, and say in the message that a slow machine can cause it.  
-`crates/tilde-app/src/tests.rs:72-87` · *found by 4 reviewers*
+`crates/tilde-app/src/tests.rs:72-87`
 
 #### TEST-07 · Low · All 25 frontend test files start with @ts-nocheck, so 'npm run check' covers none of them and fixtures can drift from contract.ts unnoticed
 
-The files are inside the tsconfig but switched off, because @types/node is not installed. The fake rounds, profiles, stories and tense lists in them are plain objects that nothing compares with contract.ts.  
+The files are inside the tsconfig but switched off, because @types/node is not installed.  
 **Fix:** Add @types/node as a dev dependency, drop the header file by file, and build fixtures with 'satisfies Round', 'satisfies Story' and so on.  
-`tests/sessionFlow.test.ts:1`, `tests/stories.test.ts:1` +2 · *found by 3 reviewers, already noted in the docs*
+`tests/sessionFlow.test.ts:1`, `tests/stories.test.ts:1` +2 · *already noted in the docs*
 
 #### TEST-08 · Low · No test checks the argument names in api.ts or that a command exists in the desktop shell, though SERVER.md says a test fails
 
 every_command_the_screens_call_is_answered passes null as the arguments, so nothing runs and wrong argument names go unnoticed.  
 **Second check:** SERVER.md does not clearly promise a test for the desktop side: "a test fails if it is missing" refers to the line in the commands! table, and that is tested.  
 **Fix:** Compare three lists in one test: the invoke calls in api.ts with their argument keys, the commands! table, and the Tauri functions with generate_handler!.  
-`crates/tilde-server/src/tests.rs:78-93`, `src-tauri/src/lib.rs:352-394` +1 · *found by 2 reviewers*
+`crates/tilde-server/src/tests.rs:78-93`, `src-tauri/src/lib.rs:352-394` +1
 
 #### TEST-09 · Low · A lesson file that isn't listed in FILES is noticed by no test
 
@@ -4100,8 +4178,8 @@ Nothing in tests.rs runs `healthcheck()`, `shutdown()`, `main()`, `env_path()` o
 
 #### TEST-18 · Low · The safety-relevant I/O of the pipeline has no test: registry saving, the database read-back, refresh, check, downloads and the per-million scaling
 
-All tests still pass when: Registry::save does nothing; Registry::knows always says false (every word past the 12,000th would be dropped) or true; db::read_words returns nothing (no report, so no id check) …  
-**Fix:** Add tests for save and load of a registry file, write then read_words, a snapshot/read round trip, blend with corpora of different size …  
+All tests still pass when: Registry::save does nothing; Registry::knows always says false (every word past the 12,000th would be dropped) or true; db::read_words returns nothing (no report …  
+**Fix:** Add tests for save and load of a registry file, write then read_words, a snapshot/read round trip …  
 `crates/tilde-pipeline/src/ids.rs:65, 97, 165-172`, `crates/tilde-pipeline/src/db.rs:108-128` +3
 
 #### TEST-19 · Low · The risky paths of the updater have no test: an interruption, another address or data directory, two runs at once
@@ -4149,14 +4227,14 @@ Of 1,514 one-token mutants 385 survive. Among them: UTF-16 big-endian files are 
 No screen reads LevelInfo.xpIntoLevel and xpForNext, Profile.wordsLearning, badgesCount and targetLang, RoundFeedback.correctAnswer (worked out for every answer) …  
 **Also:** Fields on the wire that no screen reads, some always the same value; 19 contract fields plus every round's wordId are sent and maintained but never read by the UI; Wire fields and exports that nothing reads  
 **Fix:** Remove them, or use them where that was the intention.  
-`src/lib/contract.ts:14-15, 31, 40 …`, `crates/tilde-app/src/session/score.rs:42-56` +3 · *found by 4 reviewers*
+`src/lib/contract.ts:14-15, 31, 40 …`, `crates/tilde-app/src/session/score.rs:42-56` +3
 
 #### CODE-02 · Low · A new round or session kind falls through wildcard arms, and the doc's checklist omits those places
 
-Each generator returns (Round, &'static str) with the type typed by hand beside the enum, kept in a vector parallel to rounds and grades. Scoring, statistics, badges and GAME_LABELS then compare those strings.  
+Each generator returns (Round, &'static str) with the type typed by hand beside the enum, kept in a vector parallel to rounds and grades.  
 **Second check:** Labels and most NOT_ANSWERED slips don't pass silently: every_logged_round_type_has_a_label and a_round_is_answered_if_it_grades_something_and_only_then catch them.  
 **Fix:** Derive the logged type from the variant (with 'phrase' as a method), drop the wildcard arms, type GAME_LABELS by a union, add an else branch in PlaySession, and complete the checklist.  
-`crates/tilde-app/src/session/mod.rs:475, 235`, `crates/tilde-app/src/session/score.rs:11, 85` +7 · *found by 2 reviewers*
+`crates/tilde-app/src/session/mod.rs:475, 235`, `crates/tilde-app/src/session/score.rs:11, 85` +7
 
 #### CODE-03 · Low · Round components are copies of each other, and fixes reach only some of them
 
@@ -4178,11 +4256,11 @@ choice_round sends prompt_lang "en" whenever a meaning is the prompt, also under
 
 #### Info: harmless today
 
-- **CODE-06** Three code comments describe the wrong item or an old rule. The doc comment of key_words ('The words of text as a search compares them...') is stuck on top of that of the constant NOT_FOUND, and key_words has none. (Also: Several code comments no longer match the code or stand on the wrong item; Stale or misplaced comments and doc lines; The comment for `key_words` sits on the constant `NOT_FOUND`; The doc comment of key_words() sits on the NOT_FOUND constant; The doc comment of the test helper at_version is attached to in_memory; The comment on gradeForm translates 'habló' as 'they spoke'.) *Fix:* Move the two comments to their functions and update the third to 'easiest first, by the rarest word'. `crates/tilde-app/src/content.rs:699-702, 344-348`, `crates/tilde-app/src/db.rs:412-414` · *found by 7 reviewers*
-- **CODE-07** Dead code and data that no check in the project reports. Unused import Round in api.ts. describe and tenseNamed are exported but used only in their own files. --color-night-600 is never used. (Also: Rust items that nothing in the app uses: constants, a query, a matcher, subtitle fields; Leftovers in the frontend that no check reports; `ContentDb::is_verb` and the index `idx_words_key` are used by nothing but their own tests; idx_words_key serves no query, though a test claims searches rely on it; phrases.key is unread; Unused code in tilde-core and fields sent to the page that nothing reads; Leftovers in the screens and in what is sent to them.) *Fix:* Remove them, or put the matcher and is_verb behind cfg(test). `src/lib/api.ts:14`, `src/lib/errors.svelte.ts:8` +8 · *found by 5 reviewers*
-- **CODE-08** Progress columns and values that are written, or never filled, and never read. (Also: Scheduler fields are written or sent but never read, and the card state calls a third straight miss 'review'; Dates that are stored or sent but never used: reviews.delta_s, a mined sentence's createdAt, a badge's earnedAt value; content.db has columns and meta rows that nothing reads.) *Fix:* Stop writing frontier_rank, mark kind_label #[serde(default)] and then drop it, and note the dead columns beside the migrations. `crates/tilde-app/src/db.rs:27`, `crates/tilde-app/src/lib.rs:120, 1154` +1 · *found by 4 reviewers*
-- **CODE-09** `ReadingIndex::can_read` says no to readable sentences near the end of the list (binary search over an unsorted array). *Fix:* Search only the first `sentences.len() - brought.len()` rows, and add a test that every id is found. `crates/tilde-app/src/reading.rs:380-385, 416-419` · *found by 2 reviewers*
-- **CODE-10** The screens can't be run with hot reload against tilde-server. In a browser api.ts posts to /api/\* on its own address, but `npm run dev` has no server.proxy. *Fix:* Add server.proxy: { "/api": process.env.TILDE_SERVER ?? "http://127.0.0.1:8080" } and a line in SERVER.md. `vite.config.js:17-32`, `docs/SERVER.md` · *found by 2 reviewers*
+- **CODE-06** Three code comments describe the wrong item or an old rule. The doc comment of key_words ('The words of text as a search compares them...') is stuck on top of that of the constant NOT_FOUND, and key_words has none. (Also: Several code comments no longer match the code or stand on the wrong item; Stale or misplaced comments and doc lines; The comment for `key_words` sits on the constant `NOT_FOUND`; The doc comment of key_words() sits on the NOT_FOUND constant; The doc comment of the test helper at_version is attached to in_memory; The comment on gradeForm translates 'habló' as 'they spoke'.) *Fix:* Move the two comments to their functions and update the third to 'easiest first, by the rarest word'. `crates/tilde-app/src/content.rs:699-702, 344-348`, `crates/tilde-app/src/db.rs:412-414`
+- **CODE-07** Dead code and data that no check in the project reports. Unused import Round in api.ts. describe and tenseNamed are exported but used only in their own files. --color-night-600 is never used. (Also: Rust items that nothing in the app uses: constants, a query, a matcher, subtitle fields; Leftovers in the frontend that no check reports; `ContentDb::is_verb` and the index `idx_words_key` are used by nothing but their own tests; idx_words_key serves no query, though a test claims searches rely on it; phrases.key is unread; Unused code in tilde-core and fields sent to the page that nothing reads; Leftovers in the screens and in what is sent to them.) *Fix:* Remove them, or put the matcher and is_verb behind cfg(test). `src/lib/api.ts:14`, `src/lib/errors.svelte.ts:8` +8
+- **CODE-08** Progress columns and values that are written, or never filled, and never read. (Also: Scheduler fields are written or sent but never read, and the card state calls a third straight miss 'review'; Dates that are stored or sent but never used: reviews.delta_s, a mined sentence's createdAt, a badge's earnedAt value; content.db has columns and meta rows that nothing reads.) *Fix:* Stop writing frontier_rank, mark kind_label #[serde(default)] and then drop it, and note the dead columns beside the migrations. `crates/tilde-app/src/db.rs:27`, `crates/tilde-app/src/lib.rs:120, 1154` +1
+- **CODE-09** `ReadingIndex::can_read` says no to readable sentences near the end of the list (binary search over an unsorted array). *Fix:* Search only the first `sentences.len() - brought.len()` rows, and add a test that every id is found. `crates/tilde-app/src/reading.rs:380-385, 416-419`
+- **CODE-10** The screens can't be run with hot reload against tilde-server. In a browser api.ts posts to /api/\* on its own address, but `npm run dev` has no server.proxy. *Fix:* Add server.proxy: { "/api": process.env.TILDE_SERVER ?? "http://127.0.0.1:8080" } and a line in SERVER.md. `vite.config.js:17-32`, `docs/SERVER.md`
 - **CODE-11** `TenseSet` has room for exactly the eight tenses there are; a ninth would wrap around. *Fix:* Use `u16`, or add `const _: () = assert!(TENSES.len() <= 8);`. `crates/tilde-app/src/tenses.rs:54-74`, `docs/ARCHITECTURE.md ("Where common changes go")`
 - **CODE-12** "Checked for again when the next session ends" is not true for the badges about one session. *Fix:* Put the badge writes in one transaction with the final event update, or say which badges are not checked again. `crates/tilde-app/src/lib.rs:670-672`, `docs/ARCHITECTURE.md:270-273`
 - **CODE-13** gen_sidecar's query for due cards adds nothing: they are always the head of the other list. *Fix:* Drop the due query and the de-duplication. If due words should come first, take them before filling up from the rest. `crates/tilde-app/src/session/mod.rs:506-519`
@@ -4203,20 +4281,20 @@ choice_round sends prompt_lang "en" whenever a meaning is the prompt, also under
 - **Shown by:** Ran tilde-server as `nobody` with a root-owned 0644 tilde_user.db in a data dir it owns: it started, /healthz returned {"ok":true}, and word_mark_known returned 422 "No se pudo guardar tu progreso: attempt to write a readonly database".
 - **Same root, also seen as:** SERVER.md's steps for going back to an older Tilde leave out the file's owner and a tool to open the zip; SERVER.md's way back to an older version can leave a progress file that Tilde may not write
 - **Fix:** Give exact commands: install unzip, stop tilde, extract user.db, `install -o tilde -g tilde -m 600 user.db /var/lib/tilde/tilde_user.db`, remove -wal and -shm, start tilde.
-- *found by 3 reviewers, open pull request 23 says it fixes this*
+- *open pull request 23 says it fixes this*
 
 #### DOC-02 · Low · Three numbers in STATUS.md describe the word database before the 2026-12-30 rebuild
 
 "17 words flagged vulgar among the 3,000 commonest" is 8 now. "68 of the 3,000 commonest are left" (under 15 in 100 examples showing the gloss) is 33 now.  
 **Also:** Statements about the curation are out of date in STATUS and in the header of glosses.tsv; STATUS says no gloss ends in "…", but two do  
 **Fix:** Recompute the figures, date them, and add rows for eleno and enchufado in glosses.tsv.  
-`docs/STATUS.md:302-303, 329-330, 337-338` · *found by 3 reviewers*
+`docs/STATUS.md:302-303, 329-330, 337-338`
 
 #### DOC-03 · Low · The HTTP side of tilde-server is only partly documented
 
 SERVER.md describes `POST /api/<command>` as the way a browser talks to the server.  
 **Fix:** Add a short table of endpoints and rules, and `docker exec tilde tilde-server test-message` to the ntfy section.  
-`docs/SERVER.md:270-276`, `crates/tilde-server/src/main.rs:17-19, 216-221, 386-389` · *found by 2 reviewers*
+`docs/SERVER.md:270-276`, `crates/tilde-server/src/main.rs:17-19, 216-221, 386-389`
 
 #### DOC-04 · Low · The comment on due_after says what was forgotten comes back the same day; that is true only for words that were hardly learned
 
@@ -4259,9 +4337,9 @@ Either file alone removes a shipped word from content.db, although the same docu
 
 #### Info: harmless today
 
-- **DOC-10** ARCHITECTURE.md says a normal session has one or two dictations; it has at most one. (Also: ARCHITECTURE is wrong on match rounds in quick sessions and on dictations in normal ones.) *Fix:* Write "once at most, or twice in a deep one", as for speaking. `docs/ARCHITECTURE.md:558-561` · *found by 2 reviewers*
-- **DOC-11** Two stale facts: ci.yml gives the old size of the word database, and the repository map leaves out the lessons folder. *Fix:* Correct the number and add the two rows. `.github/workflows/ci.yml:43`, `docs/ARCHITECTURE.md:44-65` · *found by 2 reviewers*
-- **DOC-12** CONTENT_DB_REPO is read by three scripts and documented nowhere, and the pin does not record which repository it belongs to. *Fix:* Document it in the three headers and in SERVER.md's paragraph about following another repository, or store the repository in the pin. `scripts/fetch-content-db.sh:11-18`, `scripts/publish-content-db.sh:15` +1 · *found by 2 reviewers*
+- **DOC-10** ARCHITECTURE.md says a normal session has one or two dictations; it has at most one. (Also: ARCHITECTURE is wrong on match rounds in quick sessions and on dictations in normal ones.) *Fix:* Write "once at most, or twice in a deep one", as for speaking. `docs/ARCHITECTURE.md:558-561`
+- **DOC-11** Two stale facts: ci.yml gives the old size of the word database, and the repository map leaves out the lessons folder. *Fix:* Correct the number and add the two rows. `.github/workflows/ci.yml:43`, `docs/ARCHITECTURE.md:44-65`
+- **DOC-12** CONTENT_DB_REPO is read by three scripts and documented nowhere, and the pin does not record which repository it belongs to. *Fix:* Document it in the three headers and in SERVER.md's paragraph about following another repository, or store the repository in the pin. `scripts/fetch-content-db.sh:11-18`, `scripts/publish-content-db.sh:15` +1
 - **DOC-13** 'Known' is described as 'expected to be remembered three weeks from now', but it is measured at the last answer and never fades. *Fix:* Correct the comment and ARCHITECTURE ('three weeks after the last answer'), or compute retrievability at the present moment. `crates/tilde-app/src/deck.rs:10-14`, `docs/ARCHITECTURE.md:440-442`
 - **DOC-14** Docs and a comment still say that a word's card shows its first example, and describe an older order. *Fix:* Rewrite check 2 to read all readable examples of the common words, and correct the comment in content.rs. `docs/STATUS.md:347-349`, `crates/tilde-app/src/content.rs:344-347` +2
 - **DOC-15** STATUS.md says two lists tell which nouns have a wrong article, but the list mixes them with nouns that are right. *Fix:* Split the group into two, with a comment each, or name the wrong ones in STATUS.md. `docs/STATUS.md:309-314`, `crates/tilde-app/src/session/articles.rs:23-27`
@@ -4282,41 +4360,40 @@ Either file alone removes a shipped word from content.db, although the same docu
 - **Shown by:** Joined content.db with the pinned tatoeba-es-en.tsv.gz. Of 73,213 pairs, 64,419 have an English sentence by a different, named author who appears nowhere in that row, and another 3,370 are unowned.
 - **Second check:** Small number fixes: there are 1,973 distinct English authors, 1,632 of them credited nowhere (the reviewer counted the unowned marker \N as an author). 626 phrase examples are in no row of `sentences` (628 if only its Tatoeba rows count).
 - **Fix:** Keep the English number and author (for example en_reference and en_author in `sentences`) and add source, reference and author columns to `phrases`. Show or list them, and until then correct the two sentences that claim every author is named.
-- *found by 4 reviewers*
 
 #### LIC-02 · Low · The desktop installer ships content.db without its licence notice, so the TUBELEX BSD text is missing
 
 `bundle.resources` lists only resources/content.db. CONTENT_LICENSE.md, which holds the TUBELEX copyright notice, conditions and disclaimer that BSD-3-Clause requires with a redistribution, is left out.  
 **Also:** No package carries third-party notices, and the desktop one ships the word database without its licence file; The installed package carries no licence texts, though it contains the CC BY-SA word database; The .deb carries no license or attribution file, and its menu entry has no category  
 **Fix:** Add resources/CONTENT_LICENSE.md and LICENSE to `bundle.resources` (and set the bundle's licence and copyright fields), attach CONTENT_LICENSE.md to each content-db release, and show the full text in Créditos.  
-`src-tauri/tauri.conf.json:50`, `src-tauri/resources/CONTENT_LICENSE.md:22-56` +1 · *found by 4 reviewers*
+`src-tauri/tauri.conf.json:50`, `src-tauri/resources/CONTENT_LICENSE.md:22-56` +1
 
 #### LIC-03 · Low · The microphone stays on behind a hidden page if the page is hidden while the microphone is still opening
 
 onVisibility cancels only when the state is 'recording'. If the player taps Grabar and switches tab or app while the state is still 'asking' (a slow or Bluetooth microphone, a permission prompt), nothing is cancelled.  
 **Second check:** The defect is real, but two details are wrong. (1) A permission prompt does not lead to it in Chromium.  
 **Fix:** Cancel in the 'asking' state as well, or check document.hidden in start() after `deps.open()` settles.  
-`src/lib/components/rounds/Speak.svelte:167-171`, `src/lib/recorder.ts:92-117` · *found by 2 reviewers*
+`src/lib/components/rounds/Speak.svelte:167-171`, `src/lib/recorder.ts:92-117`
 
 #### LIC-04 · Low · The CC BY 2.0 FR licence is named everywhere and linked nowhere, and the in-app credits have no links at all
 
 CC BY 2.0 asks for a copy of the licence or its address with every copy of the work. README, CONTENT_LICENSE.md and the credits stored in the database all say 'CC BY 2.0 FR' with no address.  
 **Second check:** The missing CC BY 2.0 FR address is real in all three places. 'A player cannot follow it to the sources' is overstated: the paragraph spells out github.com/hermitdave/FrequencyWords, github.com/naist-nlp/tubelex, en. and es.wiktionary.org, tatoeba.org and the by-sa/4.0 address, and nothing in the app disables text selection.  
 **Fix:** Add https://creativecommons.org/licenses/by/2.0/fr/ in all three places, and show the credits as a list with a working link for each source and licence.  
-`crates/tilde-pipeline/src/main.rs:38-48`, `src-tauri/resources/CONTENT_LICENSE.md:13` +2 · *found by 2 reviewers*
+`crates/tilde-pipeline/src/main.rs:38-48`, `src-tauri/resources/CONTENT_LICENSE.md:13` +2
 
 #### LIC-05 · Low · The speech parts' licences are never mentioned: Piper's download contains GPLv3 espeak-ng, and the voice was finetuned from one with its own licence terms
 
 README lists the voice as 'Piper with the es_ES-davefx-medium voice' with no licence, unlike every other source.  
 **Fix:** State the licences of Piper, espeak-ng and the voice in README and Créditos, have setup-tts.sh install the MODEL_CARD and licence texts, and read the Lessac terms and record the decision in STATUS.md.  
-`scripts/setup-tts.sh:1-12`, `Dockerfile:33-44, 56` +2 · *found by 2 reviewers*
+`scripts/setup-tts.sh:1-12`, `Dockerfile:33-44, 56` +2
 
 #### LIC-06 · Low · Nothing says what Tilde stores about the player or how to remove it on uninstall
 
 Removing the desktop package leaves ~/.local/share/com.tazwinator.tilde (progress, backups, audio, WebKit data), ~/.local/share/tilde/tts and any chosen backup folder.  
 **Second check:** The title overclaims. What is stored is described: ARCHITECTURE.md has a table of everything in tilde_user.db, and SERVER.md ('What is where', 'Your progress') names /etc/tilde.env with the password and /var/lib/tilde.  
 **Fix:** Add a short section, 'What Tilde keeps and how to remove it', to README and SERVER.md.  
-`README.md`, `docs/SERVER.md:63-78` · *found by 2 reviewers*
+`README.md`, `docs/SERVER.md:63-78`
 
 #### LIC-07 · Low · Sentence credits appear only under six word examples in Explorar: sessions, phrase examples and Wiktionary examples show none
 
@@ -4341,13 +4418,13 @@ README's licence section names one exception to MIT, content.db, and elsewhere s
 
 #### LIC-10 · Low · 'Reiniciar progreso' says it deletes everything, but imported text stays in the database file, in a permanent backup and as spoken audio, and nothing in the app can remove it
 
-The reset runs DELETE on each table with neither secure_delete nor VACUUM, so the deleted text stays readable in tilde_user.db. The clips Tilde spoke for imported sentences stay in audio_cache/.  
+The reset runs DELETE on each table with neither secure_delete nor VACUUM, so the deleted text stays readable in tilde_user.db.  
 **Fix:** Set PRAGMA secure_delete=ON or VACUUM after a reset, empty audio_cache/, and add 'Eliminar' for a backup and for an imported file.  
 `crates/tilde-app/src/lib.rs:1484-1500`, `crates/tilde-app/src/backup.rs:3-8` +2
 
 #### Info: harmless today
 
-- **LIC-11** The owner's personal e-mail address is in the public git history. 66 commits made by tools on the owner's behalf (30 September to 11 November 2026) and all 19 merge commits made on GitHub carry a personal address. *Fix:* Turn on «Keep my email addresses private» (and «Block command line pushes that expose my email») in GitHub's e-mail settings. `git history: 85 of 147 commits (author field)` · *found by 2 reviewers*
+- **LIC-11** The owner's personal e-mail address is in the public git history. 66 commits made by tools on the owner's behalf (30 September to 11 November 2026) and all 19 merge commits made on GitHub carry a personal address. *Fix:* Turn on «Keep my email addresses private» (and «Block command line pushes that expose my email») in GitHub's e-mail settings. `git history: 85 of 147 commits (author field)`
 - **LIC-12** publish-sources.sh leaves out the TUBELEX copyright line that the current release page has. *Fix:* Put the copyright line in the script's notes. `scripts/publish-sources.sh:41-43`
 - **LIC-13** The published source snapshots redistribute about 28,000 book and press quotations as 'CC BY-SA 4.0', which STATUS.md itself calls in copyright. *Fix:* Drop examples that have a `ref` or type 'quotation' in spanish_entries, since the build does not use them, or say in the release notes that quotations remain their authors'. `crates/tilde-pipeline/src/sources.rs:319-360`, `scripts/publish-sources.sh:41-43` +2
 - **LIC-14** The older published word database credits no Tatoeba author or sentence number. *Fix:* Add a line to that release's notes saying it is superseded and lacks authors, or remove the asset if old commits no longer need to build. `release content-db-c49f992f8158`, `git history: src-tauri/resources/content.db up to e7ea3f8`
