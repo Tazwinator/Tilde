@@ -35,59 +35,61 @@ pub fn search_key(s: &str) -> String {
         .collect()
 }
 
-/// XP levels: every 500 XP, with fun Spanish-flavoured names.
-pub const LEVEL_NAMES: [&str; 10] = [
-    "Turista",
-    "Aprendiz",
-    "Callejero",
-    "Charlatán",
-    "Conversador",
-    "Cuentista",
-    "Bufón",
-    "Bilingüe",
-    "Maestro",
-    "Leyenda",
+/// XP levels: every 500 XP, with fun Spanish-flavoured names, and their English.
+pub const LEVEL_NAMES: [(&str, &str); 10] = [
+    ("Turista", "Tourist"),
+    ("Aprendiz", "Apprentice"),
+    ("Callejero", "Street wanderer"),
+    ("Charlatán", "Chatterbox"),
+    ("Conversador", "Good talker"),
+    ("Cuentista", "Storyteller"),
+    ("Bufón", "Jester"),
+    ("Bilingüe", "Bilingual"),
+    ("Maestro", "Master"),
+    ("Leyenda", "Legend"),
 ];
 
-pub fn level_for_xp(xp: i64) -> (i32, &'static str) {
+pub fn level_for_xp(xp: i64) -> (i32, types::Bilingual) {
     let level = (xp / 500) as i32;
-    let name = LEVEL_NAMES[(level as usize).min(LEVEL_NAMES.len() - 1)];
-    (level, name)
+    let (es, en) = LEVEL_NAMES[(level as usize).min(LEVEL_NAMES.len() - 1)];
+    (level, types::Bilingual::new(es, en))
 }
 
 /// All badges the app can award, in a stable order.
 pub fn all_badges() -> Vec<types::Badge> {
-    let defs: &[(&str, &str, &str)] = &[
-        ("first-session", "Primer Paso", "Termina tu primera sesión"),
-        ("ten-sessions", "Frecuente", "Termina 10 sesiones"),
-        ("fifty-sessions", "Veterano", "Termina 50 sesiones"),
-        ("words-50", "Cincuentena", "Aprende 50 palabras"),
-        ("words-200", "Doscientos", "Aprende 200 palabras"),
-        ("words-500", "Quinientos", "Aprende 500 palabras"),
-        ("words-1000", "¡Mil!", "Aprende 1000 palabras"),
-        ("combo-10", "Racha de 10", "Encadena 10 aciertos seguidos"),
-        ("combo-25", "Imparable", "Encadena 25 aciertos seguidos"),
-        ("perfect-session", "Perfecta", "Termina una sesión sin un solo fallo"),
-        ("minutes-60", "Una Hora", "Juega 1 hora en total"),
-        ("minutes-300", "Cinco Horas", "Juega 5 horas en total"),
-        ("minutes-900", "Quince Horas", "Juega 15 horas en total"),
-        ("minutes-1800", "Treinta Horas", "Juega 30 horas en total"),
-        ("conjugation-master", "Maestro de Verbos", "Acierta 100 conjugaciones"),
-        ("first-mined", "Minero", "Mina tu primera frase de unos subtítulos"),
-        ("mined-50", "Veta Rica", "Mina 50 frases"),
-        ("sidecar-hour", "Multitarea", "Juega 1 hora en modo secundario"),
-        ("return-trip", "De Vuelta", "Vuelve tras una semana fuera: sin culpa, solo progreso"),
-        ("listener", "Oído Fino", "Acierta 200 rondas de escucha"),
-        ("first-mission", "En Voz Alta", "Di algo en español en la vida real"),
-        ("missions-10", "Con Mucha Labia", "Di diez cosas en español en la vida real"),
-        ("performer", "Artista", "Actúa en español delante de alguien"),
-        ("own-first", "De Cosecha Propia", "Apunta una palabra que has oído por ahí"),
+    // each with its English
+    type Text = (&'static str, &'static str);
+    let defs: &[(&str, Text, Text)] = &[
+        ("first-session", ("Primer Paso", "First Step"), ("Termina tu primera sesión", "Finish your first session")),
+        ("ten-sessions", ("Frecuente", "Regular"), ("Termina 10 sesiones", "Finish 10 sessions")),
+        ("fifty-sessions", ("Veterano", "Veteran"), ("Termina 50 sesiones", "Finish 50 sessions")),
+        ("words-50", ("Cincuentena", "Fifty"), ("Aprende 50 palabras", "Learn 50 words")),
+        ("words-200", ("Doscientos", "Two Hundred"), ("Aprende 200 palabras", "Learn 200 words")),
+        ("words-500", ("Quinientos", "Five Hundred"), ("Aprende 500 palabras", "Learn 500 words")),
+        ("words-1000", ("¡Mil!", "A Thousand!"), ("Aprende 1000 palabras", "Learn 1000 words")),
+        ("combo-10", ("Racha de 10", "Ten in a Row"), ("Encadena 10 aciertos seguidos", "Get 10 right in a row")),
+        ("combo-25", ("Imparable", "Unstoppable"), ("Encadena 25 aciertos seguidos", "Get 25 right in a row")),
+        ("perfect-session", ("Perfecta", "Perfect"), ("Termina una sesión sin un solo fallo", "Finish a session without a single mistake")),
+        ("minutes-60", ("Una Hora", "One Hour"), ("Juega 1 hora en total", "Play for 1 hour in all")),
+        ("minutes-300", ("Cinco Horas", "Five Hours"), ("Juega 5 horas en total", "Play for 5 hours in all")),
+        ("minutes-900", ("Quince Horas", "Fifteen Hours"), ("Juega 15 horas en total", "Play for 15 hours in all")),
+        ("minutes-1800", ("Treinta Horas", "Thirty Hours"), ("Juega 30 horas en total", "Play for 30 hours in all")),
+        ("conjugation-master", ("Maestro de Verbos", "Master of Verbs"), ("Acierta 100 conjugaciones", "Get 100 verb forms right")),
+        ("first-mined", ("Minero", "Miner"), ("Mina tu primera frase de unos subtítulos", "Mine your first sentence from subtitles")),
+        ("mined-50", ("Veta Rica", "Rich Seam"), ("Mina 50 frases", "Mine 50 sentences")),
+        ("sidecar-hour", ("Multitarea", "Multitasker"), ("Juega 1 hora en modo secundario", "Play for 1 hour in second-screen mode")),
+        ("return-trip", ("De Vuelta", "Back Again"), ("Vuelve tras una semana fuera: sin culpa, solo progreso", "Come back after a week away: no guilt, only progress")),
+        ("listener", ("Oído Fino", "Sharp Ear"), ("Acierta 200 rondas de escucha", "Get 200 listening rounds right")),
+        ("first-mission", ("En Voz Alta", "Out Loud"), ("Di algo en español en la vida real", "Say something in Spanish in real life")),
+        ("missions-10", ("Con Mucha Labia", "Gift of the Gab"), ("Di diez cosas en español en la vida real", "Say ten things in Spanish in real life")),
+        ("performer", ("Artista", "Performer"), ("Actúa en español delante de alguien", "Perform in Spanish in front of somebody")),
+        ("own-first", ("De Cosecha Propia", "Home-Grown"), ("Apunta una palabra que has oído por ahí", "Write down a word you've heard out there")),
     ];
     defs.iter()
         .map(|(id, name, description)| types::Badge {
             id: id.to_string(),
-            name: name.to_string(),
-            description: description.to_string(),
+            name: types::Bilingual::new(name.0, name.1),
+            description: types::Bilingual::new(description.0, description.1),
             earned_at: None,
         })
         .collect()
@@ -110,5 +112,14 @@ mod tests {
         assert_eq!(search_key("tengo"), "tengo");
         // only search folds ñ: subtitle matching and grading keep it a letter
         assert_eq!(srt::strip_accents("niño"), "niño");
+    }
+
+    #[test]
+    fn every_level_and_badge_has_its_english() {
+        let levels = (0..=LEVEL_NAMES.len() as i64).map(|level| level_for_xp(level * 500).1);
+        let badges = all_badges().into_iter().flat_map(|badge| [badge.name, badge.description]);
+        for text in levels.chain(badges) {
+            assert!(!text.es.is_empty() && !text.en.is_empty(), "{text:?}");
+        }
     }
 }

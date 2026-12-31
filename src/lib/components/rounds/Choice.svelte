@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { playRoundAudio } from "$lib/audio";
-  import type { Round } from "$lib/contract";
+  import En from "$lib/components/En.svelte";
+  import type { Bilingual, Round } from "$lib/contract";
   import { fitWord, textSize } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
@@ -20,16 +21,19 @@
   } = $props();
 
   let chosen = $state<number | null>(null);
+  // what is asked about is a whole sentence, which stands on its own
+  const isSentence = $derived(round.grammar !== null || (round.wordId === 0 && round.phrase === null));
   const answerText = $derived(round.options[round.answerIndex]);
-  const promptText = $derived(
-    round.promptLang === "es"
-      ? round.grammar
-        ? "¿Qué significa?" // a whole sentence, below
-        : `¿Qué significa «${round.prompt}»?`
-      : definitionLang === "es" && !round.phrase // a phrase's meaning is always in English
-        ? `¿Qué palabra significa «${round.prompt}»?` // the prompt is a Spanish definition
-        : `¿Cómo se dice «${round.prompt}»?`,
-  );
+  const question = $derived.by((): Bilingual => {
+    const { prompt } = round;
+    if (round.promptLang === "es") {
+      if (isSentence) return { es: "¿Qué significa?", en: "What does it mean?" };
+      return { es: `¿Qué significa «${prompt}»?`, en: `What does «${prompt}» mean?` };
+    }
+    // the prompt is a Spanish definition, but a phrase's meaning is always in English
+    if (definitionLang === "es" && !round.phrase) return { es: `¿Qué palabra significa «${prompt}»?`, en: `Which word means «${prompt}»?` };
+    return { es: `¿Cómo se dice «${prompt}»?`, en: `How do you say «${prompt}»?` };
+  });
 
   // The round's audio is the Spanish word. As the question it is heard at
   // once; as the answer, only when it has been given.
@@ -59,8 +63,8 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{promptText}</h1>
-  {#if round.grammar}
+  <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{question.es}<En text={question.en} /></h1>
+  {#if isSentence}
     <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed phone:mb-4 phone:p-4 phone:text-xl">{round.prompt}</p>
   {/if}
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">

@@ -12,6 +12,9 @@
   import { loadNewest } from "$lib/newest";
   import { failure, reportError } from "$lib/errors.svelte";
   import { dismissToast, toasts } from "$lib/celebrate.svelte";
+  import En from "$lib/components/En.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import { errorInEnglish } from "$lib/errors";
 
   let { children }: { children: Snippet } = $props();
 
@@ -43,20 +46,21 @@
     href: string;
     emoji: string;
     label: string;
+    en: string;
     /** in the bar of a phone, which has room for one word */
     inBar?: string;
   }
 
   const NAV: NavItem[] = [
-    { href: "/", emoji: "🏠", label: "Inicio" },
-    { href: "/play", emoji: "🎮", label: "Jugar" },
-    { href: "/explore", emoji: "🔍", label: "Explorar" },
-    { href: "/words", emoji: "⭐", label: "Mis palabras", inBar: "Palabras" },
-    { href: "/grammar", emoji: "🧩", label: "Gramática" },
-    { href: "/stories", emoji: "📖", label: "Historias" },
-    { href: "/life", emoji: "🗣️", label: "Vida real" },
-    { href: "/stats", emoji: "📈", label: "Estadísticas" },
-    { href: "/settings", emoji: "⚙️", label: "Ajustes" },
+    { href: "/", emoji: "🏠", label: "Inicio", en: "Home" },
+    { href: "/play", emoji: "🎮", label: "Jugar", en: "Play" },
+    { href: "/explore", emoji: "🔍", label: "Explorar", en: "Explore" },
+    { href: "/words", emoji: "⭐", label: "Mis palabras", en: "My words", inBar: "Palabras" },
+    { href: "/grammar", emoji: "🧩", label: "Gramática", en: "Grammar" },
+    { href: "/stories", emoji: "📖", label: "Historias", en: "Stories" },
+    { href: "/life", emoji: "🗣️", label: "Vida real", en: "Real life" },
+    { href: "/stats", emoji: "📈", label: "Estadísticas", en: "Statistics" },
+    { href: "/settings", emoji: "⚙️", label: "Ajustes", en: "Settings" },
   ];
 
   // On a phone the nav is a bar at the bottom, with room for five: the first
@@ -80,6 +84,14 @@
 
   const TAB =
     "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 [@media(height<500px)]:flex-row [@media(height<500px)]:gap-1";
+
+  /** of the nav, which is on every page and goes by itself */
+  let navEnglish = $state(false);
+  /** of the error on screen */
+  let errorEnglish = $state(false);
+  $effect(() => {
+    if (failure.message === null) errorEnglish = false;
+  });
 
   let moreOpen = $state(false);
   let moreButton = $state<HTMLButtonElement>();
@@ -115,6 +127,13 @@
     return () => cancelAnimationFrame(frame);
   });
 </script>
+
+{#snippet name(item: NavItem)}
+  <span class="min-w-0 leading-tight">
+    {item.label}
+    {#if navEnglish}<span class="block text-xs font-semibold text-tubo-500/90" lang="en">{item.en}</span>{/if}
+  </span>
+{/snippet}
 
 {#snippet tab(emoji: string, label: string, active: boolean)}
   <span
@@ -169,13 +188,14 @@
             onclick={() => sfx.click()}
           >
             <span class="w-6 text-center text-xl" aria-hidden="true">{item.emoji}</span>
-            <span>{item.label}</span>
+            {@render name(item)}
           </a>
         {/each}
       </div>
 
-      <div class="mt-auto px-3 text-sm text-white/40">
+      <div class="mt-auto flex items-center justify-between gap-2 px-3 text-sm text-white/40">
         <p>español · es-ES</p>
+        <EnglishButton bind:shown={navEnglish} />
       </div>
     </nav>
 
@@ -227,9 +247,16 @@
               }}
             >
               <span class="w-6 text-center text-xl" aria-hidden="true">{item.emoji}</span>
-              <span>{item.label}</span>
+              {@render name(item)}
             </a>
           {/each}
+          <!-- the bar's own labels are named here too: down there is no room -->
+          <div class="mt-1 flex items-center gap-3 border-t border-white/10 px-4 pb-1 pt-2.5">
+            <p class="min-w-0 flex-1 text-xs leading-snug text-tubo-500/90" lang="en">
+              {#if navEnglish}{inBar.map((item) => `${item.emoji} ${item.en}`).join(" · ")}{/if}
+            </p>
+            <EnglishButton bind:shown={navEnglish} />
+          </div>
         </div>
       </nav>
       {#if moreOpen}
@@ -281,8 +308,8 @@
       <span class="flex items-center gap-3 rounded-2xl border border-mango-500/50 bg-mango-500/10 px-6 py-3">
         <span class="anim-sparkle text-3xl" aria-hidden="true">🏅</span>
         <span>
-          <span class="block font-extrabold text-mango-500">{t.badge.name}</span>
-          <span class="block text-sm text-white/60">{t.badge.description}</span>
+          <span class="block font-extrabold text-mango-500">{t.badge.name.es}</span>
+          <span class="block text-sm text-white/60">{t.badge.description.es}</span>
         </span>
       </span>
     </button>
@@ -291,15 +318,27 @@
 
 {#if failure.message}
   <div
-    class="anim-pop fixed bottom-[calc(1.5rem+var(--bottom))] left-1/2 z-[9800] flex w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl phone:gap-2 phone:px-4"
+    class="anim-pop fixed bottom-[calc(1.5rem+var(--bottom))] left-1/2 z-[9800] flex w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl phone:flex-wrap phone:gap-2 phone:px-4"
     role="alert"
   >
-    <div class="min-w-0 flex-1">
-      <p class="text-lg font-extrabold">Algo ha fallado 😕</p>
-      <p class="mt-0.5 break-words text-base text-white/90">{failure.message}</p>
+    <div class="min-w-0 flex-1 phone:basis-full">
+      <p class="text-lg font-extrabold">Algo ha fallado 😕<En text="Something went wrong" shown={errorEnglish} plain /></p>
+      <p class="mt-0.5 break-words text-base text-white/90">
+        {failure.message}
+        <En text={errorInEnglish(failure.message)} shown={errorEnglish} plain />
+      </p>
     </div>
     <button class="pressable shrink-0 rounded-2xl bg-white/20 px-4 py-2 font-bold hover:bg-white/30" onclick={() => location.reload()}>
       Recargar
+      <En text="Reload" shown={errorEnglish} plain small />
+    </button>
+    <button
+      class="shrink-0 rounded-full border border-white/40 px-2.5 py-1 text-sm font-extrabold tracking-wide {errorEnglish ? 'bg-white/30' : 'hover:bg-white/20'}"
+      aria-pressed={errorEnglish}
+      aria-label="En inglés"
+      onclick={() => (errorEnglish = !errorEnglish)}
+    >
+      EN
     </button>
     <button class="shrink-0 px-1 py-2 text-xl font-black text-white/80 hover:text-white" aria-label="Cerrar" onclick={() => (failure.message = null)}>
       ✕

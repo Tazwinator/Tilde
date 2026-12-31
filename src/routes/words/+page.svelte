@@ -2,10 +2,14 @@
   import { tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import { ONLY_THERE } from "$lib/adults";
   import { api } from "$lib/api";
   import { celebrate } from "$lib/celebrate.svelte";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Bilingual, OwnAdded, OwnLookup, OwnWord, TopicInfo } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
   import { spanishOf, waiting } from "$lib/own";
   import { onPhone } from "$lib/screen";
   import { sfx } from "$lib/sfx";
@@ -21,7 +25,7 @@
   let query = $state("");
   let found = $state<OwnLookup | null>(null);
   let looking = $state(false);
-  let english = $state(false);
+  const english = ownEnglish();
   let definitionLang = $state("en");
   let input = $state<HTMLInputElement>();
   /** the entry of the list that is open */
@@ -29,6 +33,10 @@
   /** what was done last, and the way back from it */
   let done = $state<(Bilingual & { undo: (() => Promise<unknown>) | null }) | null>(null);
 
+  const NO_TOPICS: Bilingual = {
+    es: "Elige qué palabras salen antes: casa, comida, cotilleo…",
+    en: "Pick which words come first: home, food, gossip…",
+  };
   const ABOUT: Bilingual = {
     es: "¿Has oído algo por ahí? Apúntalo como te suene. Sale en tus próximas sesiones.",
     en: "Heard something out there? Jot it down the way it sounds to you. It comes up in your next sessions.",
@@ -95,7 +103,9 @@
     done = {
       ...(word.state === "no_meaning"
         ? { es: `${name}, apuntado. Cuando sepas qué significa, dímelo y saldrá en tus sesiones.`, en: "Noted. Once you know what it means, tell me and it will come up in your sessions." }
-        : { es: `${name} ya es tuya. Sale en tus próximas sesiones.`, en: "It's yours now. It comes up in your next sessions." }),
+        : word.adult
+          ? { es: `${name} ya es tuya. ${ONLY_THERE.es}`, en: `It's yours now. ${ONLY_THERE.en}` }
+          : { es: `${name} ya es tuya. Sale en tus próximas sesiones.`, en: "It's yours now. It comes up in your next sessions." }),
       undo: isNew ? () => api.removeOwn(word.id) : null,
     };
     await load();
@@ -142,21 +152,17 @@
   });
 </script>
 
-{#snippet inEnglish(text: string)}
-  {#if english}<p class="mt-0.5 text-base text-tubo-500/90" lang="en">{text}</p>{/if}
-{/snippet}
-
 <div class="flex flex-col gap-6 phone:gap-5">
   <header class="flex items-start gap-4">
     <div class="min-w-0 flex-1">
-      <h1 class="text-4xl font-extrabold phone:text-3xl">Mis palabras ⭐</h1>
+      <h1 class="text-4xl font-extrabold phone:text-3xl">Mis palabras ⭐<En text="My words" /></h1>
       <!-- on a phone it makes room for the answers -->
       <div class={query.trim() ? "phone:hidden" : ""}>
         <p class="mt-1 text-lg text-white/70">{ABOUT.es}</p>
-        {@render inEnglish(ABOUT.en)}
+        <En text={ABOUT.en} />
       </div>
     </div>
-    <EnglishButton bind:shown={english} />
+    <EnglishButton />
   </header>
 
   <section class="flex flex-col gap-3" aria-label="Apuntar algo">
@@ -177,7 +183,7 @@
         autocorrect="off"
         spellcheck="false"
         class="w-full rounded-3xl border-2 border-grape-400/50 bg-white/5 py-4 pl-6 pr-16 text-xl font-semibold text-ellipsis outline-none transition-colors focus:border-grape-400 phone:py-3.5 phone:pl-5 phone:text-lg"
-        placeholder="¿Qué has oído?"
+        placeholder={english.shown ? "What did you hear?" : "¿Qué has oído?"}
         aria-label="Lo que has oído"
       />
       {#if query}
@@ -199,20 +205,20 @@
         <div class="anim-pop flex flex-wrap items-center gap-3 rounded-3xl border border-lime-500/40 bg-lime-500/10 px-5 py-4">
           <div class="min-w-0 flex-1 basis-56">
             <p class="text-lg font-bold [overflow-wrap:anywhere]">{done.es}</p>
-            {@render inEnglish(done.en)}
+            <En text={done.en} />
           </div>
           {#if done.undo}
-            <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={undo}>↺ Deshacer</button>
+            <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={undo}>↺ Deshacer<En text="Undo" plain small /></button>
           {/if}
         </div>
       {/if}
       {#if found}
         <!-- one per text, so that a meaning typed for one isn't there for the next -->
         {#key found.text}
-          <Found {found} list={list ?? []} {definitionLang} {english} onAdded={added} />
+          <Found {found} list={list ?? []} {definitionLang} onAdded={added} />
         {/key}
       {:else if looking}
-        <p class="px-2 text-lg text-white/50">Buscando…</p>
+        <p class="px-2 text-lg text-white/50">Buscando…<En text="Looking…" /></p>
       {/if}
     </div>
   </section>
@@ -221,9 +227,8 @@
     <a href="/words/topics" class="card card-hover pressable flex items-center gap-4 p-4" onclick={() => sfx.click()}>
       <span class="text-3xl" aria-hidden="true">🎯</span>
       <span class="min-w-0 flex-1">
-        <span class="block text-lg font-extrabold">Temas</span>
-        <span class="block text-base text-white/60">{whatIsOn(topics) ?? "Elige qué palabras salen antes: casa, comida, cotilleo…"}</span>
-        {#if english}<span class="block text-base text-tubo-500/90" lang="en">Pick which words come first: home, food, gossip…</span>{/if}
+        <span class="block text-lg font-extrabold">Temas<En text="Topics" /></span>
+        <English text={whatIsOn(topics) ?? NO_TOPICS} class="text-base text-white/60" />
       </span>
       <span class="text-2xl text-white/30" aria-hidden="true">→</span>
     </a>
@@ -234,7 +239,7 @@
       <section class="card p-6 text-center phone:p-5" aria-label="Para probar">
         <p class="text-4xl" aria-hidden="true">👂</p>
         <p class="mt-2 text-lg text-white/80">Todavía no hay nada, y no hay prisa. Si quieres probar:</p>
-        {@render inEnglish("Nothing here yet, and there's no rush. If you'd like to try:")}
+        <En text="Nothing here yet, and there's no rush. If you'd like to try:" />
         <div class="mt-4 flex flex-wrap justify-center gap-2">
           {#each TRY as text (text)}
             <button
@@ -251,20 +256,20 @@
       </section>
     {:else}
       <section class="flex flex-col gap-3" aria-labelledby="mine">
-        <h2 id="mine" class="text-2xl font-extrabold">Tu lista <span class="text-lg font-semibold text-white/50">({list.length})</span></h2>
+        <h2 id="mine" class="text-2xl font-extrabold">Tu lista <span class="text-lg font-semibold text-white/50">({list.length})</span><En text="Your list" /></h2>
         {#if waits > 0}
           <div class="card flex flex-wrap items-center gap-3 p-4">
             <div class="min-w-0 flex-1 basis-52">
               <p class="text-lg">
                 {waits === 1 ? "Hay una que sale pronto." : `Hay ${waits} que salen pronto, unas pocas cada vez.`} ¿Ahora?
               </p>
-              {@render inEnglish(waits === 1 ? "One is coming up soon. Now?" : `${waits} are coming up soon, a few at a time. Now?`)}
+              <En text={waits === 1 ? "One is coming up soon. Now?" : `${waits} are coming up soon, a few at a time. Now?`} />
             </div>
             <button
               class="pressable rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 px-5 py-3 text-lg font-extrabold hover:brightness-110 max-sm:w-full"
               onclick={play}
             >
-              ⚡ Jugar 3 minutos
+              ⚡ Jugar 3 minutos<En text="Play for 3 minutes" plain small />
             </button>
           </div>
         {/if}
@@ -273,7 +278,6 @@
             <OwnRow
               {own}
               {definitionLang}
-              {english}
               open={openId === own.id}
               onToggle={() => (openId = openId === own.id ? null : own.id)}
               onAdded={(result) => added(result, false)}
@@ -291,9 +295,9 @@
     <a href="/sentences" class="card card-hover pressable flex items-center gap-4 p-4" onclick={() => sfx.click()}>
       <span class="text-3xl" aria-hidden="true">💬</span>
       <span class="min-w-0 flex-1">
-        <span class="block text-lg font-extrabold">Frases de subtítulos</span>
+        <span class="block text-lg font-extrabold">Frases de subtítulos<En text="Sentences from subtitles" /></span>
         <span class="block text-base text-white/60">Las que sacas de tus series y tus textos</span>
-        {#if english}<span class="block text-base text-tubo-500/90" lang="en">The ones you take from your series and texts</span>{/if}
+        <En text="The ones you take from your series and texts" />
       </span>
       <span class="text-2xl text-white/30" aria-hidden="true">→</span>
     </a>

@@ -4,14 +4,24 @@
   import { pushState } from "$app/navigation";
   import { page } from "$app/state";
   import { api } from "$lib/api";
+  import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
+  import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import EnglishPart from "$lib/components/EnglishPart.svelte";
   import { celebrate } from "$lib/celebrate.svelte";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
-  import type { ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
+  import type { Bilingual, ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
   import { articleNote, glossText, posLabel } from "$lib/defs";
+  import { ownEnglish } from "$lib/english.svelte";
   import { dueIn } from "$lib/format";
   import { onPhone } from "$lib/screen";
+  import { PERSONS, tenseEnglish } from "$lib/tenses";
   import { createWordCard } from "$lib/wordCard";
+
+  // of the search and its list; a word's card has its own
+  const english = ownEnglish();
 
   let query = $state("");
   let results = $state<WordHit[]>([]);
@@ -33,22 +43,33 @@
 
   // Both lines are joined here, not in the markup: there Svelte trims the
   // space at the edge of a block, and "verbo ·puesto" is what came out.
-  const meta = $derived(
-    detail
-      ? [detail.word.ipa, detail.word.pos && posLabel(detail.word.pos, detail.word.gender), `puesto n.º ${detail.word.rank}`, detail.word.level].filter(Boolean).join(" · ")
-      : "",
-  );
+  const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+  const meta = $derived.by((): Bilingual => {
+    if (!detail) return { es: "", en: "" };
+    const { ipa, pos, gender, rank, level } = detail.word;
+    const label = pos ? posLabel(pos, gender) : null;
+    return {
+      es: joined([ipa, label && label.es, `puesto n.º ${rank}`, level]),
+      en: joined([label && label.en, `number ${rank} of the commonest words`]),
+    };
+  });
   // "conocida" or "aprendiendo", by the same flag as the list beside it and
   // Home's count: never the scheduler's own state, which says something else
-  const cardLine = $derived(
-    detail?.card
-      ? [
-          detail.word.known ? "conocida" : "aprendiendo",
-          `repaso ${dueIn(detail.card.dueInDays)}`,
-          `fuerza ${Math.round(detail.card.strength * 100)}%`,
-        ].join(" · ")
-      : "",
-  );
+  const cardLine = $derived.by((): Bilingual => {
+    if (!detail?.card) return { es: "🌱 todavía no la has visto", en: "you haven't met it yet" };
+    if (detail.card.reps === 0) return { es: "🌱 sale pronto", en: "coming up soon" };
+    const due = dueIn(detail.card.dueInDays);
+    const strength = Math.round(detail.card.strength * 100);
+    return {
+      es: joined([detail.word.known ? "📚 conocida" : "📚 aprendiendo", `repaso ${due.es}`, `fuerza ${strength}\u00a0%`]),
+      en: joined([detail.word.known ? "known" : "learning", `review ${due.en}`, `memory ${strength}%`]),
+    };
+  });
+  // nobody orders "él" or "ella" to do anything
+  const personOf = (row: ConjRow) =>
+    row.tense === "imperativo" ? row.person.replace("él/ella/usted", "usted").replace("ellos/ellas/ustedes", "ustedes") : row.person;
+
+  const note = $derived(detail ? articleNote(detail.word) : null);
 
   let debounce: ReturnType<typeof setTimeout> | undefined;
   function onInput() {
@@ -192,8 +213,14 @@
   word's card. -->
 <div class="flex flex-col gap-6 phone:gap-4">
   <header class={detail ? "phone:hidden" : ""}>
-    <h1 class="text-4xl font-extrabold">Explorar 🔍</h1>
-    <p class="mt-1 text-lg text-white/60">Busca cualquier palabra y mira todo lo que sabemos de ella.</p>
+    <div class="flex items-start gap-3">
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold">Explorar 🔍<En text="Explore" /></h1>
+      <span class="mt-1.5"><EnglishButton /></span>
+    </div>
+    <p class="mt-1 text-lg text-white/60">
+      Busca cualquier palabra y mira todo lo que sabemos de ella.
+      <En text="Look up any word, in Spanish or in English, and see all there is about it." />
+    </p>
   </header>
 
   <input
@@ -208,7 +235,7 @@
     autocapitalize="off"
     autocorrect="off"
     class="w-full rounded-3xl border-2 border-white/15 bg-white/5 px-6 py-4 text-xl font-semibold text-ellipsis outline-none transition-colors focus:border-grape-400 phone:px-5 phone:py-3 phone:text-lg {detail ? 'phone:hidden' : ''}"
-    placeholder="Buscar palabra o forma… (p. ej. hablar, tengo)"
+    placeholder={english.shown ? "Look up a word or a form… (hablar, tengo)" : "Buscar palabra o forma… (p. ej. hablar, tengo)"}
     aria-label="Buscar palabras"
   />
 
@@ -219,11 +246,11 @@
       aria-label="Resultados"
     >
       {#if searching && results.length + phrases.length === 0}
-        <p class="p-4 text-lg text-white/50">Buscando…</p>
+        <p class="p-4 text-lg text-white/50">Buscando…<En text="Looking…" /></p>
       {:else if results.length + phrases.length === 0}
         <div class="card p-8 text-center">
           <p class="text-4xl" aria-hidden="true">🕳️</p>
-          <p class="mt-2 text-lg text-white/60">Nada por aquí. ¡Prueba otra palabra!</p>
+          <p class="mt-2 text-lg text-white/60">Nada por aquí. ¡Prueba otra palabra!<En text="Nothing here. Try another word!" /></p>
         </div>
       {/if}
       {#each phrases as p (p.id)}
@@ -249,20 +276,24 @@
             <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">
               {#if w.article}<span class="text-white/45">{w.article}</span>{" "}{/if}{w.lemma}
             </span>
-            <span class="min-w-24 flex-1 truncate text-base text-white/55">{glossText(w, defLang)}</span>
+            <span class="min-w-24 flex-1 truncate text-base text-white/55">{#if w.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(w, defLang)}</span>
           </span>
           <span class="rounded-full bg-tubo-500/15 px-2.5 py-0.5 text-sm font-bold text-tubo-500">{w.level}</span>
           <span
             class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-bold
               {w.known ? 'bg-lime-500/20 text-lime-500' : w.inDeck ? 'bg-tubo-500/15 text-tubo-500' : 'bg-white/10 text-white/50'}"
           >
-            {w.known ? "✓ conocida" : w.inDeck ? "aprendiendo" : "nueva"}
+            {w.known ? "✓ conocida" : w.inDeck ? "aprendiendo" : "nueva"}<En text={w.known ? "known" : w.inDeck ? "learning" : "new"} plain small />
           </span>
         </button>
       {/each}
       {#if results.length >= MOST}
         <p class="px-2 py-1 text-sm text-white/45">
           {query.trim() ? `Las ${MOST} mejores coincidencias. Escribe más letras para afinar.` : `Las ${MOST} palabras más comunes. Escribe para buscar entre todas.`}
+          <En
+            text={query.trim() ? `The ${MOST} best matches. Type more letters to narrow it down.` : `The ${MOST} commonest words. Type to search them all.`}
+            small
+          />
         </p>
       {/if}
     </div>
@@ -270,132 +301,133 @@
     <!-- Detail panel -->
     <div bind:this={detailEl} class="scroll-mt-6 {detail ? '' : 'phone:hidden'}">
       {#if detail}
-        <button class="pressable mb-3 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 side:hidden" onclick={back}>
-          ← Volver
-        </button>
-        <div class="card anim-pop p-6 phone:p-5">
-          <div class="flex items-start gap-3">
-            <div class="min-w-0 flex-1">
-              <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere] phone:text-3xl">
-                {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
-              </h2>
-              <p class="mt-0.5 text-base text-white/50">{meta}</p>
-              {#if articleNote(detail.word)}
-                <p class="mt-0.5 text-base font-semibold text-tubo-500">{articleNote(detail.word)}</p>
-              {/if}
+        <EnglishPart>
+          <button class="pressable mb-3 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 side:hidden" onclick={back}>
+            ← Volver<En text="Back" plain small />
+          </button>
+          <div class="card anim-pop p-6 phone:p-5">
+            <div class="flex items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere] phone:text-3xl">
+                  {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
+                </h2>
+                <p class="mt-0.5 text-base text-white/50">{meta.es}<En text={meta.en} small /></p>
+                {#if note}
+                  <p class="mt-0.5 text-base font-semibold"><English text={note} class="text-tubo-500" small /></p>
+                {/if}
+              </div>
+              <EnglishButton />
+              <button
+                class="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-xl shadow-lg hover:brightness-110"
+                aria-label="Pronunciar"
+                onclick={() => void api.speak(detail!.word.lemma)}
+              >
+                🔊
+              </button>
             </div>
-            <button
-              class="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-xl shadow-lg hover:brightness-110"
-              aria-label="Pronunciar"
-              onclick={() => void api.speak(detail!.word.lemma)}
-            >
-              🔊
-            </button>
-          </div>
 
-          <dl class="mt-4 grid gap-2 text-lg">
-            <div class="flex gap-2">
-              <dt class="w-10 shrink-0 text-white/40">EN</dt>
-              <dd class="font-semibold">{detail.word.glossEn ?? "—"}</dd>
-            </div>
-            <div class="flex gap-2">
-              <dt class="w-10 shrink-0 text-white/40">ES</dt>
-              <dd class="font-semibold">{detail.word.glossEs ?? "—"}</dd>
-            </div>
-          </dl>
+            <dl class="mt-4 grid gap-2 text-lg">
+              <div class="flex gap-2">
+                <dt class="w-10 shrink-0 text-white/40">EN</dt>
+                <dd class="font-semibold">{detail.word.glossEn ?? "—"}</dd>
+              </div>
+              <div class="flex gap-2">
+                <dt class="w-10 shrink-0 text-white/40">ES</dt>
+                <dd class="font-semibold">{detail.word.glossEs ?? "—"}</dd>
+              </div>
+            </dl>
 
-          {#if detail.card && detail.card.reps === 0}
-            <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">🌱 sale pronto</p>
-          {:else if detail.card}
-            <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">📚 {cardLine}</p>
-          {:else}
-            <p class="mt-3 inline-block rounded-full bg-white/10 px-4 py-1.5 text-base font-bold">🌱 sin tarjeta todavía</p>
-          {/if}
-          {#if detail.word.own}
-            <a href="/words" class="pressable mt-3 inline-block rounded-full bg-grape-500/25 px-4 py-1.5 text-base font-bold hover:bg-grape-500/40">⭐ en Mis palabras</a>
-          {:else}
-            <button class="pressable mt-3 rounded-full border border-grape-400/50 px-4 py-1.5 text-base font-bold hover:bg-grape-500/25 phone:py-2.5" onclick={addOwn}>
-              ⭐ Añadir a mis palabras
-            </button>
-          {/if}
+            {#if detail.adultNote}
+              <AdultNoteCard note={detail.adultNote} away class="mt-4" />
+            {/if}
 
-          {#if detail.synonyms.length > 0}
-            <h3 class="mt-5 text-lg font-extrabold">Sinónimos</h3>
-            {#each detail.synonyms as group (group.meaning)}
-              <div class="mt-2 flex flex-wrap items-center gap-2">
-                <span class="text-base text-white/55">{group.meaning}</span>
-                {#each group.words as w (w.wordId)}
+            <p class="mt-3 inline-block rounded-3xl bg-white/10 px-4 py-1.5 text-base font-bold">{cardLine.es}<En text={cardLine.en} small /></p>
+            {#if detail.word.own}
+              <a href="/words" class="pressable mt-3 inline-block rounded-full bg-grape-500/25 px-4 py-1.5 text-base font-bold hover:bg-grape-500/40">⭐ en Mis palabras<En text="in My words" plain small /></a>
+            {:else}
+              <button class="pressable mt-3 rounded-full border border-grape-400/50 px-4 py-1.5 text-base font-bold hover:bg-grape-500/25 phone:py-2.5" onclick={addOwn}>
+                ⭐ Añadir a mis palabras<En text="Add to my words" plain small />
+              </button>
+            {/if}
+
+            {#if detail.synonyms.length > 0}
+              <h3 class="mt-5 text-lg font-extrabold">Sinónimos<En text="Words that mean the same" /></h3>
+              {#each detail.synonyms as group (group.meaning)}
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  <span class="text-base text-white/55">{group.meaning}</span>
+                  {#each group.words as w (w.wordId)}
+                    <button
+                      class="pressable rounded-full bg-white/10 px-3.5 py-1 text-base font-bold hover:bg-white/20 phone:py-2"
+                      onclick={() => open(w)}
+                    >
+                      {w.lemma}
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+            {/if}
+
+            {#if detail.sentences.length > 0}
+              <h3 class="mt-5 text-lg font-extrabold">Ejemplos<En text="Examples" /></h3>
+              {#each detail.sentences as s (s.id)}
+                <div class="mt-2 rounded-2xl bg-white/5 p-3">
+                  <p class="text-lg italic">"{s.es}"</p>
+                  {#if s.en}<p class="text-base text-white/55">{s.en}</p>{/if}
+                  {#if s.author}<p class="mt-0.5 text-xs text-white/35">{s.author} · Tatoeba</p>{/if}
+                </div>
+              {/each}
+            {/if}
+
+            {#if detail.phrases.length > 0}
+              <h3 class="mt-5 text-lg font-extrabold">Expresiones<En text="Set phrases" /></h3>
+              {#each detail.phrases as p (p.id)}
+                <div class="mt-2 rounded-2xl bg-white/5 p-3">{@render phrase(p)}</div>
+              {/each}
+            {/if}
+
+            {#if detail.conjugations && detail.conjugations.length > 0}
+              <h3 class="mt-5 text-lg font-extrabold">Conjugación<En text="Verb forms" /></h3>
+              <div class="mt-2 flex flex-wrap gap-2">
+                {#each tenses as t (t)}
                   <button
-                    class="pressable rounded-full bg-white/10 px-3.5 py-1 text-base font-bold hover:bg-white/20 phone:py-2"
-                    onclick={() => open(w)}
+                    class="rounded-full px-4 py-1.5 text-base font-bold transition-colors phone:py-2
+                      {shownTense === t ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
+                    onclick={() => (activeTense = t)}
                   >
-                    {w.lemma}
+                    {t}<En text={tenseEnglish(t)} plain small />
                   </button>
                 {/each}
               </div>
-            {/each}
-          {/if}
+              <table class="mt-3 w-full text-lg">
+                <tbody>
+                  {#each tenseRows as r (r.person + r.tense)}
+                    <tr class="border-b border-white/5 last:border-0">
+                      <td class="py-1.5 pr-4 text-white/55">{personOf(r)}<En text={PERSONS[personOf(r)]} small /></td>
+                      <td class="py-1.5 font-bold">{r.form}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            {/if}
 
-          {#if detail.sentences.length > 0}
-            <h3 class="mt-5 text-lg font-extrabold">Ejemplos</h3>
-            {#each detail.sentences as s (s.id)}
-              <div class="mt-2 rounded-2xl bg-white/5 p-3">
-                <p class="text-lg italic">"{s.es}"</p>
-                {#if s.en}<p class="text-base text-white/55">{s.en}</p>{/if}
-                {#if s.author}<p class="mt-0.5 text-xs text-white/35">{s.author} · Tatoeba</p>{/if}
-              </div>
-            {/each}
-          {/if}
-
-          {#if detail.phrases.length > 0}
-            <h3 class="mt-5 text-lg font-extrabold">Expresiones</h3>
-            {#each detail.phrases as p (p.id)}
-              <div class="mt-2 rounded-2xl bg-white/5 p-3">{@render phrase(p)}</div>
-            {/each}
-          {/if}
-
-          {#if detail.conjugations && detail.conjugations.length > 0}
-            <h3 class="mt-5 text-lg font-extrabold">Conjugación</h3>
-            <div class="mt-2 flex flex-wrap gap-2">
-              {#each tenses as t (t)}
-                <button
-                  class="rounded-full px-4 py-1.5 text-base font-bold transition-colors phone:py-2
-                    {shownTense === t ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
-                  onclick={() => (activeTense = t)}
-                >
-                  {t}
-                </button>
-              {/each}
+            <div class="mt-6 flex gap-3 max-sm:flex-col">
+              <button
+                class="pressable flex-1 rounded-2xl bg-lime-500 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 {detail.word.known ? 'opacity-40' : ''}"
+                disabled={detail.word.known}
+                onclick={markKnown}
+              >
+                ✓ Marcar como conocida<En text="I know it already: a review in six months" plain small />
+              </button>
+              <button class="pressable rounded-2xl bg-white/10 px-5 py-3 text-lg font-bold hover:bg-white/20" onclick={resetWord}>
+                ↺ Reiniciar<En text="Start over with this word" plain small />
+              </button>
             </div>
-            <table class="mt-3 w-full text-lg">
-              <tbody>
-                {#each tenseRows as r (r.person + r.tense)}
-                  <tr class="border-b border-white/5 last:border-0">
-                    <td class="py-1.5 pr-4 text-white/55">{r.person}</td>
-                    <td class="py-1.5 font-bold">{r.form}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          {/if}
-
-          <div class="mt-6 flex gap-3 max-sm:flex-col">
-            <button
-              class="pressable flex-1 rounded-2xl bg-lime-500 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 {detail.word.known ? 'opacity-40' : ''}"
-              disabled={detail.word.known}
-              onclick={markKnown}
-            >
-              ✓ Marcar como conocida
-            </button>
-            <button class="pressable rounded-2xl bg-white/10 px-5 py-3 text-lg font-bold hover:bg-white/20" onclick={resetWord}>
-              ↺ Reiniciar
-            </button>
           </div>
-        </div>
+        </EnglishPart>
       {:else}
         <div class="card flex h-full min-h-60 flex-col items-center justify-center p-8 text-center">
           <span class="anim-float text-5xl" aria-hidden="true">📖</span>
-          <p class="mt-3 text-lg text-white/50">Toca una palabra para ver su ficha completa.</p>
+          <p class="mt-3 text-lg text-white/50">Toca una palabra para ver su ficha completa.<En text="Tap a word to see all about it." /></p>
         </div>
       {/if}
     </div>

@@ -13,6 +13,12 @@ pub struct Bilingual {
     pub en: String,
 }
 
+impl Bilingual {
+    pub fn new(es: &str, en: &str) -> Bilingual {
+        Bilingual { es: es.into(), en: en.into() }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Profile / gamification
 // ---------------------------------------------------------------------------
@@ -22,7 +28,7 @@ pub struct Bilingual {
 pub struct Profile {
     pub xp: i64,
     pub level: i32,
-    pub level_name: String,
+    pub level_name: Bilingual,
     pub level_progress: f32,
     pub words_known: i64,
     pub words_learning: i64,
@@ -30,13 +36,17 @@ pub struct Profile {
     pub cefr_estimate: String,
     pub reviews_due: i64,
     /// New words each kind of session would introduce right now, keyed by
-    /// the session kind ("quick", "standard", "deep", "review_only").
+    /// the session kind ("quick", "standard", "deep", "review_only",
+    /// "adults").
     pub new_words_by_kind: std::collections::BTreeMap<String, i64>,
     /// Articles and set phrases to go over again: they have review dates of
     /// their own, which `reviews_due` doesn't count.
     pub articles_phrases_due: i64,
     /// Words the player keeps missing, as many as a session goes over.
     pub tricky_words: i64,
+    /// What there is to go over again in the sessions for adults. No other
+    /// number counts it.
+    pub adults_due: i64,
     pub days_since_last_session: i64,
     pub sessions_total: i64,
     pub badges_count: i64,
@@ -49,7 +59,7 @@ pub struct Profile {
 #[serde(rename_all = "camelCase")]
 pub struct LevelInfo {
     pub level: i32,
-    pub name: String,
+    pub name: Bilingual,
     pub xp_into_level: i64,
     pub xp_for_next: i64,
     /// What reaching it brings. The first level brings nothing, and neither
@@ -77,8 +87,8 @@ pub struct Gift {
 #[serde(rename_all = "camelCase")]
 pub struct Badge {
     pub id: String,
-    pub name: String,
-    pub description: String,
+    pub name: Bilingual,
+    pub description: Bilingual,
     pub earned_at: Option<i64>,
 }
 
@@ -100,6 +110,8 @@ pub enum SessionKind {
     Speaking,
     /// The words the player keeps missing.
     TrickyWords,
+    /// The words and the sentences that are only for adults.
+    Adults,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,7 +146,9 @@ pub enum Round {
         /// The player heard it somewhere and typed it in.
         own: bool,
         /// The topic that brought it, if one did: "🏠 En casa".
-        topic: Option<String>,
+        topic: Option<Bilingual>,
+        /// For a word that is only for adults.
+        adult_note: Option<AdultNote>,
         example_es: Option<String>,
         example_en: Option<String>,
         audio_base64: Option<String>,
@@ -207,6 +221,8 @@ pub enum Round {
         /// The Spanish the audio says, for speaking it when no audio came
         /// with the round (options may be meanings, not the word itself).
         es: String,
+        /// What it means, for whoever wants to know once it is answered.
+        en: Option<String>,
         audio_base64: Option<String>,
         options: Vec<String>,
         answer_index: i32,
@@ -216,6 +232,8 @@ pub enum Round {
         id: i64,
         word_id: i64,
         sentence_es: String,
+        /// What it says, for whoever wants to know once it is answered.
+        sentence_en: Option<String>,
         /// The word being practised as the sentence has it ("comió"), in
         /// lowercase. The word is graded by whether this was written, the
         /// round by the whole sentence.
@@ -270,6 +288,7 @@ pub enum Round {
         id: i64,
         word_id: i64,
         verb: String,
+        verb_en: Option<String>,
         tense: String,
         person: String,
         answer: String,
@@ -302,7 +321,22 @@ pub enum Round {
         audio_base64: Option<String>,
         /// As in `Build`.
         phrase: Option<PhraseCard>,
+        /// As in `NewWord`.
+        adult_note: Option<AdultNote>,
     },
+}
+
+/// What to know about a word that is only for adults before saying it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdultNote {
+    /// How strong it is, from 1 to 3. 0 is no swear word at all ("orgasmo");
+    /// a slur has none.
+    pub strength: Option<u8>,
+    /// Who says it, and how it sounds.
+    pub text: Bilingual,
+    /// Of a slur, the people it hurts.
+    pub against: Option<Bilingual>,
 }
 
 /// What a question about grammar is about.
@@ -838,6 +872,8 @@ pub struct WordHit {
     pub in_deck: bool,
     /// It is among the words the player typed in ("Mis palabras").
     pub own: bool,
+    /// It is only for adults: it comes up in their sessions, and in no other.
+    pub adult: bool,
 }
 
 /// Something the player heard and typed in: a word of the dictionary, or a
@@ -853,6 +889,8 @@ pub struct OwnWord {
     pub en: Option<String>,
     pub word: Option<WordHit>,
     pub state: OwnState,
+    /// It is only for adults, and comes up in their sessions.
+    pub adult: bool,
     pub added_at: i64,
 }
 
@@ -949,6 +987,8 @@ pub struct ConjRow {
 #[serde(rename_all = "camelCase")]
 pub struct WordDetail {
     pub word: WordHit,
+    /// As on the word's card in a session.
+    pub adult_note: Option<AdultNote>,
     pub audio_available: bool,
     pub card: Option<CardStateInfo>,
     pub conjugations: Option<Vec<ConjRow>>,

@@ -18,7 +18,7 @@ const disputed = (roundType, question, over = {}) => ({
 const OPTIONS = { options: ["house", "home", "dog"], answerIndex: 0 };
 
 test("every kind of question reads as what was asked", () => {
-  const asked = (type, q) => describeDisputed(disputed(type, q)).asked;
+  const asked = (type, q) => describeDisputed(disputed(type, q)).asked.es;
   assert.equal(asked("choice", { prompt: "casa", promptLang: "es", ...OPTIONS }), "¿Qué significa «casa»?");
   assert.equal(asked("choice", { prompt: "house", promptLang: "en", ...OPTIONS }), "¿Qué palabra significa «house»?");
   assert.equal(asked("listen", { es: "casa", ...OPTIONS }), "«casa», de oído");
@@ -48,7 +48,7 @@ test("a question from another version of Tilde is shown as far as it goes", () =
   for (const question of [{}, null, { options: "?", answerIndex: 9, pairs: [null, {}] }]) {
     for (const type of ["choice", "listen", "match", "cloze", "conjugation", "algo_nuevo"]) {
       const text = describeDisputed({ ...disputed(type, {}), question, given: null, reason: "otra" });
-      assert.equal(text.reason, "otra");
+      assert.deepEqual(text.reason, { es: "otra", en: "otra" });
       assert.equal(text.expected, null);
       assert.equal(text.given, null);
     }
@@ -72,7 +72,7 @@ test("the reasons on offer fit the round", () => {
   assert.deepEqual(reasons("listen_type"), ["also_right", "not_heard", "slip"]);
   // the player graded that one
   assert.deepEqual(reasons("review_card"), []);
-  assert.match(reasonsFor("conjugation").at(-1).label, /escribir/);
-  assert.match(reasonsFor("write").at(-1).label, /escribir/);
-  assert.match(reasonsFor("match").at(-1).label, /pulsar/);
+  assert.match(reasonsFor("conjugation").at(-1).label.es, /escribir/);
+  assert.match(reasonsFor("write").at(-1).label.es, /escribir/);
+  assert.match(reasonsFor("match").at(-1).label.es, /pulsar/);
 });

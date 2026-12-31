@@ -3,7 +3,7 @@
 use super::Session;
 use crate::{deck, gifts};
 use rusqlite::Connection;
-use tilde_core::types::{Badge, LevelInfo, Round, SessionSummary};
+use tilde_core::types::{Badge, Bilingual, LevelInfo, Round, SessionSummary};
 
 /// The rounds that nobody can get wrong: a card that is shown, a sentence that
 /// is said aloud. They count in no session's rounds, in no accuracy and in no
@@ -27,7 +27,7 @@ pub fn level_info(xp: i64) -> LevelInfo {
     let (level, name) = tilde_core::level_for_xp(xp);
     LevelInfo {
         level,
-        name: name.to_string(),
+        name,
         xp_into_level: xp % 500,
         xp_for_next: 500,
         gift: gifts::of_level(level).cloned(),
@@ -129,8 +129,8 @@ pub fn find_badge(id: &str) -> Badge {
         .find(|b| b.id == id)
         .unwrap_or(Badge {
             id: id.to_string(),
-            name: id.to_string(),
-            description: String::new(),
+            name: Bilingual::new(id, id),
+            description: Bilingual::default(),
             earned_at: None,
         })
 }

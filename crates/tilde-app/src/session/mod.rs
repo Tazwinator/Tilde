@@ -1,5 +1,6 @@
 //! Session generation, scoring and gamification.
 
+pub mod adults;
 pub mod articles;
 mod conjugation;
 mod grammar;
@@ -39,7 +40,7 @@ use std::collections::{HashMap, HashSet};
 use teach::{Next, NextWords};
 use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
 
-pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool) -> tilde_core::types::WordHit {
+pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool, adult: bool) -> tilde_core::types::WordHit {
     tilde_core::types::WordHit {
         word_id: w.word_id,
         lemma: w.lemma.clone(),
@@ -54,6 +55,7 @@ pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool) -> tilde_core
         known,
         in_deck,
         own,
+        adult,
     }
 }
 
@@ -95,6 +97,8 @@ impl Grades {
             | Round::Build { phrase: Some(phrase), .. }
             | Round::Write { phrase: Some(phrase), .. }
             | Round::ReviewCard { phrase: Some(phrase), .. } => Grades::One(phrases::subject(&phrase.es)),
+            // a whole sentence, asked about for the fun of it
+            Round::Choice { word_id: 0, .. } => Grades::Nothing,
             // the gender, not the word
             Round::Article { word_id, .. } => Grades::One(articles::subject(*word_id)),
             Round::Choice { word_id, .. }
@@ -235,6 +239,7 @@ pub fn round_count(kind: SessionKind) -> usize {
         SessionKind::Speaking => 8,
         // at most: a card for each of ten words, and two questions
         SessionKind::TrickyWords => 30,
+        SessionKind::Adults => adults::MOST,
     }
 }
 
@@ -247,6 +252,7 @@ fn new_word_count(kind: SessionKind) -> usize {
         | SessionKind::ArticlesPhrases
         | SessionKind::TrickyWords
         | SessionKind::Speaking => 0,
+        SessionKind::Adults => adults::NEW,
         _ => (round_count(kind) / 5).max(2),
     }
 }
@@ -327,6 +333,9 @@ struct GenCtx<'a> {
     user: &'a Connection,
     tts: &'a Tts,
     definition_lang: String,
+    /// The session is for adults: it is about what is only for them, and
+    /// about nothing else (see `crate::adults`).
+    adults: bool,
     /// What the player can read, counting the words this session introduces
     /// up to where it has got to.
     reader: Reader<'a>,
@@ -343,15 +352,26 @@ struct GenCtx<'a> {
 impl<'a> GenCtx<'a> {
     /// `index` is that of `content`.
     fn new(content: &'a ContentDb, index: &'a ReadingIndex, user: &'a Connection, tts: &'a Tts, definition_lang: &str) -> GenCtx<'a> {
+        GenCtx::with(content, index, user, tts, definition_lang, false)
+    }
+
+    /// The same for a session for adults.
+    fn for_adults(content: &'a ContentDb, index: &'a ReadingIndex, user: &'a Connection, tts: &'a Tts, definition_lang: &str) -> GenCtx<'a> {
+        GenCtx::with(content, index, user, tts, definition_lang, true)
+    }
+
+    fn with(content: &'a ContentDb, index: &'a ReadingIndex, user: &'a Connection, tts: &'a Tts, definition_lang: &str, adults: bool) -> GenCtx<'a> {
+        let reader = if adults { Reader::for_adults } else { Reader::new };
         GenCtx {
             content,
             index,
             user,
             tts,
             definition_lang: definition_lang.into(),
-            reader: Reader::new(index, deck::card_ids(user), tenses::open(user)),
+            adults,
+            reader: reader(index, deck::card_ids(user), tenses::open(user)),
             ladder: Ladder::read(user),
-            mine: Mine::read(user, content),
+            mine: Mine::read(user, content, adults),
             recognised: OnceCell::new(),
             used_sentences: HashSet::new(),
             to_speak: RefCell::default(),
@@ -388,12 +408,21 @@ impl<'a> GenCtx<'a> {
     /// What the player can read with the words that they have recognised on an
     /// earlier day: a sentence to say has no word in it that they met just now.
     fn recognised(&self) -> &Reader<'a> {
-        self.recognised.get_or_init(|| Reader::new(self.index, self.ladder.from(Rung::Hear), self.reader.open()))
+        let reader = if self.adults { Reader::for_adults } else { Reader::new };
+        self.recognised.get_or_init(|| reader(self.index, self.ladder.from(Rung::Hear), self.reader.open()))
+    }
+
+    /// The words that the session is about, as far as the dictionary has them.
+    fn live(&self) -> &'a HashSet<i64> {
+        if self.adults { self.content.adult_ids() } else { self.content.word_ids() }
     }
 
     /// The sentence to show on a word's card, if there is one that the player
     /// can read. Better one that this session has used than none.
     fn example_for_card(&mut self, word_id: i64) -> (Option<String>, Option<String>) {
+        if self.adults {
+            return adults::example_for_card(self, word_id);
+        }
         let unused = self.unused_examples(word_id, usize::MAX).next();
         let example = unused.or_else(|| {
             let used = by_length(self.reader.examples(word_id), longest_sentence(self.reader.met()));
@@ -408,12 +437,12 @@ impl<'a> GenCtx<'a> {
     /// that the player typed in and has still to be shown isn't due: it is
     /// new, though it is in the deck.
     fn due_words(&self, limit: usize) -> Vec<i64> {
-        self.shown(deck::due_card_ids(self.user, self.content.word_ids(), limit + self.mine.waiting.len()), limit)
+        self.shown(deck::due_card_ids(self.user, self.live(), limit + self.mine.waiting.len()), limit)
     }
 
     /// The same, due yet or not.
     fn deck_words(&self, limit: usize) -> Vec<i64> {
-        self.shown(deck::learning_card_ids(self.user, self.content.word_ids(), limit + self.mine.waiting.len()), limit)
+        self.shown(deck::learning_card_ids(self.user, self.live(), limit + self.mine.waiting.len()), limit)
     }
 
     fn shown(&self, mut words: Vec<i64>, limit: usize) -> Vec<i64> {
@@ -450,6 +479,7 @@ impl<'a> GenCtx<'a> {
     fn review_card(&mut self, id: i64, word_id: i64) -> Option<(Round, &'static str)> {
         let w = self.content.word(word_id)?;
         let (example_es, example_en) = self.example_for_card(word_id);
+        let adult_note = crate::adults::note_on(self.content, &w);
         let round = Round::ReviewCard {
             id,
             word_id,
@@ -461,6 +491,7 @@ impl<'a> GenCtx<'a> {
             article: w.article,
             gender: w.gender,
             phrase: None,
+            adult_note,
         };
         Some((round, "review_card"))
     }
@@ -505,8 +536,10 @@ pub fn generate(
 ) -> Generated {
     let n = round_count(kind);
     let index = content.reading();
-    let mut ctx = GenCtx::new(content, &index, user, tts, definition_lang);
+    let ctx = if kind == SessionKind::Adults { GenCtx::for_adults } else { GenCtx::new };
+    let mut ctx = ctx(content, &index, user, tts, definition_lang);
     let rounds = match kind {
+        SessionKind::Adults => adults::rounds(&mut ctx, can_speak),
         SessionKind::Sidecar => gen_sidecar(&mut ctx, n),
         SessionKind::ReviewOnly => gen_reviews(&mut ctx, n),
         SessionKind::ArticlesPhrases => gen_articles_phrases(&mut ctx, n),
@@ -588,6 +621,7 @@ fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
                 id,
                 word_id: w.word_id,
                 es: w.lemma.clone(),
+                en: w.gloss_en.clone(),
                 audio_base64: ctx.audio(&w.lemma),
                 options,
                 answer_index,
@@ -627,7 +661,7 @@ fn articles_and_phrases(ctx: &mut GenCtx, first_id: i64, n: usize, most_new: usi
 
 /// How many genders and set phrases are due again.
 pub fn articles_phrases_due(user: &Connection, content: &ContentDb) -> usize {
-    articles::due(user, content) + phrases::due(user, content)
+    articles::due(user, content) + phrases::due(user, content, false)
 }
 
 fn gen_articles_phrases(ctx: &mut GenCtx, n: usize) -> Rounds {
@@ -699,6 +733,13 @@ impl Mix {
     }
 }
 
+/// Up to `n` match rounds with these words.
+fn match_rounds(ctx: &GenCtx, first_id: i64, words: &[WordCard], n: usize) -> Rounds {
+    let pair = |w: &WordCard| MatchPair { word_id: w.word_id, es: w.lemma.clone(), en: gloss_in(w, &ctx.definition_lang) };
+    let chunks = match_chunks(words, &ctx.definition_lang, n).into_iter();
+    chunks.zip(first_id..).map(|(chunk, id)| (Round::Match { id, pairs: chunk.iter().map(pair).collect() }, "match")).collect()
+}
+
 fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let (n, n_review, _, n_games) = shape(kind);
 
@@ -736,7 +777,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
         let (example_es, example_en) = ctx.example_for_card(w.word_id);
         let id = first_id + head.len() as i64;
         let audio_base64 = ctx.audio(&w.lemma);
-        head.push((Round::NewWord { id, word: w.clone(), own: false, topic, example_es, example_en, audio_base64 }, "new_word"));
+        head.push((Round::NewWord { id, word: w.clone(), own: false, topic, adult_note: None, example_es, example_en, audio_base64 }, "new_word"));
         head.push(choice_round(ctx, id + 1, &w, Shown::Meaning));
         game_pool.push(w);
     }
@@ -767,17 +808,7 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     // match rounds (one or two), for words that haven't stuck: they are
     // multiple choice too
     game_pool.retain(|w| ctx.ladder.of(w.word_id) < Rung::Make);
-    for chunk in match_chunks(&game_pool, &ctx.definition_lang, (n_games / 6).min(2)) {
-        let pairs = chunk
-            .iter()
-            .map(|w| MatchPair {
-                word_id: w.word_id,
-                es: w.lemma.clone(),
-                en: gloss_in(w, &ctx.definition_lang),
-            })
-            .collect();
-        tail.push((Round::Match { id: first_id + tail.len() as i64, pairs }, "match"));
-    }
+    tail.extend(match_rounds(ctx, first_id + tail.len() as i64, &game_pool, (n_games / 6).min(2)));
 
     // review cards
     tail.extend(ctx.reviews(first_id + tail.len() as i64, n_review));

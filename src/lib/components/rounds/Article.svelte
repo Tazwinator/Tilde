@@ -1,6 +1,8 @@
 <script lang="ts">
   import { articleReason } from "$lib/articles";
   import { playRoundAudio } from "$lib/audio";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Round } from "$lib/contract";
   import { optionFromKey } from "$lib/keys";
@@ -21,7 +23,6 @@
   const ARTICLES = ["el", "la"];
 
   let chosen = $state<string | null>(null);
-  let english = $state(false);
   const reason = $derived(articleReason(round));
 
   function pick(article: string) {
@@ -45,7 +46,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">¿«El» o «la»?</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">¿«El» o «la»?<En text="«El» or «la»: which one goes with it?" /></h1>
   <div class="card mb-6 p-6 text-center phone:mb-4 phone:p-4">
     <p class="text-4xl font-black leading-snug [overflow-wrap:anywhere] phone:text-3xl">
       {#if chosen === null}<span class="text-white/40">___</span>{:else}<span class="anim-pop inline-block text-lime-500">{round.article}</span>{/if}
@@ -76,12 +77,9 @@
   {#if chosen !== null && chosen !== round.article}
     <div class="anim-rise mt-5 flex items-start gap-3 rounded-2xl bg-white/5 p-4 text-left" aria-live="polite">
       <div class="min-w-0 flex-1">
-        <p class="text-lg text-white/85">💡 {reason.es}</p>
-        {#if english}
-          <p class="mt-1 text-base text-tubo-500/90" lang="en">{reason.en}</p>
-        {/if}
+        <p class="text-lg"><English text={{ es: `💡 ${reason.es}`, en: reason.en }} class="text-white/85" /></p>
       </div>
-      <EnglishButton bind:shown={english} />
+      <EnglishButton />
     </div>
   {/if}
 </div>

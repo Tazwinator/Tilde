@@ -6,11 +6,11 @@ export interface Bilingual {
   en: string;
 }
 
-export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words" | "speaking";
+export type SessionKind = "quick" | "standard" | "deep" | "sidecar" | "review_only" | "articles_phrases" | "tricky_words" | "speaking" | "adults";
 
 export interface LevelInfo {
   level: number;
-  name: string;
+  name: Bilingual;
   xpIntoLevel: number;
   xpForNext: number;
   /** what reaching it brings; the first level and those after the last gift bring nothing */
@@ -33,15 +33,15 @@ export interface Gift {
 
 export interface Badge {
   id: string;
-  name: string;
-  description: string;
+  name: Bilingual;
+  description: Bilingual;
   earnedAt: number | null;
 }
 
 export interface Profile {
   xp: number;
   level: number;
-  levelName: string;
+  levelName: Bilingual;
   levelProgress: number;
   wordsKnown: number;
   wordsLearning: number;
@@ -51,6 +51,7 @@ export interface Profile {
   newWordsByKind: Record<string, number>; // per session kind: how many new words it would introduce
   articlesPhrasesDue: number; // articles and set phrases to go over again; not in reviewsDue
   trickyWords: number; // words the player keeps missing, as many as a session goes over
+  adultsDue: number; // what to go over again in the sessions for adults; no other number counts it
   daysSinceLastSession: number;
   sessionsTotal: number;
   badgesCount: number;
@@ -96,22 +97,33 @@ export interface MixedUp {
 
 /** `own`: the player heard it somewhere and typed it in ("Mis palabras").
  * `phrase`, where there can be a word instead: what the round asks about, a
- * set phrase or a text of the player's own. */
+ * set phrase or a text of the player's own. A choice about neither, with 0
+ * for its `wordId`, is about the sentence in it: what does it say? */
 export type Round =
-  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; topic: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
+  | ({ type: "new_word"; id: number; word: WordCard; own: boolean; topic: Bilingual | null; adultNote: AdultNote | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "new_phrase"; id: number; phrase: PhraseCard; own: boolean; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null })
   | ({ type: "tricky_word"; id: number; word: WordCard; exampleEs: string | null; exampleEn: string | null; synonyms: string[]; mixedUp: MixedUp | null; audioBase64: string | null })
   | ({ type: "choice"; id: number; wordId: number; prompt: string; promptLang: "es" | "en"; options: string[]; answerIndex: number; audioBase64: string | null; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "article"; id: number; wordId: number; noun: string; gloss: string; article: string; gender: string; ending: string | null; exception: boolean; audioBase64: string | null })
   | ({ type: "match"; id: number; pairs: MatchPair[] })
-  | ({ type: "listen"; id: number; wordId: number; es: string; audioBase64: string | null; options: string[]; answerIndex: number })
-  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; form: string; audioBase64: string | null; answer: string })
+  | ({ type: "listen"; id: number; wordId: number; es: string; en: string | null; audioBase64: string | null; options: string[]; answerIndex: number })
+  | ({ type: "listen_type"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; form: string; audioBase64: string | null; answer: string })
   | ({ type: "build"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; tiles: string[]; answer: string; phrase: PhraseCard | null })
   | ({ type: "cloze"; id: number; wordId: number; sentenceEs: string; sentenceEn: string; options: string[]; answerIndex: number; grammar: GrammarNote | null; phrase: PhraseCard | null })
   | ({ type: "write"; id: number; wordId: number; meaning: string; sentenceEs: string | null; sentenceEn: string | null; answer: string; hint: string; audioBase64: string | null; phrase: PhraseCard | null })
-  | ({ type: "conjugation"; id: number; wordId: number; verb: string; tense: string; person: string; answer: string; hint: string; twins: string[] })
+  | ({ type: "conjugation"; id: number; wordId: number; verb: string; verbEn: string | null; tense: string; person: string; answer: string; hint: string; twins: string[] })
   | ({ type: "speak"; id: number; wordId: number; sentenceEs: string; sentenceEn: string | null; audioBase64: string | null })
-  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null; phrase: PhraseCard | null });
+  | ({ type: "review_card"; id: number; wordId: number; es: string; en: string; article: string | null; gender: string | null; exampleEs: string | null; exampleEn: string | null; audioBase64: string | null; phrase: PhraseCard | null; adultNote: AdultNote | null });
+
+/** What to know about a word that is only for adults before saying it. */
+export interface AdultNote {
+  /** how strong it is, from 1 to 3; 0 is no swear word at all, and a slur has none */
+  strength: number | null;
+  /** who says it, and how it sounds */
+  text: Bilingual;
+  /** of a slur, the people it hurts */
+  against: Bilingual | null;
+}
 
 /** What a question about grammar is about. */
 export interface GrammarNote {
@@ -489,6 +501,8 @@ export interface WordHit {
   inDeck: boolean;
   /** it is among the words the player typed in ("Mis palabras") */
   own: boolean;
+  /** it is only for adults: it comes up in their sessions, and in no other */
+  adult: boolean;
 }
 
 /** Something the player heard and typed in: a word of the dictionary, or a
@@ -502,6 +516,8 @@ export interface OwnWord {
   en: string | null;
   word: WordHit | null;
   state: OwnState;
+  /** it is only for adults, and comes up in their sessions */
+  adult: boolean;
   /** Unix seconds */
   addedAt: number;
 }
@@ -588,6 +604,8 @@ export interface CardStateInfo {
 
 export interface WordDetail {
   word: WordHit;
+  /** as on the word's card in a session */
+  adultNote: AdultNote | null;
   audioAvailable: boolean;
   card: CardStateInfo | null;
   conjugations: ConjRow[] | null;

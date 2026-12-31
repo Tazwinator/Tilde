@@ -2,14 +2,16 @@
   import { slide } from "svelte/transition";
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Bilingual, TopicInfo, Topics, TopicShare } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
   import { motion } from "$lib/motion";
   import { sfx } from "$lib/sfx";
   import { ICONS, SHARES, shareText, switched } from "$lib/topics";
 
   let list = $state<Topics | null>(null);
-  let english = $state(false);
+  ownEnglish();
   /** what was on before "Apagar todos" */
   let before = $state<string[] | null>(null);
 
@@ -88,18 +90,14 @@
   }
 </script>
 
-{#snippet inEnglish(text: string)}
-  {#if english}<span class="mt-0.5 block text-base font-normal text-tubo-500/90" lang="en">{text}</span>{/if}
-{/snippet}
-
 <div class="flex flex-col gap-6 phone:gap-5">
   <header>
-    <a href="/words" class="pressable mb-3 inline-block rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Mis palabras</a>
+    <a href="/words" class="pressable mb-3 inline-block rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Mis palabras<En text="My words" plain small /></a>
     <div class="flex items-start gap-4">
-      <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Temas 🎯</h1>
-      <EnglishButton bind:shown={english} />
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Temas 🎯<En text="Topics" /></h1>
+      <EnglishButton />
     </div>
-    <p class="mt-1 text-lg text-white/70">{ABOUT.es} {@render inEnglish(ABOUT.en)}</p>
+    <p class="mt-1 text-lg text-white/70">{ABOUT.es} <En text={ABOUT.en} /></p>
   </header>
 
   {#if list}
@@ -121,7 +119,7 @@
               </span>
             </span>
             <span class="text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">{topic.title.es}</span>
-            {#if !topic.own}{@render inEnglish(topic.title.en)}{/if}
+            {#if !topic.own}<En text={topic.title.en} />{/if}
           </button>
           <a
             href="/words/topics?id={encodeURIComponent(topic.key)}"
@@ -129,7 +127,10 @@
             aria-label="Las palabras de {topic.title.es}"
             onclick={() => sfx.click()}
           >
-            <span>{topic.total === 0 ? "vacío" : `${topic.met} de ${topic.total}`}</span>
+            <span>
+              {topic.total === 0 ? "vacío" : `${topic.met} de ${topic.total}`}
+              <En text={topic.total === 0 ? "empty" : `${topic.met} of ${topic.total} met`} small />
+            </span>
             <span aria-hidden="true">→</span>
           </a>
         </li>
@@ -145,7 +146,7 @@
           >
             <span class="text-2xl" aria-hidden="true">+</span>
             Crear un tema
-            {@render inEnglish("Make a topic")}
+            <En text="Make a topic" />
           </button>
         </li>
       {/if}
@@ -161,7 +162,7 @@
         }}
       >
         <label class="flex flex-col gap-1.5">
-          <span class="text-lg font-bold">¿Cómo se llama tu tema? {@render inEnglish("What's your topic called?")}</span>
+          <span class="text-lg font-bold">¿Cómo se llama tu tema? <En text="What's your topic called?" /></span>
           <!-- svelte-ignore a11y_autofocus -- it is what the button was for -->
           <input
             type="text"
@@ -189,10 +190,10 @@
         <div class="flex flex-wrap gap-2">
           <button class="pressable flex-1 rounded-2xl bg-lime-500 px-5 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 disabled:opacity-40" disabled={busy || name.trim() === ""}>
             Crear y añadir palabras
-            {#if english}<span class="block text-base font-normal" lang="en">Make it and add words</span>{/if}
+            <En text="Make it and add words" plain />
           </button>
           <button type="button" class="pressable rounded-2xl bg-white/10 px-5 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (making = false)}>
-            Cancelar
+            Cancelar<En text="Cancel" plain small />
           </button>
         </div>
       </form>
@@ -200,7 +201,7 @@
 
     {#if on.length > 0}
       <section class="card flex flex-col gap-3 p-5" aria-labelledby="share">
-        <h2 id="share" class="text-xl font-extrabold">¿Cuánto de tus temas? {@render inEnglish("How much from your topics?")}</h2>
+        <h2 id="share" class="text-xl font-extrabold">¿Cuánto de tus temas? <En text="How much from your topics?" /></h2>
         <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="share">
           {#each SHARES as option (option.share)}
             <button
@@ -215,21 +216,21 @@
               }}
             >
               {option.label.es}
-              {#if english}<span class="block text-sm font-normal" lang="en">{option.label.en}</span>{/if}
+              <En text={option.label.en} plain small />
             </button>
           {/each}
         </div>
-        <p class="text-base text-white/65">{shareText(list.share).es} {@render inEnglish(shareText(list.share).en)}</p>
+        <p class="text-base text-white/65">{shareText(list.share).es} <En text={shareText(list.share).en} /></p>
         <button class="pressable self-start rounded-2xl bg-white/5 px-4 py-2.5 text-base font-bold text-white/70 hover:bg-white/15" onclick={allOff}>
           Apagar todos
-          {@render inEnglish("Turn them all off")}
+          <En text="Turn them all off" />
         </button>
       </section>
     {:else}
       <div class="card flex flex-wrap items-center gap-3 p-5">
-        <p class="min-w-0 flex-1 basis-56 text-lg text-white/75">{NONE.es} {@render inEnglish(NONE.en)}</p>
+        <p class="min-w-0 flex-1 basis-56 text-lg text-white/75">{NONE.es} <En text={NONE.en} /></p>
         {#if before}
-          <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={undo}>↺ Deshacer</button>
+          <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={undo}>↺ Deshacer<En text="Undo" plain small /></button>
         {/if}
       </div>
     {/if}

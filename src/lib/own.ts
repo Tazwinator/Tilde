@@ -37,9 +37,10 @@ export function toAdd(text: string): string {
   return `/words?add=${typed.length <= MOST_CHARS ? encodeURIComponent(typed) : ""}`;
 }
 
-/** What is waiting to come up in a session. */
+/** What is waiting to come up in a session that anybody would start. What is
+ * only for adults waits for theirs. */
 export function waiting(list: OwnWord[]): number {
-  return list.filter((own) => own.state === "waiting").length;
+  return list.filter((own) => own.state === "waiting" && !own.adult).length;
 }
 
 /**

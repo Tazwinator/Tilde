@@ -1,9 +1,11 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Modal from "$lib/components/Modal.svelte";
   import type { Bilingual, TopicDetail, WordHit } from "$lib/contract";
+  import { ownEnglish } from "$lib/english.svelte";
   import { fitWord, glossText } from "$lib/defs";
   import { sfx } from "$lib/sfx";
   import { ICONS, switched, toCome } from "$lib/topics";
@@ -17,7 +19,7 @@
 
   let detail = $state<TopicDetail | null>(null);
   let gone = $state(false);
-  let english = $state(false);
+  const english = ownEnglish();
   let definitionLang = $state("en");
   let all = $state(false);
   let busy = $state(false);
@@ -115,17 +117,13 @@
   const has = (word: WordHit) => detail?.words.some((w) => w.wordId === word.wordId) ?? false;
 </script>
 
-{#snippet inEnglish(text: string)}
-  {#if english}<span class="block text-base font-normal text-tubo-500/90" lang="en">{text}</span>{/if}
-{/snippet}
-
 {#snippet row(word: WordHit, belongs: boolean)}
   <li class="card flex items-center gap-2 py-2 pl-4 pr-2">
     <button class="@container min-w-0 flex-1 py-1 text-left" aria-label={`Escuchar «${word.lemma}»`} onclick={() => void api.speak(word.lemma)}>
       <span class="fit-word text-lg font-extrabold" style={fitWord(word.lemma)}>
         {#if word.article}<span class="text-white/45">{word.article}</span>{" "}{/if}{word.lemma}
       </span>
-      <span class="block truncate text-base text-white/60">{glossText(word, definitionLang)}</span>
+      <span class="block truncate text-base text-white/60">{#if word.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(word, definitionLang)}</span>
     </button>
     {#if belongs}
       <button
@@ -155,7 +153,7 @@
   <section class="flex flex-col gap-3" aria-label={title.es}>
     <h2 class="text-xl font-extrabold">
       {title.es} <span class="text-base font-semibold text-white/50">({count})</span>
-      {@render inEnglish(title.en)}
+      <En text={title.en} />
     </h2>
     <ul class="grid gap-2 side:grid-cols-2">
       {#each list as word (word.wordId)}{@render row(word, belongs)}{/each}
@@ -164,19 +162,19 @@
 {/snippet}
 
 <div class="flex flex-col gap-6 phone:gap-5">
-  <a href="/words/topics" class="pressable self-start rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Temas</a>
+  <a href="/words/topics" class="pressable self-start rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Temas<En text="Topics" plain small /></a>
 
   {#if gone}
-    <p class="text-lg text-white/70">Ese tema ya no existe.</p>
+    <p class="text-lg text-white/70">Ese tema ya no existe.<En text="That topic is gone." shown /></p>
   {:else if detail}
     <header class="flex flex-col gap-3">
       <div class="flex items-start gap-4">
         <h1 class="min-w-0 flex-1 text-3xl font-extrabold [overflow-wrap:anywhere] phone:text-2xl">
           {detail.topic.icon}
           {detail.topic.title.es}
-          {#if !detail.topic.own}{@render inEnglish(detail.topic.title.en)}{/if}
+          {#if !detail.topic.own}<En text={detail.topic.title.en} />{/if}
         </h1>
-        <EnglishButton bind:shown={english} />
+        <EnglishButton />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button
@@ -191,11 +189,11 @@
             <span class="h-5 w-5 rounded-full bg-white shadow transition-transform {detail.topic.on ? 'translate-x-4' : ''}"></span>
           </span>
           {detail.topic.on ? "Encendido" : "Apagado"}
-          {#if english}<span class="text-base font-normal" lang="en">{detail.topic.on ? "On" : "Off"}</span>{/if}
+          <En text={detail.topic.on ? "On" : "Off"} plain />
         </button>
         {#if detail.topic.own}
-          <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={edit}>✏️ Cambiar</button>
-          <button class="pressable rounded-2xl bg-white/5 px-4 py-2.5 text-base font-bold text-white/70 hover:bg-white/15" onclick={() => (deleting = true)}>Borrar</button>
+          <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={edit}>✏️ Cambiar<En text="Change" plain small /></button>
+          <button class="pressable rounded-2xl bg-white/5 px-4 py-2.5 text-base font-bold text-white/70 hover:bg-white/15" onclick={() => (deleting = true)}>Borrar<En text="Delete" plain small /></button>
         {/if}
       </div>
     </header>
@@ -231,8 +229,12 @@
           {/each}
         </div>
         <div class="flex gap-2">
-          <button class="pressable flex-1 rounded-2xl bg-lime-500 px-5 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 disabled:opacity-40" disabled={busy || name.trim() === ""}>Guardar</button>
-          <button type="button" class="pressable rounded-2xl bg-white/10 px-5 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (editing = false)}>Cancelar</button>
+          <button class="pressable flex-1 rounded-2xl bg-lime-500 px-5 py-3 text-lg font-extrabold text-night-900 hover:brightness-110 disabled:opacity-40" disabled={busy || name.trim() === ""}>
+            Guardar<En text="Save" plain small />
+          </button>
+          <button type="button" class="pressable rounded-2xl bg-white/10 px-5 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (editing = false)}>
+            Cancelar<En text="Cancel" plain small />
+          </button>
         </div>
       </form>
     {/if}
@@ -241,7 +243,7 @@
       <label class="flex flex-col gap-1.5">
         <span class="px-1 text-base text-white/65">
           Añade las palabras que quieras, en español o en inglés.
-          {@render inEnglish("Add any words you like, in Spanish or in English.")}
+          <En text="Add any words you like, in Spanish or in English." />
         </span>
         <input
           type="text"
@@ -253,7 +255,7 @@
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
-          placeholder="Buscar una palabra"
+          placeholder={english.shown ? "Look for a word" : "Buscar una palabra"}
           class="w-full rounded-3xl border-2 border-grape-400/50 bg-white/5 px-5 py-3.5 text-lg font-semibold outline-none transition-colors focus:border-grape-400"
         />
       </label>
@@ -261,7 +263,7 @@
         {#if found.length === 0}
           <p class="px-1 text-lg text-white/60">
             No la encuentro. Si la has oído por ahí, apúntala en <a class="font-bold underline underline-offset-4" href="/words?add={encodeURIComponent(query.trim())}">Mis palabras</a>.
-            {@render inEnglish("I can't find it. If you've heard it out there, note it down in your own words.")}
+            <En text="I can't find it. If you've heard it out there, note it down in your own words." />
           </p>
         {:else}
           <ul class="grid gap-2 side:grid-cols-2">
@@ -275,9 +277,9 @@
       <div class="anim-pop flex flex-wrap items-center gap-3 rounded-3xl border border-white/15 bg-white/5 px-5 py-3" aria-live="polite">
         <p class="min-w-0 flex-1 basis-48 text-lg [overflow-wrap:anywhere]">
           «{out.lemma}» ya no está en este tema.
-          {@render inEnglish("It's no longer in this topic.")}
+          <En text="It's no longer in this topic." />
         </p>
-        <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={() => out && setWord(out, true)}>↺ Deshacer</button>
+        <button class="pressable rounded-2xl bg-white/10 px-4 py-2.5 text-base font-bold hover:bg-white/20" onclick={() => out && setWord(out, true)}>↺ Deshacer<En text="Undo" plain small /></button>
       </div>
     {/if}
 
@@ -292,7 +294,7 @@
           }}
         >
           Ver todas
-          {@render inEnglish("Show them all")}
+          <En text="Show them all" />
         </button>
       {/if}
     {/if}
@@ -305,10 +307,14 @@
   {/if}
 </div>
 
-<Modal open={deleting} title="¿Borrar este tema?" onclose={() => (deleting = false)}>
-  <p class="text-lg text-white/70">Solo se borra la lista. Las palabras que has aprendido se quedan contigo.</p>
+<Modal open={deleting} title={{ es: "¿Borrar este tema?", en: "Delete this topic?" }} onclose={() => (deleting = false)}>
+  <p class="text-lg text-white/70">Solo se borra la lista. Las palabras que has aprendido se quedan contigo.<En text="Only the list is deleted. The words you have learned stay with you." /></p>
   <div class="mt-6 flex gap-3">
-    <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (deleting = false)}>Cancelar</button>
-    <button class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110" onclick={remove}>Borrar</button>
+    <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (deleting = false)}>
+      Cancelar<En text="Cancel" plain small />
+    </button>
+    <button class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110" onclick={remove}>
+      Borrar<En text="Delete" plain small />
+    </button>
   </div>
 </Modal>

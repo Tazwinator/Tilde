@@ -2,6 +2,8 @@
   import { onDestroy } from "svelte";
   import { api } from "$lib/api";
   import { playInTurn, playRoundAudio, stopAudio } from "$lib/audio";
+  import En from "$lib/components/En.svelte";
+  import English from "$lib/components/English.svelte";
   import type { Bilingual } from "$lib/contract";
   import { activates, optionFromKey, typingInto } from "$lib/keys";
   import { openMic, readRecording, readVoice, type Clip } from "$lib/mic";
@@ -14,9 +16,8 @@
   let {
     text,
     audioBase64 = null,
-    english,
     interrupted = false,
-    doneLabel = "Seguir",
+    doneLabel = { es: "Seguir", en: "Continue" },
     leaveLabel,
     onDone,
     onLeave,
@@ -24,12 +25,10 @@
     text: string;
     /** Tilde's voice, if it is there already */
     audioBase64?: string | null;
-    /** whether to show the English of what is explained */
-    english: boolean;
     /** a dialog is over it: nothing records or plays under it */
     interrupted?: boolean;
-    doneLabel?: string;
-    leaveLabel: string;
+    doneLabel?: Bilingual;
+    leaveLabel: Bilingual;
     onDone: () => void;
     /** without having said anything */
     onLeave: () => void;
@@ -184,17 +183,10 @@
 <svelte:window onkeydown={onKey} />
 <svelte:document onvisibilitychange={onVisibility} />
 
-{#snippet explain(t: Bilingual, look: string)}
-  <p class={look}>{t.es}</p>
-  {#if english}
-    <p class="mt-0.5 text-base text-tubo-500/90" lang="en">{t.en}</p>
-  {/if}
-{/snippet}
-
 <div class="text-center">
   {#if view.problem && view.state === "idle"}
     <div class="mb-5 rounded-2xl border border-mango-500/40 bg-mango-500/10 px-5 py-3" role="status">
-      {@render explain(PROBLEMS[view.problem], "text-lg text-white/85")}
+      <English text={PROBLEMS[view.problem]} class="text-lg text-white/85" />
     </div>
   {/if}
 
@@ -230,22 +222,22 @@
       <div class="mt-3 flex gap-3">
         {#if rows.length > 1}
           <button type="button" class="pressable flex-1 rounded-2xl bg-white/10 px-3 py-2.5 text-lg font-bold hover:bg-white/20" onclick={both}>
-            🔁 Los dos <span class="key-hint text-sm text-white/40">(Espacio)</span>
+            🔁 Los dos <span class="key-hint text-sm text-white/40">(Espacio)</span><En text="Both" plain small />
           </button>
         {/if}
         <button type="button" class="pressable flex-1 rounded-2xl bg-white/10 px-3 py-2.5 text-lg font-bold hover:bg-white/20" onclick={record}>
-          🎙️ Otra vez <span class="key-hint text-sm text-white/40">({rows.length + 1})</span>
+          🎙️ Otra vez <span class="key-hint text-sm text-white/40">({rows.length + 1})</span><En text="Again" plain small />
         </button>
       </div>
 
-      <div class="mt-4">{@render explain(NO_MARKS, "text-base text-white/60")}</div>
+      <div class="mt-4"><English text={NO_MARKS} class="text-base text-white/60" /></div>
 
       <button
         type="button"
         class="pressable mt-4 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110"
         onclick={goOn}
       >
-        {doneLabel} <span class="key-hint">(Enter)</span>
+        {doneLabel.es} <span class="key-hint">(Enter)</span><En text={doneLabel.en} plain small />
       </button>
     </div>
   {:else}
@@ -264,28 +256,28 @@
     </button>
     <p class="mt-3 text-lg font-bold" aria-live="polite">
       {#if view.state === "recording"}
-        ¡Habla! Toca para parar <span class="key-hint text-white/40">(Espacio)</span>
+        ¡Habla! Toca para parar <span class="key-hint text-white/40">(Espacio)</span><En text="Speak! Tap to stop" />
       {:else if view.state === "asking"}
-        Esperando al micrófono…
+        Esperando al micrófono…<En text="Waiting for the microphone…" />
       {:else if view.state === "working"}
-        Un momento…
+        Un momento…<En text="One moment…" />
       {:else}
-        Toca y habla <span class="key-hint text-white/40">(Espacio)</span>
+        Toca y habla <span class="key-hint text-white/40">(Espacio)</span><En text="Tap and speak" />
       {/if}
     </p>
 
     {#if view.state === "idle"}
-      <div class="mt-3">{@render explain(INTRO, "text-base text-white/60")}</div>
+      <div class="mt-3"><English text={INTRO} class="text-base text-white/60" /></div>
       <div class="mt-6 flex flex-wrap justify-center gap-3 phone:mt-4">
         <button
           type="button"
           class="pressable rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20"
           onclick={() => playRoundAudio(voice?.base64 ?? audioBase64, text)}
         >
-          🔊 Oírla antes
+          🔊 Oírla antes<En text="Hear it first" plain small />
         </button>
         <button type="button" class="pressable rounded-2xl bg-white/5 px-5 py-2.5 text-lg font-bold text-white/60 hover:bg-white/15 hover:text-white" onclick={leave}>
-          {leaveLabel}
+          {leaveLabel.es}<En text={leaveLabel.en} plain small />
         </button>
       </div>
     {/if}

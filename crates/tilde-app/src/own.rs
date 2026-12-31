@@ -8,7 +8,7 @@
 
 use crate::content::{ContentDb, FORM_OF, MEANS_SO, STARTS_SO};
 use crate::deck::{self, Card, Subject};
-use crate::{phrases, session};
+use crate::{adults, phrases, session};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashSet;
 use tilde_core::srt::{match_sentence, nfc, sentence_key, strip_accents, tokenize_es, WordMatcher};
@@ -34,6 +34,11 @@ impl Own {
             Some(word_id) => Subject::Word(word_id),
             None => session::phrases::subject(&self.es),
         }
+    }
+
+    /// Whether it is only for adults: see `crate::adults`.
+    pub fn is_adult(&self, content: &ContentDb) -> bool {
+        self.word_id.map_or_else(|| adults::is_text(content, &self.es), |word| content.is_adult(word))
     }
 
     pub fn state(&self, card: Option<&Card>) -> OwnState {
@@ -86,11 +91,12 @@ pub struct Mine {
 }
 
 impl Mine {
-    pub fn read(conn: &Connection, content: &ContentDb) -> Mine {
-        let live = content.word_ids();
+    /// What is only for adults, or everything else: each has its own
+    /// sessions (see `crate::adults`).
+    pub fn read(conn: &Connection, content: &ContentDb, for_adults: bool) -> Mine {
         let mut all = list(conn);
         // a word that has left the dictionary may come back with its next build
-        all.retain(|own| own.word_id.is_none_or(|word| live.contains(&word)));
+        all.retain(|own| own.word_id.is_none_or(|word| content.has_word(word)) && own.is_adult(content) == for_adults);
         if all.is_empty() {
             return Mine::default();
         }

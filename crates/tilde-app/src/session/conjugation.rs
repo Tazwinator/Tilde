@@ -81,6 +81,7 @@ fn round(content: &ContentDb, id: i64, verb: &WordCard, tense: &Tense, row: &Con
             id,
             word_id: verb.word_id,
             verb: verb.lemma.clone(),
+            verb_en: verb.gloss_en.clone(),
             tense: tense.shown.into(),
             person: person.into(),
             answer: row.form.clone(),

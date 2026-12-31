@@ -56,7 +56,7 @@ test("a check says how it went and what comes of it", () => {
   const passed = checkResult("futuro", true, 4);
   assert.match(passed.text.es, /^Ya tienes abierto el futuro\./);
   const failed = checkResult("futuro", false, 2);
-  assert.notEqual(failed.title, passed.title);
+  assert.notEqual(failed.title.es, passed.title.es);
   assert.match(failed.text.es, /^2 de 5\./);
   assert.match(failed.text.en, /^2 out of 5\./);
 });

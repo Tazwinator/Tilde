@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
   import { dealUnaligned, shuffle } from "$lib/deal";
   import { fitWord, textSize } from "$lib/defs";
@@ -82,7 +83,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-2xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Empareja cada palabra</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Empareja cada palabra<En text="Match each word with its meaning" /></h1>
   <div class="grid grid-cols-2 gap-x-5 gap-y-3 phone:gap-x-2">
     <div class="flex min-w-0 flex-col gap-3">
       {#each left as t, i (t.wordId)}
@@ -124,11 +125,11 @@
   {#if selectedEs !== null}
     <!-- "significado", not "traducción": in "Español primero" the right
       column holds Spanish definitions -->
-    <p class="mt-4 text-center text-lg text-white/60">Ahora toca su significado →</p>
+    <p class="mt-4 text-center text-lg text-white/60">Ahora toca su significado →<En text="Now tap its meaning" /></p>
   {:else if done && missed.size > 0}
     <!-- every pair is green by now: this is what to look at again -->
     <p class="mt-4 text-center text-lg text-white/70">
-      Ojo con:
+      Ojo con:<En text="Look at these again:" />
       {#each round.pairs.filter((p) => missed.has(p.wordId)) as p (p.wordId)}
         <span class="mx-1.5 inline-block"><strong class="text-lime-500">{p.es}</strong> = {p.en}</span>
       {/each}
