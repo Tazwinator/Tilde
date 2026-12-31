@@ -383,6 +383,25 @@ impl ReadingIndex {
         let Ok(at) = self.sentences.binary_search_by_key(&sentence_id, |s| s.sentence_id) else { return false };
         self.made_of.get(at).iter().all(|kind| understood(&self.kinds[*kind as usize], |word| met.contains(&word), open))
     }
+
+    /// The words it takes to read this sentence with these tenses `open`. A
+    /// token that can be more than one word counts as the one that the player
+    /// is nearest to having, of those whose tense is open.
+    pub fn words_of(&self, sentence_id: i64, met: &HashSet<i64>, open: TenseSet) -> Vec<i64> {
+        let Ok(at) = self.sentences.binary_search_by_key(&sentence_id, |s| s.sentence_id) else { return Vec::new() };
+        let mut words: Vec<i64> = Vec::new();
+        for kind in self.made_of.get(at) {
+            let fits = |r: &&Reading| understood(std::slice::from_ref(*r), |_| true, open);
+            let missing = |r: &&Reading| r.words.iter().filter(|word| !met.contains(word)).count();
+            let nearest = self.kinds[*kind as usize].iter().filter(fits).min_by_key(missing);
+            for word in nearest.into_iter().flat_map(|r| &r.words) {
+                if !words.contains(word) {
+                    words.push(*word);
+                }
+            }
+        }
+        words
+    }
 }
 
 /// Whether one of these readings takes only words that are `met` and tenses

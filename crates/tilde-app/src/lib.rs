@@ -8,10 +8,12 @@ pub mod day;
 pub mod db;
 pub mod deck;
 pub mod ear;
+pub mod gifts;
 pub mod lessons;
 pub mod life;
 pub mod own;
 pub mod phrases;
+pub mod progress;
 pub mod reading;
 pub mod session;
 pub mod stories;
@@ -38,6 +40,7 @@ use tilde_core::types::{
     PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
     LifeDone, Missions, Piece, PieceLine,
+    Gift, Progress, StuckWord,
 };
 
 // Every command is a plain blocking function over `&AppState`. The desktop
@@ -269,6 +272,7 @@ fn begin(
         xp: 0,
         new_words: Vec::new(),
         active_ms: 0,
+        started: now as i64,
         last_active: now,
         correct: 0,
         total_graded: 0,
@@ -671,6 +675,8 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
             spoken: 0,
             tense_check: None,
             lesson: None,
+            stuck: vec![],
+            situations: vec![],
         };
     };
     let user = state.user.locked();
@@ -678,7 +684,7 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
     // through, an intro card included; one without was opened and left, and
     // has nothing to save or back up.
     let played = session.event_id.is_some();
-    let words_learned = {
+    let (words_learned, (stuck, situations)) = {
         let content = state.content.locked();
         if played {
             // Nothing new rides on this: the session's XP and length were
@@ -687,7 +693,8 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
                 eprintln!("could not update the session's row: {e}");
             }
         }
-        deck::learned_count(&user, content.word_ids())
+        let stuck = if played { progress::stuck_since(&user, &content, session.started) } else { Default::default() };
+        (deck::learned_count(&user, content.word_ids()), stuck)
     };
 
     // badge checks. No transaction here: a badge that can't be written just
@@ -777,10 +784,33 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
         passed: finish_check(&user, &session, tense),
     });
     summary.lesson = session.lesson.and_then(|lesson| finish_lesson(&user, &session, lesson));
+    summary.stuck = stuck;
+    summary.situations = situations;
     if played {
         state.back_up(&user);
     }
     summary
+}
+
+// --- progress ---
+
+/// What the player can do by now, as far as their answers show it.
+pub fn progress_get(state: &AppState) -> Progress {
+    let conn = state.user.locked();
+    let (level, _) = tilde_core::level_for_xp(total_xp(&conn));
+    progress::progress(&conn, &state.content.locked(), level)
+}
+
+/// The words that have stuck, the longest first.
+pub fn progress_words(state: &AppState) -> Vec<StuckWord> {
+    let conn = state.user.locked();
+    progress::stuck_words(&conn, &state.content.locked())
+}
+
+/// What the levels reached so far have brought.
+pub fn gifts_list(state: &AppState) -> Vec<Gift> {
+    let (level, _) = tilde_core::level_for_xp(total_xp(&state.user.locked()));
+    gifts::up_to(level).to_vec()
 }
 
 // --- tenses ---

@@ -32,6 +32,8 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
  │  lessons.rs  grammar lessons      (texts in lessons/)     │
  │  stories.rs  mini stories         life/  Spanish away     │
  │  own.rs, ear.rs  their own words         from the screen  │
+ │  progress.rs what the player can do, and what has stuck   │
+ │  gifts.rs    what each level brings                       │
  │  db.rs       user DB + migrations backup.rs   zip backups │
  │  tts.rs      Piper / espeak-ng, wav cache                 │
  └──────┬──────────────────────┬─────────────────────┬───────┘
@@ -53,6 +55,8 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-app/` | The app itself, with no window: commands, state, the user database, speech, backups |
 | `crates/tilde-app/stories/` | The mini stories, a text file each |
 | `crates/tilde-app/life/` | The missions and the party pieces, a text file for each kind |
+| `crates/tilde-app/situations.txt` | The everyday situations a player can have the words for, with a few sentences each |
+| `crates/tilde-app/gifts.txt` | What each new level brings: an expression used in Spain |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
@@ -143,6 +147,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | --- | --- |
 | Profile and settings | `profile_get`, `settings_get`, `settings_set`, `badges_list` |
 | Play | `session_start`, `round_submit`, `round_undo`, `session_finish` |
+| What the player can do | `progress_get`, `progress_words`, `gifts_list` |
 | Unfair questions | `disputed_list`, `disputed_remove` |
 | Verb tenses | `tenses_list`, `tense_open`, `tense_check_start` |
 | Grammar lessons | `lessons_list`, `lesson_get`, `lesson_start` |
@@ -162,7 +167,7 @@ Their argument and result types live in `crates/tilde-core/src/types.rs`
 `src/lib/contract.ts`. Two tests read `contract.ts` and fail if the two
 drift apart: `round_wire_format_matches_contract_ts` for the `Round`
 variants, and `stats_word_and_sentence_wire_formats_match_contract_ts` for
-`WordHit`, `SentencePage`, `StatsData`, `SessionSummary`, `TenseList`,
+`Progress`, `WordHit`, `SentencePage`, `StatsData`, `SessionSummary`, `TenseList`,
 `Story`, `Disputed`, `BackupFolder` and the like.
 
 Where there is nothing to say yet, the wire says `null` and not a zero that
@@ -628,6 +633,38 @@ alone.
   - "No lo sé" is sent as a miss. "Empiezo de cero" skips the questions and
     submits no answers, so nothing is marked.
 
+### What the player can do
+
+`progress.rs` reads off the answers what a player can do by now, for the card
+on Home and for `/progress`. It stores nothing: a rule that changes needs no
+migration.
+
+- **A word has stuck** once it was right on one day and right again on a
+  later one, with no miss since (`Held::of`). How long it has lasted is the
+  time between the first and the last of those right answers, not the time
+  since: what nobody has asked for lately shows nothing. A miss starts the
+  count again, and so does "Reiniciar": `cards.reps` says how many of the
+  answers in `reviews` came after it.
+- **A word that was only said to be known**, in the placement quiz or by
+  hand, is `Assumed`. It counts for what the player can read, which is what
+  they said, and never as a word that has stuck. One they type into "Mis
+  palabras" after that isn't assumed any more until they are asked for it.
+- **A word they typed in** counts like any other once it is answered. A text
+  of their own doesn't: `items` keeps its review dates, but no answers, so
+  nothing says on which days it was right.
+- **The sentences on Home** are ones `Reader` says the player can read, those
+  of the words that have stuck last first. Each names the word that opened it.
+- **A situation** ("pedir agua") is the player's when every word of its three
+  sentences has stuck or is assumed, and the verb tense it takes is open.
+  `ReadingIndex::words_of` says which words those are. They are in
+  `situations.txt` in the order in which a beginner meets their words, which
+  a test checks, and that no wait between two is long at the start.
+- **The end of a session** names what has stuck since it began
+  (`progress::stuck_since`), and the situations that this completed.
+- **A gift** comes with each level, from level 1 to the last in `gifts.txt`.
+  `level_info` hands it over with the level, so every screen that says
+  "¡Nivel 3!" has it. Which ones a player has follows from their XP.
+
 ## Stories
 
 A mini story is a text file in `crates/tilde-app/stories/`, compiled in and
@@ -852,7 +889,8 @@ deletes it in one transaction.
 
 | Route | Screen |
 | --- | --- |
-| `/` | Home: level, sessions to start, badges |
+| `/` | Home: what the player can do now and what has stuck (`NowCard.svelte`), sessions to start, badges |
+| `/progress` | "Lo que ya es tuyo": all of that: the situations, the words by how long they have lasted, and the gifts. The card on Home leads here |
 | `/play?kind=` | A session. `+page.svelte` gives every session a `PlaySession.svelte` of its own, with one component per round type in `lib/components/rounds/` |
 | `/sidecar` | "Modo secundario": a dimmed quiz on words already met, to run next to a film and answer by keyboard or by touch. A page of the main window without the app chrome, not a window of its own |
 | `/placement` | The placement quiz, which the player can skip |
@@ -882,6 +920,8 @@ Shared pieces in `src/lib/`:
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
 | `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened; after a question about grammar, also why its answer is right |
 | `components/EnglishButton.svelte` | "EN": shows the English of a Spanish explanation, and hides it again |
+| `progress.ts`, `components/NowCard.svelte` | What the screens say about what the player can do by now, and the card that Home starts with |
+| `components/GiftCard.svelte` | What a level brought, where it is handed over and on its page |
 | `tenses.ts` | What the screens say about each verb tense, in both languages, and which one comes next |
 | `lessons.ts`, `components/Marked.svelte` | What the screens say about the grammar lessons, which one comes next, and the *emphasis* in their texts |
 | `stories.ts` | What the screens say about the stories; which sentence and word is which; the text as the voice should read it; the time spent reading |
@@ -1194,6 +1234,8 @@ a server in a bare Debian machine and updates it (`deploy/test.sh`). Run
 | A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
 | A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
+| An everyday situation | A few lines in `crates/tilde-app/situations.txt`, as the top of `progress.rs` says. `cargo test -p tilde-app --lib tests::progress` says if a sentence isn't in the dictionary word for word, takes another tense, or comes at the wrong place |
+| What a level brings | A few lines in `crates/tilde-app/gifts.txt`, as the top of `gifts.rs` says. Only at the end: a gift belongs to the level it was given for |
 | A new story | A file in `crates/tilde-app/stories/` and its line in `FILES` (`stories.rs`), then `cargo test -p tilde-app --lib stories`. `cargo test -p tilde-app --lib -- stories::show --ignored --nocapture` prints the words outside its level, and what a tap on each word says |
 | A new mission or party piece | An entry in `crates/tilde-app/life/missions.txt` or `pieces.txt`, then `cargo test -p tilde-app --lib life`. An `id` that players have never changes |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |

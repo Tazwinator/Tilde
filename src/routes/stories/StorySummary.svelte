@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import GiftCard from "$lib/components/GiftCard.svelte";
   import { confettiCenter } from "$lib/confetti";
   import type { StoryDone, StoryInfo } from "$lib/contract";
   import { sfx } from "$lib/sfx";
@@ -39,6 +40,9 @@
         <p class="text-2xl font-black">🎉 ¡Nivel {done.levelUp.level}!</p>
         <p class="text-lg font-bold">{done.levelUp.name}</p>
       </div>
+      {#if done.levelUp.gift}
+        <GiftCard gift={done.levelUp.gift} compact />
+      {/if}
     {/if}
   </div>
   <div class="flex w-full gap-3">

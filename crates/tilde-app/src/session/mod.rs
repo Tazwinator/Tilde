@@ -150,6 +150,8 @@ pub struct Session {
     /// Time spent on the rounds answered so far: the session's length. The
     /// rounds report it, so time away from the window is not play.
     pub active_ms: i64,
+    /// When it started, in Unix seconds.
+    pub started: i64,
     /// When the session started or a round of it was last answered.
     pub last_active: f64,
     /// Answers given and how many were right. An intro card is shown, not
@@ -280,7 +282,7 @@ fn random() -> u64 {
     mixed ^ (mixed >> 31)
 }
 
-fn shuffle<T>(mut v: Vec<T>) -> Vec<T> {
+pub(crate) fn shuffle<T>(mut v: Vec<T>) -> Vec<T> {
     shuffle_in_place(&mut v);
     v
 }
@@ -300,7 +302,7 @@ where
 
 /// About how long a sentence may be, in words, for a player who has met this
 /// many: 5 at 100 words, 8 at 500, 11 at 2,000.
-fn longest_sentence(met: usize) -> usize {
+pub(crate) fn longest_sentence(met: usize) -> usize {
     (5.0 + 1.95 * (met.max(1) as f64 / 100.0).ln()).round().clamp(4.0, 13.0) as usize
 }
 
@@ -308,7 +310,7 @@ fn longest_sentence(met: usize) -> usize {
 /// are at most `longest` words long: one of those about that long, drawn by
 /// chance so that a word doesn't always come in the same one, then the
 /// shorter ones, and only then the ones that are too long.
-fn by_length(sentences: Vec<Candidate>, longest: usize) -> Vec<Candidate> {
+pub(crate) fn by_length(sentences: Vec<Candidate>, longest: usize) -> Vec<Candidate> {
     let mut sentences = shuffle(sentences);
     sentences.sort_by_key(|s| if s.words <= longest { (0, longest - s.words) } else { (1, s.words) });
     let short_enough = sentences.partition_point(|s| s.words <= longest);

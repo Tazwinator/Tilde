@@ -52,6 +52,25 @@ pub struct LevelInfo {
     pub name: String,
     pub xp_into_level: i64,
     pub xp_for_next: i64,
+    /// What reaching it brings. The first level brings nothing, and neither
+    /// do those after the last gift.
+    pub gift: Option<Gift>,
+}
+
+/// What a new level brings: an expression that people use in Spain.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gift {
+    pub level: i32,
+    pub es: String,
+    pub en: String,
+    /// Word for word, in English, where that says something else.
+    pub literal: Option<String>,
+    /// When it is said.
+    pub when: Bilingual,
+    pub example: Bilingual,
+    /// Who wrote the example on Tatoeba.
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -409,6 +428,113 @@ pub struct SessionSummary {
     pub tense_check: Option<TenseCheck>,
     /// The lesson the session was the practice of, if it was finished.
     pub lesson: Option<LessonDone>,
+    /// The words that were right on an earlier day, and now for the first
+    /// time on a later one: they have stuck.
+    pub stuck: Vec<String>,
+    /// The situations the player now has the words for, thanks to those.
+    pub situations: Vec<Bilingual>,
+}
+
+// ---------------------------------------------------------------------------
+// Progress
+// ---------------------------------------------------------------------------
+
+/// What the player can do by now, as far as their answers show it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// Words whose last answer was right.
+    pub right: i64,
+    /// Those of them that have stuck: right on one day and again on a later
+    /// one, with no miss since.
+    pub stuck: i64,
+    /// How many have stuck for a week, a month and so on, the shortest time
+    /// first. A time that no word has lasted is left out.
+    pub lasted: Vec<Lasted>,
+    /// The last words answered right that haven't had another day yet.
+    pub fresh: Vec<String>,
+    /// Sentences the player can read now, those with the newest words first.
+    pub sentences: Vec<ReadNow>,
+    /// Every situation there is, in the order in which a beginner meets their
+    /// words.
+    pub situations: Vec<Situation>,
+    /// How many gifts the levels reached so far have brought.
+    pub gifts: i64,
+    /// The level that brings the next one; `None` after the last.
+    pub next_gift: Option<i32>,
+    /// Who wrote the sentences of the situations, on Tatoeba.
+    pub authors: Vec<String>,
+}
+
+/// So many words have been right for at least so many days.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lasted {
+    pub days: i64,
+    pub words: i64,
+}
+
+/// A sentence the player can read now, though they may never have seen it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadNow {
+    pub es: String,
+    pub en: String,
+    /// The word that opened it up. `None` if it is made of words they knew
+    /// before Tilde.
+    pub word: Option<String>,
+    /// How many days ago they were first asked for that word.
+    pub met_days_ago: Option<i64>,
+}
+
+/// Something one says in everyday life, the sentences that do for it, and
+/// how many of their words the player has.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Situation {
+    pub id: String,
+    /// What it is, as it goes on after "you have the words to".
+    pub title: Bilingual,
+    pub sentences: Vec<Bilingual>,
+    pub words: Vec<SituationWord>,
+    /// The key of the verb tense it takes, if that isn't open.
+    pub closed_tense: Option<String>,
+    /// The player has all its words, and its tense.
+    pub mine: bool,
+    /// When the last of its words stuck, in Unix seconds. `None` if it isn't
+    /// the player's, or was before they started.
+    pub since: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SituationWord {
+    pub word_id: i64,
+    pub lemma: String,
+    pub state: WordState,
+}
+
+/// What is known of a word a situation takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WordState {
+    /// The answers show it: right on two days, with no miss since.
+    Stuck,
+    /// The player said so, or the placement quiz made it likely.
+    Assumed,
+    /// Right the last time, but not on a later day yet.
+    Fresh,
+    /// Never asked, or missed the last time.
+    Missing,
+}
+
+/// A word that has stuck, and for how many days.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StuckWord {
+    pub word_id: i64,
+    pub lemma: String,
+    pub days: i64,
 }
 
 // ---------------------------------------------------------------------------

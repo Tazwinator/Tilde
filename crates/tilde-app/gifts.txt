@@ -1,0 +1,247 @@
+# What each new level brings: an expression people really use in Spain, one
+# for each level, from level 1. How this file is written: see
+# crates/tilde-app/src/gifts.rs.
+
+## Buen provecho
+= enjoy your meal
+~ good benefit
+Se dice a alguien que está comiendo, o que va a comer. En España también se dice mucho «¡Que aproveche!».
+= You say it to somebody who is eating, or is about to. In Spain “¡Que aproveche!” is said a lot as well.
+? "Buen provecho, María." "Gracias."
+= "Enjoy your meal, Mary." "Thanks."
+@ 11651004 carlosalberto
+
+## guay
+= cool
+Se dice de algo que te gusta mucho. Es muy de España.
+= You say it of something you like a lot. It is very much from Spain.
+? Los dragones son guay.
+= Dragons are cool.
+@ 7891988 Seael
+
+## ser todo oídos
+= to be all ears
+Cuando quieres escuchar lo que alguien te va a contar.
+= When you want to hear what somebody is about to tell you.
+? Soy todo oídos.
+= I'm all ears.
+@ 721644 Shishir
+
+## en la punta de la lengua
+= on the tip of your tongue
+~ on the point of the tongue
+Cuando sabes una palabra, pero ahora no la encuentras.
+= When you know a word, but can't find it right now.
+? Lo tengo en la punta de la lengua.
+= It's on the tip of my tongue.
+@ 475563 Shishir
+
+## llover a cántaros
+= to pour with rain
+~ to rain by the jugful
+Cuando cae muchísima agua.
+= When an awful lot of water is coming down.
+? Está lloviendo a cántaros.
+= It's raining cats and dogs.
+@ 505848 Shishir
+
+## De tal palo, tal astilla
+= like father, like son
+~ from such a stick, such a splinter
+Cuando un hijo es igual que su padre o su madre.
+= When a child is just like their father or their mother.
+? De tal palo, tal astilla.
+= Like father, like son.
+@ 329725 Shishir
+
+## dormir como un tronco
+= to sleep like a log
+~ to sleep like a tree trunk
+Cuando duermes muy bien toda la noche.
+= When you sleep very well all night.
+? Dormí como un tronco.
+= I slept like a log.
+@ 1400559 enteka
+
+## tomar el pelo
+= to pull somebody's leg
+~ to take the hair
+Cuando alguien te cuenta algo que no es verdad, para reírse un poco.
+= When somebody tells you something that isn't true, to have a bit of a laugh.
+? Me estás tomando el pelo.
+= You're kidding me.
+
+## estar como una cabra
+= to be nuts
+~ to be like a goat
+Se dice de alguien que está un poco loco. Entre amigos se dice con cariño.
+= You say it of somebody who is a little crazy. Among friends it is said with affection.
+? ¡El tío está como una cabra!
+= That guy is completely nuts!
+
+## ¡Qué morro!
+= what a cheek!
+~ what a snout!
+Se dice de alguien que hace algo que no está bien y no tiene vergüenza.
+= You say it of somebody who does something that isn't right and has no shame.
+? ¡Qué morro tienen algunos!
+= The gall of some people!
+@ 10266572 Seael
+
+## ir al grano
+= to get to the point
+~ to go to the grain
+Cuando quieres hablar ya de lo importante.
+= When you want to talk about what matters right away.
+? ¡Vamos al grano!
+= Let's get to the point!
+@ 10311228 Seael
+
+## dar en el clavo
+= to hit the nail on the head
+~ to hit on the nail
+Cuando alguien encuentra justo la respuesta correcta.
+= When somebody finds exactly the right answer.
+? ¡Has dado en el clavo!
+= You've hit the nail on the head!
+@ 1286731 enteka
+
+## echar una mano
+= to lend a hand
+~ to throw a hand
+Es ayudar a alguien.
+= It is to help somebody.
+? Si estás desocupado, échame una mano.
+= If you are free, give me a hand.
+@ 3567402 ficion
+
+## ser pan comido
+= to be a piece of cake
+~ to be eaten bread
+Se dice de algo muy fácil.
+= You say it of something very easy.
+? Escalar aquella montaña fue pan comido.
+= Climbing that mountain was a piece of cake.
+
+## estar hecho polvo
+= to be worn out
+~ to be turned to dust
+Cuando ya no puedes más y solo quieres dormir. Una mujer dice «estoy hecha polvo».
+= When you can't go on and only want to sleep. A woman says “estoy hecha polvo”.
+? Después de todo el día cavando en la huerta estoy hecho polvo.
+= I'm worn out from hoeing in the vegetable garden all day.
+@ 1546300 wallebot
+
+## costar un ojo de la cara
+= to cost an arm and a leg
+~ to cost an eye from your face
+Se dice de algo que cuesta muchísimo dinero.
+= You say it of something that costs an awful lot of money.
+? La nueva tablet cuesta un ojo de la cara.
+= The new tablet costs an arm and a leg.
+@ 2773324 Leono
+
+## por los pelos
+= by the skin of your teeth
+~ by the hairs
+Cuando algo casi sale mal, pero al final sale bien.
+= When something nearly goes wrong, but turns out well in the end.
+? Esquivé al ciclista por los pelos.
+= I avoided the cyclist by the skin of my teeth.
+@ 8790313 arh
+
+## tirar la toalla
+= to throw in the towel
+~ to throw the towel
+Es dejar de intentar algo.
+= It is to stop trying something.
+? No tires la toalla.
+= Don't throw in the towel.
+@ 1272433 marcelostockle
+
+## consultar con la almohada
+= to sleep on it
+~ to consult the pillow
+Cuando no quieres decidir algo hasta mañana.
+= When you don't want to decide something until tomorrow.
+? Lo consultaré con la almohada.
+= I'll sleep on it.
+
+## Hablando del rey de Roma, por la puerta asoma
+= speak of the devil
+~ speaking of the king of Rome, he peeks round the door
+Cuando hablas de alguien y justo entonces llega. Casi todos dicen solo la primera parte.
+= When you talk about somebody and just then they arrive. Nearly everybody says only the first part.
+? Hablando del rey de Roma, por la puerta asoma.
+= Speak of angels and you hear their wings.
+@ 576901 Shishir
+
+## no tener ni pies ni cabeza
+= to make no sense at all
+~ to have neither feet nor head
+Se dice de algo que no tiene sentido.
+= You say it of something that makes no sense.
+? Ese proyecto no tiene ni pies ni cabeza.
+= There's no rhyme or reason to that plan.
+@ 2259508 cueyayotl
+
+## poner de los nervios
+= to get on somebody's nerves
+~ to put somebody on their nerves
+Se dice de algo o alguien que te molesta mucho.
+= You say it of something or somebody that annoys you a lot.
+? Me pone de los nervios.
+= It gets on my nerves.
+@ 2137081 Shishir
+
+## en un abrir y cerrar de ojos
+= in the blink of an eye
+~ in an opening and closing of eyes
+Cuando algo pasa muy rápido.
+= When something happens very fast.
+? Ella prepara exquisitos platos en un abrir y cerrar de ojos.
+= She makes excellent meals in the blink of an eye.
+@ 1730941 marcelostockle
+
+## me importa un bledo
+= I couldn't care less
+~ it matters to me as much as a weed
+Cuando algo no te importa nada. Es un poco fuerte.
+= When something doesn't matter to you at all. It is a little strong.
+? Francamente, querida, me importa un bledo.
+= Frankly, my dear, I don't give a damn.
+@ 573560 Leono
+
+## coger el toro por los cuernos
+= to take the bull by the horns
+Cuando tienes un problema difícil y haces algo ya, sin miedo. En España «coger» es una palabra normal, pero en parte de América es fuerte.
+= When you have a hard problem and do something about it now, without fear. In Spain “coger” is an ordinary word, but in parts of Latin America it is a strong one.
+? Tenemos que coger el toro por los cuernos.
+= We need to grab the bull by the horns.
+@ 3774999 Shishir
+
+## En boca cerrada no entran moscas
+= sometimes it is better to say nothing
+~ no flies get into a closed mouth
+Cuando hablar puede traer problemas.
+= When speaking could bring trouble.
+? En boca cerrada no entran moscas.
+= A fly does not fly into a shut mouth.
+@ 865097 Shishir
+
+## matar dos pájaros de un tiro
+= to kill two birds with one stone
+~ to kill two birds with one shot
+Cuando haces una cosa y consigues dos.
+= When you do one thing and get two done.
+? Maté dos pájaros de un tiro.
+= I killed two birds with one stone.
+
+## A caballo regalado no le mires el diente
+= don't look a gift horse in the mouth
+~ don't look at the tooth of a horse you were given
+Si algo es un regalo, no hay que mirar si es bueno o malo.
+= If something is a gift, you shouldn't check whether it is good or bad.
+? A caballo regalado no le mires el diente.
+= Don't look a gift horse in the mouth.
+@ 514276 Shishir
