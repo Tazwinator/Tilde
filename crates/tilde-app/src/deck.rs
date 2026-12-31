@@ -100,7 +100,7 @@ fn due_after(interval: f32) -> f64 {
     if interval < 0.5 {
         now() + f64::from(interval.max(0.007)) * 86400.0 // ~10 min minimum
     } else {
-        day::in_days(interval.round().max(1.0) as u64)
+        day::in_days(interval.round().max(1.0) as i64)
     }
 }
 

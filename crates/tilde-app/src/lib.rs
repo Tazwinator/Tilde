@@ -27,6 +27,7 @@ mod tests;
 
 use content::ContentDb;
 use lessons::Lesson;
+use jiff::tz::TimeZone;
 use life::{missions, pieces};
 use rusqlite::Connection;
 use session::{Generated, Grades, Miss, Session};
@@ -1709,8 +1710,8 @@ fn add_sentence_words(tx: &Connection, id: i64, es: &str, word_ids: &[i64]) -> r
 /// One point per day where the player is (the day's last count), labelled
 /// YYYY-MM-DD so points from different years never share a label. `rows` are
 /// `(ts, words known)`, oldest first.
-fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<SeriesPoint> {
-    let mut days: Vec<(chrono::NaiveDate, i64)> = Vec::new();
+fn words_by_day(rows: &[(i64, i64)], tz: &TimeZone) -> Vec<SeriesPoint> {
+    let mut days: Vec<(jiff::civil::Date, i64)> = Vec::new();
     for &(ts, words) in rows {
         let day = day::of(ts as f64, tz);
         match days.last_mut() {
@@ -1723,7 +1724,7 @@ fn words_by_day<Tz: chrono::TimeZone>(rows: &[(i64, i64)], tz: &Tz) -> Vec<Serie
     }
     days.into_iter()
         .map(|(day, words)| SeriesPoint {
-            label: day.format("%Y-%m-%d").to_string(),
+            label: day.to_string(),
             value: words as f64,
         })
         .collect()
@@ -1782,7 +1783,7 @@ pub fn stats_get(state: &AppState) -> StatsData {
         })
         .unwrap_or_default()
     };
-    let cumulative_words = words_by_day(&cumulative, &chrono::Local);
+    let cumulative_words = words_by_day(&cumulative, &TimeZone::system());
 
     // NULL with no graded round yet: that is "nothing to say", not 0%
     let accuracy_all_time: Option<f32> = conn
@@ -1984,9 +1985,7 @@ pub fn set_aside_message(aside: &Path, recovered: Option<&BackupInfo>) -> String
 
 /// When a backup was made, as the player's clock has it.
 pub fn backup_time(backup: &BackupInfo) -> String {
-    chrono::DateTime::from_timestamp(backup.created_at, 0)
-        .map(|t| t.with_timezone(&chrono::Local).format("%d/%m/%Y %H:%M").to_string())
-        .unwrap_or_default()
+    day::clock(backup.created_at, &TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string()
 }
 
 /// Takes this data directory for one running Tilde. `Err` means another one

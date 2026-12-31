@@ -283,7 +283,9 @@ publish
 night
 is_on "$newest"
 progress
-journalctl -u tilde-update --no-pager | grep -q "didn't reach ntfy" || fail "the log doesn't say that a message was lost"
+journalctl --sync # what was logged a moment ago may not be in it yet
+# without -q, which stops reading, and journalctl would fail for that
+journalctl -u tilde-update --no-pager | grep "didn't reach ntfy" >/dev/null || fail "the log doesn't say that a message was lost"
 
 step "And with ntfy back, that all is well"
 ntfy_starts

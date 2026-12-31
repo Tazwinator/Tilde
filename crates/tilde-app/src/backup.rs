@@ -143,10 +143,10 @@ pub fn list(dir: &Path) -> Vec<BackupInfo> {
             let name = e.file_name().to_string_lossy().into_owned();
             let (kind, stamp) = Kind::parse(&name)?;
             let meta = e.metadata().ok()?;
-            let created_at = chrono::NaiveDateTime::parse_from_str(stamp, STAMP)
+            let created_at = jiff::civil::DateTime::strptime(STAMP, stamp)
+                .and_then(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()))
+                .map(|t| t.timestamp().as_second())
                 .ok()
-                .and_then(|t| t.and_local_timezone(chrono::Local).earliest())
-                .map(|t| t.timestamp())
                 .or_else(|| {
                     let modified = meta.modified().ok()?;
                     let secs = modified.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -172,7 +172,7 @@ pub fn list(dir: &Path) -> Vec<BackupInfo> {
 /// folder down to the newest KEEP_AUTO; nothing else is ever deleted.
 pub fn write(user: &Connection, dir: &Path, kind: Kind) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("No se pudo crear la carpeta de copias: {e}"))?;
-    let stamp = chrono::Local::now().format(STAMP);
+    let stamp = jiff::ZonedDateTime::now().strftime(STAMP).to_string();
     let out = dir.join(format!("{}{stamp}.zip", kind.prefix()));
 
     // The copy is made next to the live DB (not in the backup folder, which
@@ -202,7 +202,7 @@ pub fn write(user: &Connection, dir: &Path, kind: Kind) -> Result<PathBuf, Strin
         "format": 1,
         "kind": kind.id(),
         "schema": crate::db::schema_version(user).unwrap_or(0),
-        "exported_at": chrono::Utc::now().to_rfc3339(),
+        "exported_at": jiff::Timestamp::now().to_string(),
     });
     if damaged {
         meta["damaged"] = true.into();

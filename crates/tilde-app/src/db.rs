@@ -292,7 +292,7 @@ fn upgrade(conn: &mut Connection, keep: Keep) -> Result<(), String> {
 /// Renames the database (and its WAL files) out of the way and starts a new
 /// one. No connection to it may be open.
 fn set_aside(path: &std::path::Path) -> Result<(Connection, Option<std::path::PathBuf>), String> {
-    let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+    let stamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
     let with = |p: &std::path::Path, suffix: &str| {
         let mut s = p.as_os_str().to_owned();
         s.push(suffix);
@@ -363,39 +363,47 @@ pub fn in_transaction<T>(
     conn: &mut Connection,
     work: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> rusqlite::Result<T> {
-    // IMMEDIATE takes the write lock up front, where the busy timeout applies.
-    // A deferred transaction that reads first can't wait when it comes to
-    // write: SQLite fails it at once if another connection wrote in between.
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let out = {
-        let _until_done = NoCommits::on(&tx);
-        work(&tx)
-    }?;
+    let tx = Writing::begin(conn)?;
+    let out = work(tx.0)?;
     tx.commit()?;
     Ok(out)
 }
 
-/// While this lives, nothing can be committed on the connection.
+/// A write transaction that only `commit` can save. Without it everything is
+/// undone, on a panic too.
 ///
 /// A full disk, an I/O error, even one in a read: on those SQLite ends the
 /// whole transaction by itself, not just the statement. If that error goes
 /// unnoticed, whatever is written next has no transaction to belong to and
-/// would be saved on its own, with the rest of the command undone. Under
-/// this guard such a write fails instead, and nothing of the command stays.
-struct NoCommits<'a>(&'a Connection);
+/// would be saved on its own, with the rest of the command undone. In here
+/// such a write fails instead, and nothing of the command stays.
+struct Writing<'a>(&'a mut Connection);
 
-impl<'a> NoCommits<'a> {
-    fn on(conn: &'a Connection) -> Self {
+impl<'a> Writing<'a> {
+    fn begin(conn: &'a mut Connection) -> rusqlite::Result<Self> {
+        // IMMEDIATE takes the write lock up front, where the busy timeout applies.
+        // A deferred transaction that reads first can't wait when it comes to
+        // write: SQLite fails it at once if another connection wrote in between.
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        let tx = Writing(conn);
         // answering true turns the commit into a rollback
-        conn.commit_hook(Some(|| true));
-        NoCommits(conn)
+        tx.0.commit_hook(Some(|| true))?;
+        Ok(tx)
+    }
+
+    fn commit(self) -> rusqlite::Result<()> {
+        self.0.commit_hook(None::<fn() -> bool>)?;
+        self.0.execute_batch("COMMIT")
     }
 }
 
-impl Drop for NoCommits<'_> {
-    // On a panic too: left behind, it would refuse every save from then on.
+impl Drop for Writing<'_> {
     fn drop(&mut self) {
-        self.0.commit_hook(None::<fn() -> bool>);
+        // left behind, it would refuse every save from then on
+        let _ = self.0.commit_hook(None::<fn() -> bool>);
+        if !self.0.is_autocommit() {
+            let _ = self.0.execute_batch("ROLLBACK");
+        }
     }
 }
 
@@ -435,7 +443,7 @@ pub fn user_error(e: &rusqlite::Error) -> String {
 #[cfg(test)]
 pub(crate) fn damage_page(path: &std::path::Path, object: &str) {
     use std::io::{Seek, SeekFrom, Write};
-    let (root, page_size): (u64, u64) = {
+    let (root, page_size): (i64, i64) = {
         let conn = Connection::open(path).unwrap();
         conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).unwrap();
         let root = conn
@@ -444,7 +452,7 @@ pub(crate) fn damage_page(path: &std::path::Path, object: &str) {
         (root, conn.query_row("PRAGMA page_size", [], |r| r.get(0)).unwrap())
     };
     let mut file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
-    file.seek(SeekFrom::Start((root - 1) * page_size)).unwrap();
+    file.seek(SeekFrom::Start(((root - 1) * page_size) as u64)).unwrap();
     file.write_all(&vec![0xFF; page_size as usize]).unwrap();
 }
 
