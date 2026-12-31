@@ -4,15 +4,18 @@
   import { playInTurn, playRoundAudio, stopAudio } from "$lib/audio";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
+  import Understood from "$lib/components/Understood.svelte";
   import type { Bilingual } from "$lib/contract";
   import { activates, optionFromKey, typingInto } from "$lib/keys";
   import { openMic, readRecording, readVoice, type Clip } from "$lib/mic";
   import { createRecorder, initialRecorderView, type MicProblem, type RecorderView } from "$lib/recorder";
+  import type { Listened } from "$lib/said";
   import { bars } from "$lib/voice";
 
-  // Say a text aloud, then hear Tilde and yourself, one after the other. The
-  // player is the only judge: the recording stays in this component and is
-  // gone with it. The text itself is shown by whoever uses this.
+  // Say a text aloud, then hear Tilde and yourself, one after the other, and
+  // see which words Tilde understood, if it can listen. The player is the only
+  // judge: nothing is marked, and the recording is gone with this component.
+  // The text itself is shown by whoever uses this.
   let {
     text,
     audioBase64 = null,
@@ -37,6 +40,10 @@
   const INTRO: Bilingual = {
     es: "Di la frase en voz alta. Después oyes a Tilde, y luego te oyes a ti.",
     en: "Say the sentence aloud. Then you hear Tilde, and after that yourself.",
+  };
+  const INTRO_HEARD: Bilingual = {
+    es: "Di la frase en voz alta. Después oyes a Tilde, te oyes a ti y ves qué palabras he entendido. La grabación no se guarda.",
+    en: "Say the sentence aloud. Then you hear Tilde, hear yourself, and see which words I understood. The recording isn't kept.",
   };
   const NO_MARKS: Bilingual = {
     es: "¿Suena parecido? Aquí no hay notas, y la grabación no se guarda.",
@@ -76,6 +83,27 @@
     }
   }
 
+  // The recogniser takes seconds to start, so it does while the player reads.
+  // Without it, the screen is as it would be if there were none.
+  let listens = $state(false);
+  void api.wakeHearing().then(
+    (can) => (listens = can),
+    () => {},
+  );
+
+  /** what was understood of the latest recording; undefined if Tilde can't listen at all */
+  let words = $state.raw<Listened | undefined>(undefined);
+  let recordings = 0;
+
+  async function listenTo(own: Clip): Promise<void> {
+    const mine = ++recordings;
+    words = listens ? "listening" : undefined;
+    if (!listens) return;
+    const heard = await api.listenTo(text, own.base64).catch(() => null);
+    // they may have said it again meanwhile
+    if (mine === recordings) words = heard ?? "failed";
+  }
+
   const view = $state<RecorderView<Clip>>(initialRecorderView());
   const recorder = createRecorder<Clip>(view, {
     open: openMic,
@@ -83,7 +111,10 @@
       await voiceReady;
       return readRecording(blob, voice);
     },
-    onOwn: () => both(),
+    onOwn(own) {
+      both();
+      void listenTo(own);
+    },
     clock: {
       setTimeout: (fn, ms) => setTimeout(fn, ms),
       clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -192,6 +223,9 @@
 
   {#if comparing}
     <div bind:this={panel} tabindex="-1" class="anim-rise outline-none">
+      {#if words !== undefined}
+        <div class="mb-3"><Understood {words} /></div>
+      {/if}
       <div class="flex flex-col gap-3">
         {#each rows as row, i (row.who)}
           <button
@@ -230,7 +264,9 @@
         </button>
       </div>
 
-      <div class="mt-4"><English text={NO_MARKS} class="text-base text-white/60" /></div>
+      {#if words === undefined || words === "failed"}
+        <div class="mt-4"><English text={NO_MARKS} class="text-base text-white/60" /></div>
+      {/if}
 
       <button
         type="button"
@@ -267,7 +303,7 @@
     </p>
 
     {#if view.state === "idle"}
-      <div class="mt-3"><English text={INTRO} class="text-base text-white/60" /></div>
+      <div class="mt-3"><English text={listens ? INTRO_HEARD : INTRO} class="text-base text-white/60" /></div>
       <div class="mt-6 flex flex-wrap justify-center gap-3 phone:mt-4">
         <button
           type="button"

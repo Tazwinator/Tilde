@@ -9,14 +9,16 @@
 //! - `TILDE_CONTENT_DB` the word database (default `./resources/content.db`)
 //! - `TILDE_WEB_DIR`    the built UI, `npm run build`'s `build/` (default `./build`)
 //! - `TILDE_PASSWORD`   asks the browser for this password (any user name)
-//! - `TILDE_TTS_DIR`    where Piper and its voice are (see scripts/setup-tts.sh)
+//! - `TILDE_TTS_DIR`    where Piper and its voice are (see scripts/setup-tts.sh),
+//!   and in `hearing/` the speech recogniser (scripts/setup-hearing.sh)
 //! - `TILDE_VERSION`    what `/healthz` says is running (the image sets the commit)
 //! - `TILDE_NTFY_URL`, `TILDE_NTFY_TOPIC`, `TILDE_NTFY_TOKEN` where to send
 //!   messages for the player's phone (none, unless all three are set)
 //!
 //! `tilde-server healthcheck` asks a server running with the same settings
 //! whether it is well, for the container's health check. `tilde-server
-//! test-message` sends the phone a message.
+//! test-message` sends the phone a message. `tilde-server hear <dir>` is what
+//! the server starts to listen to the player (`tilde_app::hearing`).
 //!
 //! There is one profile, as on the desktop. Without `TILDE_PASSWORD`, anyone
 //! who can reach the port plays as you: keep it on a private network or
@@ -42,7 +44,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tilde_app::content::ContentDb;
-use tilde_app::{backup, tts, AppState};
+use tilde_app::{backup, hearing, tts, AppState};
 use tilde_core::types::{PieceLine, PlacementAnswer, RoundResult, SessionKind, Settings, TopicShare, UndoReason};
 use tower_http::services::{ServeDir, ServeFile};
 
@@ -182,6 +184,8 @@ commands! {
     topic_delete(key: String) Fallible,
     tts_speak(text: String) Plain,
     tts_info() Plain,
+    hearing_wake() Plain,
+    hearing_listen(text: String, recording: String) Plain,
     content_credits() Plain,
     srt_import(title: String, text: String) Fallible,
     sentences_list(before_id: Option<i64>, limit: Option<i64>) Plain,
@@ -420,7 +424,9 @@ fn open_state(app_dir: &Path, content_db: &Path, phone: Option<&Ntfy>) -> AppSta
         }
     }
     let tts = tts::Tts::discover(app_dir);
-    AppState::new(content, opened.conn, tts, app_dir.to_path_buf())
+    let mut app = AppState::new(content, opened.conn, tts, app_dir.to_path_buf());
+    app.hearing = hearing::Hearing::discover(app_dir, std::env::current_exe().ok());
+    app
 }
 
 fn router(server: Arc<Server>, web_dir: &Path, password: Option<String>) -> Router {
@@ -502,6 +508,10 @@ async fn main() {
     if std::env::args().nth(1).as_deref() == Some("test-message") {
         let phone = phone.unwrap_or_else(|| fail("TILDE_NTFY_URL, TILDE_NTFY_TOPIC and TILDE_NTFY_TOKEN aren't all set."));
         return phone.send(&ntfy::test()).unwrap_or_else(|e| fail(format!("ntfy didn't take it: {e}")));
+    }
+    if std::env::args().nth(1).as_deref() == Some("hear") {
+        let dir = std::env::args_os().nth(2).unwrap_or_default();
+        return hearing::serve(Path::new(&dir)).unwrap_or_else(|e| fail(e));
     }
     let app_dir = env_path("TILDE_DATA_DIR", "data");
     let content_db = env_path("TILDE_CONTENT_DB", "resources/content.db");

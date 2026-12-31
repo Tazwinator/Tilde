@@ -33,13 +33,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cp target/release/tilde-server /usr/local/bin/tilde-server
 
 # --- Speech -------------------------------------------------------------------
-# Piper and its Castilian voice, pinned and checksummed by setup-tts.sh.
-# Build with --build-arg PIPER=0 to leave it out (espeak-ng is still there).
+# Piper and its Castilian voice, and what understands the player's speech,
+# pinned and checksummed by setup-tts.sh and the setup-hearing.sh it runs.
+# Build with --build-arg PIPER=0 to leave them out (espeak-ng is still there).
 FROM debian:trixie-slim AS tts
 ARG PIPER=1
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
-COPY scripts/setup-tts.sh /setup-tts.sh
+COPY scripts/setup-tts.sh scripts/setup-hearing.sh /
 RUN mkdir -p /opt/tilde/tts \
  && if [ "$PIPER" = "1" ]; then TILDE_TTS_DIR=/opt/tilde/tts bash /setup-tts.sh; fi
 

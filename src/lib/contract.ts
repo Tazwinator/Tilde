@@ -697,6 +697,16 @@ export interface TtsInfo {
   voice: string;
 }
 
+/** A word of a sentence the player has said aloud. Not a mark: the
+ * recogniser gets words wrong too. */
+export interface SaidWord {
+  /** as it stands in the sentence, with its punctuation */
+  text: string;
+  understood: boolean;
+  /** what was heard in its place, if that was the same every time */
+  instead: string | null;
+}
+
 export type BackupKind = "manual" | "auto" | "before-reset" | "before-restore" | "before-update";
 
 export interface BackupInfo {
