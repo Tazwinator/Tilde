@@ -34,6 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use tenses::Tense;
+use tts::Pace;
 use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
@@ -144,7 +145,16 @@ fn settings(conn: &Connection) -> Settings {
         sound_enabled: db::get_setting(conn, "sound_enabled").map(|v| v == "1").unwrap_or(true),
         speaking_enabled: db::get_setting(conn, "speaking_enabled").map(|v| v == "1").unwrap_or(true),
         missions_enabled: db::get_setting(conn, "missions_enabled").map(|v| v == "1").unwrap_or(true),
+        slow_speech: pace(conn) == Pace::Slow,
         target_lang: "es".into(),
+    }
+}
+
+/// How fast the player wants Tilde to speak.
+fn pace(conn: &Connection) -> Pace {
+    match db::get_setting(conn, "slow_speech").as_deref() {
+        Some("1") => Pace::Slow,
+        _ => Pace::Normal,
     }
 }
 
@@ -252,9 +262,10 @@ fn begin(
     if !generated.to_speak.is_empty() {
         let tts = Arc::clone(&state.tts);
         let texts = generated.to_speak;
+        let pace = pace(&state.user.locked());
         std::thread::spawn(move || {
             for text in texts {
-                tts.speak(&text);
+                tts.speak(&text, pace);
             }
         });
     }
@@ -1412,7 +1423,8 @@ pub fn own_remove(state: &AppState, id: i64) -> Result<(), String> {
 // --- tts ---
 
 pub fn tts_speak(state: &AppState, text: String) -> Option<String> {
-    state.tts.speak(&text)
+    let pace = pace(&state.user.locked());
+    state.tts.speak(&text, pace)
 }
 
 pub fn tts_info(state: &AppState) -> TtsInfo {
@@ -1729,7 +1741,8 @@ pub fn settings_set(state: &AppState, settings: Settings) -> Result<Settings, St
         db::set_setting(tx, "session_length", &settings.session_length)?;
         db::set_setting(tx, "sound_enabled", if settings.sound_enabled { "1" } else { "0" })?;
         db::set_setting(tx, "speaking_enabled", if settings.speaking_enabled { "1" } else { "0" })?;
-        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })
+        db::set_setting(tx, "missions_enabled", if settings.missions_enabled { "1" } else { "0" })?;
+        db::set_setting(tx, "slow_speech", if settings.slow_speech { "1" } else { "0" })
     })
     .map_err(|e| db::user_error(&e))?;
     Ok(self::settings(&conn))

@@ -17,6 +17,8 @@ export interface ReadAloudDeps {
 
 export function createReadAloud(texts: string[], deps: ReadAloudDeps) {
   let clip: Clip | null = null;
+  /** what is being read, and whether that is all */
+  let reading: { i: number; alone: boolean } | null = null;
   /** where "Escuchar" goes on */
   let next = 0;
   // Goes up with every start and stop: what was asked for before that, a
@@ -41,6 +43,7 @@ export function createReadAloud(texts: string[], deps: ReadAloudDeps) {
     turn += 1;
     clip?.stop();
     clip = null;
+    reading = null;
     deps.onChange(null);
   }
 
@@ -48,6 +51,7 @@ export function createReadAloud(texts: string[], deps: ReadAloudDeps) {
   async function read(i: number, alone: boolean): Promise<void> {
     stop();
     const mine = turn;
+    reading = { i, alone };
     deps.onChange(i);
     let wav: string | null;
     try {
@@ -81,5 +85,11 @@ export function createReadAloud(texts: string[], deps: ReadAloudDeps) {
       return read(i, true);
     },
     stop,
+    /** Tilde speaks at another pace now: what was made is asked for again,
+     * and the sentence that is being read starts over. */
+    async renew(): Promise<void> {
+      made.clear();
+      if (reading) await read(reading.i, reading.alone);
+    },
   };
 }

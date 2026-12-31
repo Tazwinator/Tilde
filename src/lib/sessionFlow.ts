@@ -60,7 +60,7 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
   listen: 700,
   match: 600,
   build: 900,
-  write: 1200, // the word is said as the answer is given
+  write: 1200, // so is the word
   conjugation: 900,
   listen_type: 900,
 };
@@ -68,12 +68,17 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
 /** Time to hear the word or phrase a choice round says once it is answered. */
 export const SPOKEN_ANSWER_REVEAL_MS = 1200;
 
+/** The same with "Voz más lenta", which takes that much longer to say it. */
+export const SLOW_ANSWER_REVEAL_MS = 1700;
+
 /**
  * The reveal on the play page. A choice that asks for the Spanish word says
- * it as the answer is given, and the next round's audio would cut it short.
+ * it as the answer is given, as an article and a written word are said, and
+ * the next round's audio would cut it short.
  */
-export function playRevealMs(round: Round): number {
-  if (round.type === "choice" && round.promptLang !== "es") return SPOKEN_ANSWER_REVEAL_MS;
+export function playRevealMs(round: Round, slow = false): number {
+  const says = round.type === "article" || round.type === "write" || (round.type === "choice" && round.promptLang !== "es");
+  if (says) return slow ? SLOW_ANSWER_REVEAL_MS : SPOKEN_ANSWER_REVEAL_MS;
   return PLAY_REVEAL_MS[round.type];
 }
 
@@ -126,6 +131,8 @@ export interface FlowView {
   phase: "loading" | "playing" | "empty" | "done" | "error";
   kind: SessionKind | null;
   definitionLang: string;
+  /** "Voz más lenta" is on */
+  slowSpeech: boolean;
   session: SessionStart | null;
   idx: number;
   xp: number;
@@ -153,6 +160,7 @@ export function initialView(): FlowView {
     phase: "loading",
     kind: null,
     definitionLang: "en",
+    slowSpeech: false,
     session: null,
     idx: 0,
     xp: 0,
@@ -172,7 +180,7 @@ export function initialView(): FlowView {
 export interface FlowDeps {
   api: {
     /** Left out by a page that shows no definitions and has a fixed kind. */
-    getSettings?(): Promise<{ definitionLang: string; sessionLength: string }>;
+    getSettings?(): Promise<{ definitionLang: string; sessionLength: string; slowSpeech: boolean }>;
     startSession(kind: SessionKind): Promise<SessionStart>;
     submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback>;
     undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback>;
@@ -215,6 +223,8 @@ export interface Flow {
    * come are left out.
    */
   skip(): void;
+  /** "Voz más lenta" has been switched: what the rounds still have to say is said at that pace. */
+  setSlowSpeech(slow: boolean): void;
   /**
    * "No ha sido culpa mía": the miss on screen no longer counts. The round
    * still stays up until continue(). Called again with a reason, it saves
@@ -321,7 +331,10 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
 
     session = s;
     view.kind = kind;
-    if (settings.status === "fulfilled" && settings.value) view.definitionLang = settings.value.definitionLang;
+    if (settings.status === "fulfilled" && settings.value) {
+      view.definitionLang = settings.value.definitionLang;
+      view.slowSpeech = settings.value.slowSpeech;
+    }
     view.session = s;
     if (s.rounds.length === 0) {
       view.phase = "empty";
@@ -447,6 +460,16 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     advance();
   }
 
+  function setSlowSpeech(slow: boolean): void {
+    if (left || !session) return;
+    view.slowSpeech = slow;
+    // The audio that came with the rounds is at the pace the session was made
+    // with. A round without any asks for it when it wants to be heard.
+    const rounds = session.rounds.map((round) => ("audioBase64" in round ? { ...round, audioBase64: null } : round));
+    session = { ...session, rounds };
+    view.session = session;
+  }
+
   function resume(): void {
     // an undo on its way must get there before the next answer does
     if (left || !view.held || view.undoing) return;
@@ -568,5 +591,5 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       .catch(() => {});
   }
 
-  return { start, answer, continue: resume, skip, undo, setPaused, exit, leave };
+  return { start, answer, continue: resume, skip, setSlowSpeech, undo, setPaused, exit, leave };
 }

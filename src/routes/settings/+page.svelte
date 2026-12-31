@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { api, inBrowser } from "$lib/api";
+  import { playRoundAudio, stopAudio } from "$lib/audio";
   import { copyText } from "$lib/clipboard";
   import { GAME_LABELS } from "$lib/defs";
   import { describeDisputed, disputedAsText } from "$lib/disputed";
@@ -45,6 +47,8 @@
       disputed = await api.disputedList();
     })();
   });
+
+  onDestroy(stopAudio);
 
   function showError(e: unknown) {
     errorMsg = String(e);
@@ -245,6 +249,36 @@
       >
         <span
           class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.soundEnabled ? 'left-8' : 'left-1'}"
+        ></span>
+      </button>
+    </section>
+
+    <!-- Pace of the voice -->
+    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
+      <div>
+        <h2 class="text-2xl font-extrabold">🐢 Voz más lenta</h2>
+        <p class="mt-1 text-base text-white/60">
+          Tilde habla más despacio en todas partes. En las historias y al escuchar en una sesión, la 🐢 hace lo mismo.
+        </p>
+        <button
+          class="pressable mt-3 rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
+          onclick={() => playRoundAudio(null, "¿Así me entiendes mejor, o hablo demasiado rápido?")}
+        >
+          🔊 Probar
+        </button>
+      </div>
+      <button
+        role="switch"
+        aria-checked={settings.slowSpeech}
+        aria-label="Activar o desactivar la voz más lenta"
+        class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.slowSpeech ? 'bg-lime-500' : 'bg-white/15'}"
+        onclick={() => {
+          settings!.slowSpeech = !settings!.slowSpeech;
+          void save();
+        }}
+      >
+        <span
+          class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.slowSpeech ? 'left-8' : 'left-1'}"
         ></span>
       </button>
     </section>

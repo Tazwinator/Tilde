@@ -6,14 +6,20 @@
   import { optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
+  import SlowButton from "$lib/components/SlowButton.svelte";
 
   type RoundT = Extract<Round, { type: "listen" }>;
 
   let {
     round,
+    slow,
+    onSlow,
     onAnswered,
   }: {
     round: RoundT;
+    /** Tilde speaks slower */
+    slow: boolean;
+    onSlow: (slow: boolean) => void;
     onAnswered: OnAnswered;
   } = $props();
 
@@ -51,7 +57,9 @@
 
 <div class="mx-auto max-w-xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y elige 🎧</h1>
-  <div class="mb-6 flex justify-center phone:mb-4">
+  <div class="mb-6 flex items-center justify-center gap-4 phone:mb-4">
+    <!-- as wide as the 🐢, so that the 🔊 stays in the middle -->
+    <span class="w-11" aria-hidden="true"></span>
     <button
       class="pressable flex h-24 w-24 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-4xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16 phone:text-3xl"
       aria-label="Reproducir audio"
@@ -59,6 +67,7 @@
     >
       🔊
     </button>
+    <SlowButton {slow} onSwitched={onSlow} onHear={play} />
   </div>
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}

@@ -76,8 +76,9 @@ on two evidence-based ideas:
   conjugation tables. A search finds a word by any of its forms, typed with
   or without accents, and a phrase by its words.
 - **Offline text-to-speech** — a real Castilian neural voice (Piper), with
-  every word and sentence speakable. Without Piper, or if it stops working,
-  Tilde uses `espeak-ng` when it's installed.
+  every word and sentence speakable, and a slower pace (🐢) for when it goes
+  too fast. Without Piper, or if it stops working, Tilde uses `espeak-ng` when
+  it's installed.
 - **Hear yourself next to it** — say a sentence aloud, then hear Tilde and
   yourself, one after the other. No marks, and nothing is recorded to disk. In
   a browser only, and over HTTPS.

@@ -635,6 +635,8 @@ export interface Settings {
   speakingEnabled: boolean;
   /** whether Home brings up a mission now and then */
   missionsEnabled: boolean;
+  /** whether Tilde speaks slower, everywhere */
+  slowSpeech: boolean;
   targetLang: string;
 }
 

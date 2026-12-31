@@ -100,7 +100,7 @@
       flashText,
       onFeedback,
       onDone,
-      revealMs: playRevealMs,
+      revealMs: (round) => playRevealMs(round, view.slowSpeech),
     },
     { requested: asked, fixedKind: start ? "quick" : undefined },
   );
@@ -359,9 +359,9 @@
             {:else if round.type === "match"}
               <Match round={round} onAnswered={flow.answer} />
             {:else if round.type === "listen"}
-              <Listen round={round} onAnswered={flow.answer} />
+              <Listen round={round} slow={view.slowSpeech} onSlow={flow.setSlowSpeech} onAnswered={flow.answer} />
             {:else if round.type === "listen_type"}
-              <ListenType round={round} onAnswered={flow.answer} />
+              <ListenType round={round} slow={view.slowSpeech} onSlow={flow.setSlowSpeech} onAnswered={flow.answer} />
             {:else if round.type === "build"}
               <Build round={round} onAnswered={flow.answer} />
             {:else if round.type === "cloze"}

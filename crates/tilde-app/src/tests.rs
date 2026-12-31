@@ -867,10 +867,57 @@ fn starting_a_session_does_not_wait_for_speech() {
             let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
             let state = app.state();
             let deadline = std::time::Instant::now() + Duration::from_secs(20);
-            while state.tts.cached(&word.lemma).is_none() {
+            while state.tts.cached(&word.lemma, tts::Pace::Normal).is_none() {
                 assert!(std::time::Instant::now() < deadline, "audio for {} never arrived", word.lemma);
                 std::thread::sleep(Duration::from_millis(50));
             }
+        },
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_slower_pace_holds_for_whatever_tilde_says() {
+    use base64::Engine;
+    use std::os::unix::fs::PermissionsExt;
+    // a voice whose clips say at what pace they were made
+    let voice = |app_dir: &std::path::Path| {
+        let script = app_dir.join("espeak");
+        std::fs::write(&script, "#!/bin/sh\necho \"$4 $(cat) $(printf %0999d 0)\" > \"$7\"\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        tts::Tts::with_espeak(app_dir, script)
+    };
+    let said = |b64: Option<String>| {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(b64.expect("audio")).unwrap();
+        String::from_utf8(bytes).unwrap().split_once(" 000").unwrap().0.to_string()
+    };
+    with(
+        move || mock_app_speaking(voice),
+        move |app| {
+            let state = app.state();
+            let settings = settings_get(state);
+            assert!(!settings.slow_speech, "off until it is switched on");
+            assert_eq!(said(tts_speak(state, "hola".into())), "150 hola");
+            let saved = settings_set(state, Settings { slow_speech: true, ..settings }).unwrap();
+            assert!(saved.slow_speech && settings_get(state).slow_speech);
+            // what is asked for from now on
+            assert_eq!(said(tts_speak(state, "hola".into())), "105 hola");
+            // what is made ready for a session, and what comes along with one
+            let start = session_start(state, SessionKind::Quick);
+            let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            while state.tts.cached(&word.lemma, tts::Pace::Slow).is_none() {
+                assert!(std::time::Instant::now() < deadline, "audio for {} never arrived", word.lemma);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert_eq!(state.tts.cached(&word.lemma, tts::Pace::Normal), None);
+            let again = session_start(state, SessionKind::Quick);
+            let Round::NewWord { word, audio_base64, .. } = &again.rounds[0] else { panic!("first round is an intro") };
+            assert_eq!(said(audio_base64.clone()), format!("105 {}", word.lemma));
+
+            // a page of an older Tilde, still open, doesn't know of the setting
+            let old = r#"{"definitionLang":"en","sessionLength":"quick","soundEnabled":true,"targetLang":"es"}"#;
+            assert!(!serde_json::from_str::<Settings>(old).unwrap().slow_speech);
         },
     );
 }

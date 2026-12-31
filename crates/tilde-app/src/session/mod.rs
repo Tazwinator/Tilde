@@ -27,7 +27,7 @@ use crate::lessons::{self, Lesson};
 use crate::own::Mine;
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
-use crate::tts::Tts;
+use crate::tts::{Pace, Tts};
 use ladder::Game;
 use options::{gloss_in, gloss_of, options_for, Shown};
 use rounds::{choice_round, dictation_round, game_round, match_chunks, speak_round};
@@ -325,6 +325,7 @@ struct GenCtx<'a> {
     index: &'a ReadingIndex,
     user: &'a Connection,
     tts: &'a Tts,
+    pace: Pace,
     definition_lang: String,
     /// What the player can read, counting the words this session introduces
     /// up to where it has got to.
@@ -347,6 +348,7 @@ impl<'a> GenCtx<'a> {
             index,
             user,
             tts,
+            pace: crate::pace(user),
             definition_lang: definition_lang.into(),
             reader: Reader::new(index, deck::card_ids(user), tenses::open(user)),
             ladder: Ladder::read(user),
@@ -361,7 +363,7 @@ impl<'a> GenCtx<'a> {
     /// the background rather than made here: with Piper that's a process
     /// start per round, seconds per session, and the player would wait.
     fn audio(&self, text: &str) -> Option<String> {
-        let cached = self.tts.cached(text);
+        let cached = self.tts.cached(text, self.pace);
         if cached.is_none() && self.tts.available() {
             self.to_speak.borrow_mut().push(text.to_string());
         }

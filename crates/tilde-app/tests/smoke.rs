@@ -112,5 +112,5 @@ fn full_session_lifecycle() {
 fn tts_fallback_is_safe() {
     let tts = Tts::discover(&std::env::temp_dir());
     // must not panic; may return None if no engine
-    let _ = tts.speak("hola");
+    let _ = tts.speak("hola", tilde_app::tts::Pace::Normal);
 }

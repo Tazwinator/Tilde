@@ -56,6 +56,9 @@ are as they are.
 - **An undo keeps the XP and the time**, because a level reached with them
   has been shown already. It leaves the accuracy as if the round had never
   been asked: not a miss, and not a right answer either.
+- **The slower voice is a switch, not one slow replay.** Who can't follow the
+  voice yet can't follow it in the next round either. It stays on, wherever
+  it was switched on, until the player has had enough of it.
 - **A sentence in another order isn't held against its word.** All the words
   were on the screen, and Spanish order is often free. It is still a miss
   for the session.
@@ -491,5 +494,5 @@ Checked: placement, sessions, export as a download, an update and a rollback
 with pages open, in Chromium; and `deploy/test.sh`. In a real Proxmox
 container: the install, a nightly update, and opening it through a reverse
 proxy with HTTPS. Not checked there: a rollback, which only the test's own
-machine (a Podman one) has done. The box that systemd puts Tilde in was
-tried in an unprivileged container without AppArmor, which Proxmox adds.
+machine (a Podman one) has done. The box that systemd puts Tilde in
+was checked there too: it starts, AppArmor and all.

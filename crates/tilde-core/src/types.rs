@@ -1031,6 +1031,10 @@ pub struct Settings {
     /// Whether Home brings up a mission now and then.
     #[serde(default = "yes")]
     pub missions_enabled: bool,
+    /// Whether Tilde speaks slower, everywhere. Off for a page of an older
+    /// Tilde that is still open and doesn't send it.
+    #[serde(default)]
+    pub slow_speech: bool,
     pub target_lang: String,
 }
 
