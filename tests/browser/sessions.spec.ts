@@ -12,6 +12,7 @@ const SESSIONS = Object.entries({
   articles_phrases: true,
   tricky_words: true,
   speaking: true,
+  adults: true,
   // has a screen of its own: see keys.spec.ts
   sidecar: false,
 } satisfies Record<SessionKind, boolean>);
