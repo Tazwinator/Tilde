@@ -31,6 +31,11 @@
   const there = $derived(textOnList(list, found.text));
 
   function kindOf(w: WordHit): Bilingual {
+    const kind = plainKindOf(w);
+    return w.adult ? { es: `${kind.es} · +18`, en: `${kind.en} · 18+` } : kind;
+  }
+
+  function plainKindOf(w: WordHit): Bilingual {
     if (w.known) return { es: "ya la conoces", en: "you know it already" };
     if (w.inDeck) return { es: "la estás aprendiendo", en: "you are learning it" };
     return w.pos ? posLabel(w.pos) : { es: "palabra", en: "word" };

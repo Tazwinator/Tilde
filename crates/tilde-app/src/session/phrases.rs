@@ -36,16 +36,17 @@ pub(super) struct ToAsk<'a> {
 /// and if `ahead`, the ones that will be due soonest. A phrase is new to a
 /// player who has met all its words, and those of a sentence that has it.
 /// One that the player typed in and has still to be shown is in neither: it
-/// has a place of its own in the session.
+/// has a place of its own in the session. Those that are only for adults are
+/// the ones for the sessions for adults, and are in no others.
 pub(super) fn to_ask<'a>(ctx: &GenCtx<'a>, n: usize, most_new: usize, ahead: bool) -> ToAsk<'a> {
     let cards = deck::items(ctx.user, KIND);
-    let mut asked: Vec<(&SetPhrase, &Card)> =
-        ctx.index.phrases().iter().filter_map(|p| Some((p, cards.get(&p.phrase.es)?))).collect();
+    let theirs = ctx.index.phrases().iter().filter(|p| p.adult == ctx.adults);
+    let mut asked: Vec<(&SetPhrase, &Card)> = theirs.filter_map(|p| Some((p, cards.get(&p.phrase.es)?))).collect();
     asked.retain(|(p, _)| !ctx.mine.waits_text(&p.phrase.es));
     asked.sort_by(|a, b| a.1.due_ts.total_cmp(&b.1.due_ts));
     let (due, later): (Vec<_>, Vec<_>) = asked.into_iter().partition(|(_, card)| card.is_due());
     let mut known: Vec<_> = due.into_iter().map(|(phrase, _)| phrase).take(n).collect();
-    let open = ctx.reader.phrases().filter(|p| !cards.contains_key(&p.phrase.es) && !ctx.mine.waits_text(&p.phrase.es));
+    let open = ctx.reader.phrases().filter(|p| p.adult == ctx.adults && !cards.contains_key(&p.phrase.es) && !ctx.mine.waits_text(&p.phrase.es));
     let new: Vec<_> = open.take(most_new.min(n - known.len())).collect();
     if ahead {
         known.extend(later.into_iter().map(|(phrase, _)| phrase).take(n - known.len() - new.len()));
@@ -123,25 +124,27 @@ fn as_word(phrase: &SetPhrase, text: &str) -> WordCard {
 
 /// The phrases to take wrong answers from, best first: none that means nearly
 /// the same as this one, those that are built like it before the others, and
-/// among them those that the player can read.
+/// among them those that the player can read. One for adults only is with
+/// others of its kind, and never with the rest.
 fn others<'a>(ctx: &GenCtx<'a>, phrase: &SetPhrase) -> Vec<&'a SetPhrase> {
     let means = gloss_parts(Some(&phrase.phrase.gloss_en));
     let telling = telling_words(&phrase.phrase.gloss_en);
     let mut others: Vec<&SetPhrase> = ctx.index.phrases().iter().collect();
     others.retain(|other| {
         other.phrase.es != phrase.phrase.es
+            && (phrase.adult || !other.adult)
             && !alike(&other.phrase.es, &phrase.phrase.es)
             && gloss_parts(Some(&other.phrase.gloss_en)).is_disjoint(&means)
             && telling_words(&other.phrase.gloss_en).is_disjoint(&telling)
     });
     let mut others = shuffle(others);
-    others.sort_by_cached_key(|other| (other.shape != phrase.shape, !ctx.reader.reads_phrase(other)));
+    others.sort_by_cached_key(|other| (other.adult != phrase.adult, other.shape != phrase.shape, !ctx.reader.reads_phrase(other)));
     others
 }
 
 /// The words of a meaning that could make it sound like another that has them
 /// too: "at first" and "first of all".
-fn telling_words(gloss: &str) -> HashSet<String> {
+pub(super) fn telling_words(gloss: &str) -> HashSet<String> {
     const COMMON: [&str; 10] = ["have", "take", "make", "give", "with", "from", "that", "one's", "someone", "something"];
     let words = spaced_words(gloss);
     words.split_whitespace().filter(|w| w.len() > 3 && !COMMON.contains(w)).map(String::from).collect()
@@ -213,8 +216,9 @@ fn gap(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> Option<(Round, &'static
     ))
 }
 
-/// How many phrases are due again.
-pub(super) fn due(user: &Connection, content: &ContentDb) -> usize {
-    let asked: HashSet<String> = content.every_phrase().into_iter().map(|p| p.es).filter(|es| crate::phrases::is_asked(es)).collect();
+/// How many phrases are due again: of those only for adults, or of the others.
+pub(super) fn due(user: &Connection, content: &ContentDb, adults: bool) -> usize {
+    let theirs = content.every_phrase().into_iter().filter(|p| crate::phrases::is_asked(&p.es) && content.is_adult_phrase(p.id) == adults);
+    let asked: HashSet<String> = theirs.map(|p| p.es).collect();
     deck::items(user, KIND).into_iter().filter(|(key, card)| card.is_due() && asked.contains(key)).count()
 }

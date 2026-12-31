@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { fade } from "svelte/transition";
+  import { ADULTS } from "$lib/adults";
   import { api } from "$lib/api";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -35,7 +36,14 @@
     { kind: "review_only", emoji: "🔁", title: { es: "Solo repaso", en: "Review only" }, desc: { es: "Repasa lo que ya casi sabes", en: "Go over what you almost know" }, accent: "from-emerald-400 to-teal-500" },
     { kind: "articles_phrases", emoji: "🧲", title: { es: "El, la y frases", en: "«El», «la» and phrases" }, desc: { es: "4 min · «la mano», «a veces»…", en: "4 min · «the hand», «sometimes»…" }, accent: "from-rose-400 to-pink-600" },
     { kind: "tricky_words", emoji: "🌶️", title: { es: "Palabras difíciles", en: "Difficult words" }, desc: { es: "4 min · las que se te resisten", en: "4 min · the ones that won't stick" }, accent: "from-red-500 to-amber-500" },
+    { kind: "adults", emoji: "🤬", title: ADULTS, desc: { es: "5 min · solo para mayores de 18", en: "5 min · over 18s only" }, accent: "from-zinc-600 to-red-700" },
   ] as const;
+
+  /** what there is to go over again in the sessions of this kind */
+  function dueIn(kind: (typeof CARDS)[number]["kind"], profile: Profile): number {
+    if (kind === "articles_phrases") return profile.articlesPhrasesDue;
+    return kind === "adults" ? profile.adultsDue : profile.reviewsDue;
+  }
 
   const canSpeak = $derived(canRecord && (profile?.ttsAvailable ?? false));
 
@@ -129,7 +137,7 @@
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {#each CARDS as c (c.kind)}
             {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
-            {@const due = c.kind === "articles_phrases" ? profile.articlesPhrasesDue : profile.reviewsDue}
+            {@const due = dueIn(c.kind, profile)}
             <button
               class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
               onclick={() => play(c.kind)}

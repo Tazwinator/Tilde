@@ -82,6 +82,13 @@
         en: "Get to know some words first. Then you say them aloud. Play a normal session and come back.",
       },
     },
+    adults: {
+      title: { es: "Aquí no hay nada que repetir", en: "Nothing here that bears repeating" },
+      text: {
+        es: "Tu diccionario no tiene palabrotas. ¡Qué fino!",
+        en: "Your dictionary has no swear words. How very proper!",
+      },
+    },
   };
   const NOTHING_DUE = { es: "Nada que repasar ahora mismo", en: "Nothing to review right now" };
   const TRY_NORMAL = {
