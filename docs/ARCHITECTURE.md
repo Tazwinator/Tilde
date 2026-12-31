@@ -816,8 +816,9 @@ end is worth 15 XP and its time; saying it was performed, 100 XP.
 **The slower voice** ("Voz más lenta", off at first) is one setting,
 `slow_speech`, for all that Tilde says. The backend reads it whenever it
 speaks, so a page asks for a text and never for a pace. The engine itself
-speaks slower (`Pace` in `tts.rs`): 4.6 syllables a second instead of 6.5. A
-speech recogniser understands it as well as the normal voice. The 🐢 in the listening rounds and the stories
+speaks slower (`Pace` in `tts.rs`), at half its normal pace: 3.2 syllables a
+second instead of 6.5. That slow it loses a little clarity, by the measure of
+a speech recogniser. The 🐢 in the listening rounds and the stories
 (`SlowButton.svelte`) is the same switch. The rounds of a session bring audio
 along, made at the pace it was started with, so switching drops that
 (`setSlowSpeech` in `sessionFlow.ts`) and each round asks again. A round that

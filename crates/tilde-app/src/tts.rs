@@ -51,20 +51,22 @@ pub enum Pace {
 }
 
 impl Pace {
-    /// Piper's `--length-scale`. Measured over 50 sentences: 1.05 is 6.5
-    /// syllables a second, about what people speak at, and 1.7 is 4.6.
+    /// Piper's `--length-scale`. Measured over 100 sentences: 1.05 is 6.5
+    /// syllables a second, about what people speak at, and 2.6 is half that.
+    /// Slower costs clarity: a speech recogniser got 89 of them exactly right
+    /// at 1.05, 74 at 2.6 and, of 50, 45 to 47 at 1.7.
     fn length_scale(self) -> &'static str {
         match self {
             Pace::Normal => "1.05",
-            Pace::Slow => "1.7",
+            Pace::Slow => "2.6",
         }
     }
 
-    /// espeak-ng's `-s`, slowed down by as much.
+    /// espeak-ng's `-s`. 80 is the slowest it goes.
     fn words_per_minute(self) -> &'static str {
         match self {
             Pace::Normal => "150",
-            Pace::Slow => "105",
+            Pace::Slow => "80",
         }
     }
 }
@@ -413,15 +415,15 @@ cat > "$out""#,
         let said = |b64: Option<String>| decoded(b64).rsplit_once(' ').unwrap().0.to_string();
         assert_eq!(said(tts.speak("hola", Pace::Normal)), "--length-scale 1.05");
         assert_eq!(tts.cached("hola", Pace::Slow), None, "the clip there is isn't slow");
-        assert_eq!(said(tts.speak("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "--length-scale 2.6");
         // each is still there, whichever was made last
         assert_eq!(said(tts.cached("hola", Pace::Normal)), "--length-scale 1.05");
-        assert_eq!(said(tts.cached("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(said(tts.cached("hola", Pace::Slow)), "--length-scale 2.6");
 
         tts.piper = None;
         tts.espeak = Some(script(&d.join("espeak"), r#"cat > /dev/null; echo "$3 $4 $(printf %0999d 0)" > "$7""#));
         assert_eq!(said(tts.speak("hola", Pace::Normal)), "-s 150");
-        assert_eq!(said(tts.speak("hola", Pace::Slow)), "-s 105");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "-s 80");
     }
 
     #[test]

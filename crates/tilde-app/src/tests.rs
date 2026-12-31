@@ -902,7 +902,7 @@ fn the_slower_pace_holds_for_whatever_tilde_says() {
             let saved = settings_set(state, Settings { slow_speech: true, ..settings }).unwrap();
             assert!(saved.slow_speech && settings_get(state).slow_speech);
             // what is asked for from now on
-            assert_eq!(said(tts_speak(state, "hola".into())), "105 hola");
+            assert_eq!(said(tts_speak(state, "hola".into())), "80 hola");
             // what is made ready for a session, and what comes along with one
             let start = session_start(state, SessionKind::Quick);
             let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
@@ -914,7 +914,7 @@ fn the_slower_pace_holds_for_whatever_tilde_says() {
             assert_eq!(state.tts.cached(&word.lemma, tts::Pace::Normal), None);
             let again = session_start(state, SessionKind::Quick);
             let Round::NewWord { word, audio_base64, .. } = &again.rounds[0] else { panic!("first round is an intro") };
-            assert_eq!(said(audio_base64.clone()), format!("105 {}", word.lemma));
+            assert_eq!(said(audio_base64.clone()), format!("80 {}", word.lemma));
 
             // a page of an older Tilde, still open, doesn't know of the setting
             let old = r#"{"definitionLang":"en","sessionLength":"quick","soundEnabled":true,"targetLang":"es"}"#;

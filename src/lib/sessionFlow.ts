@@ -68,8 +68,8 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
 /** Time to hear the word or phrase a choice round says once it is answered. */
 export const SPOKEN_ANSWER_REVEAL_MS = 1200;
 
-/** The same with "Voz más lenta", which takes that much longer to say it. */
-export const SLOW_ANSWER_REVEAL_MS = 1700;
+/** The same with "Voz más lenta", which takes twice as long to say it. */
+export const SLOW_ANSWER_REVEAL_MS = 2400;
 
 /**
  * The reveal on the play page. A choice that asks for the Spanish word says
