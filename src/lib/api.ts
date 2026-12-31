@@ -18,7 +18,7 @@ import type {
   PieceLine,
   Place,
   PlacementAnswer,
-  PlacementItem,
+  PlacementQuiz,
   PlacementResult,
   Profile,
   Progress,
@@ -226,12 +226,13 @@ export const api = {
     return invoke<PlacementResult | null>("placement_status");
   },
 
-  async placementStart(): Promise<PlacementItem[]> {
-    return invoke<PlacementItem[]>("placement_start");
+  async placementStart(): Promise<PlacementQuiz> {
+    return invoke<PlacementQuiz>("placement_start");
   },
 
-  async placementSubmit(answers: PlacementAnswer[]): Promise<PlacementResult> {
-    return invoke<PlacementResult>("placement_submit", { answers });
+  /** `again`: the player has asked to take the quiz another time. */
+  async placementSubmit(answers: PlacementAnswer[], again = false): Promise<PlacementResult> {
+    return invoke<PlacementResult>("placement_submit", { answers, again });
   },
 
   async searchWords(query: string, limit = 50): Promise<WordHit[]> {

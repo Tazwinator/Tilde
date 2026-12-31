@@ -558,7 +558,6 @@ fn made_up(id: i64, lemma: &str, gloss_en: &str, gloss_es: Option<&str>) -> Word
         rank: id,
         gloss_en: Some(gloss_en.into()),
         gloss_es: gloss_es.map(String::from),
-        level: "A1".into(),
         article: None,
         gender: None,
         ipa: None,
@@ -831,16 +830,37 @@ fn cloze_never_blanks_an_untagged_inflected_form() {
 }
 
 #[test]
-fn placement_items_all_have_four_options() {
+fn placement_asks_fair_questions_and_not_always_the_same() {
     let content = content();
+    let mut asked = HashSet::new();
     for _ in 0..5 {
-        let items = placement_items(&content);
-        assert_eq!(items.len(), 10);
-        for item in &items {
+        let quiz = placement_quiz(&content);
+        let items = &quiz.items;
+        assert_eq!((items.len(), quiz.stop_after_misses), (18, 3));
+        for item in items {
             assert_four_that_read_differently(&item.options, &item.lemma);
             let w = content.word(item.word_id).unwrap();
             assert_eq!(item.options.get(item.answer_index as usize), w.gloss_en.as_ref(), "{}", item.lemma);
+            assert!(!looks_english(&w), "{}", item.lemma);
         }
+        // from the commonest on, and past where the quiz stops counting
+        let ranks: Vec<i64> = items.iter().map(|item| content.word(item.word_id).unwrap().rank).collect();
+        assert!(ranks.is_sorted() && ranks[0] < 70 && ranks[17] > PLACEMENT_MAX_CUT, "{ranks:?}");
+        asked.extend(items.iter().map(|item| item.word_id));
+    }
+    // LEARN-01: it used to be the same ten words for everybody, every time
+    assert!(asked.len() > 45, "{} different words in five quizzes", asked.len());
+}
+
+#[test]
+fn a_word_that_reads_as_english_is_no_question() {
+    let content = content();
+    // LEARN-01: five of the first quiz's ten questions, and some more
+    for lemma in ["natural", "ofender", "ninja", "temporalmente", "holográfico", "teléfono", "foto", "nación", "programa", "doctor", "atacar", "clase", "máquina"] {
+        assert!(looks_english(&word(&content, lemma)), "{lemma}");
+    }
+    for lemma in ["mesa", "silla", "querer", "perro", "bueno", "hacer", "ventana", "cuchara", "lluvia", "mariposa", "desarrollar"] {
+        assert!(!looks_english(&word(&content, lemma)), "{lemma}");
     }
 }
 
@@ -915,9 +935,10 @@ fn generated_sessions_keep_what_each_round_promises() {
 #[test]
 fn a_session_tops_up_its_new_words_while_the_deck_cannot_fill_its_games() {
     let planned = |learning| {
-        assert_eq!(planned_new_words(SessionKind::ArticlesPhrases, learning), 0);
+        let load = Load { learning, ..Load::default() };
+        assert_eq!(planned_new_words(SessionKind::ArticlesPhrases, &load), 0);
         [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly, SessionKind::Sidecar]
-            .map(|kind| planned_new_words(kind, learning))
+            .map(|kind| planned_new_words(kind, &load))
     };
     // twice the usual number at most, however empty the deck
     assert_eq!(planned(0), [4, 6, 12, 0, 0]);
@@ -930,31 +951,63 @@ fn a_session_tops_up_its_new_words_while_the_deck_cannot_fill_its_games() {
 }
 
 #[test]
-fn placement_counts_right_answers_up_to_the_second_miss() {
-    let ranks = [40, 120, 350, 800, 1600, 2800, 4500, 6500, 9000, 11500];
-    let cut = |right: &[usize]| {
-        let answers: Vec<(i64, bool)> = ranks.iter().enumerate().map(|(i, rank)| (*rank, right.contains(&i))).collect();
-        placement_cut(&answers)
+fn new_words_slow_down_while_reviews_wait() {
+    let planned = |kind, due, met_today| planned_new_words(kind, &Load { learning: 500, due, met_today, ..Load::default() });
+    // a normal session has 18 rounds, so these are one, two, three and five of them
+    assert_eq!([0, 35, 36, 53, 54, 89, 90, 2_000].map(|due| planned(SessionKind::Standard, due, 0)), [3, 3, 2, 2, 1, 1, 0, 0]);
+    assert_eq!([0, 19, 20, 30, 49, 50].map(|due| planned(SessionKind::Quick, due, 0)), [2, 2, 2, 1, 1, 0]);
+    assert_eq!([0, 67, 68, 102, 170].map(|due| planned(SessionKind::Deep, due, 0)), [6, 6, 4, 2, 0]);
+    // the words met today will be back tomorrow or the day after
+    assert_eq!([0, 6, 24, 60].map(|met| planned(SessionKind::Standard, 30, met)), [3, 2, 1, 0]);
+    // What the player typed in is never held up: one comes, however much
+    // waits. But no more than one, or it would pile up all the same.
+    for (due, words) in [(0, 3), (60, 1), (2_000, 1)] {
+        assert_eq!(planned_new_words(SessionKind::Standard, &Load { learning: 500, due, own_waiting: 8, ..Load::default() }), words);
+    }
+    assert_eq!(planned_new_words(SessionKind::ReviewOnly, &Load { learning: 500, due: 2_000, own_waiting: 8, ..Load::default() }), 0);
+}
+
+#[test]
+fn words_taken_as_known_are_checked_bit_by_bit() {
+    let days = |n| check_days(n).collect::<Vec<i64>>();
+    assert_eq!(days(0), [0; 0]);
+    assert_eq!(days(3), [7, 67, 127]);
+    for n in [1, 50, 400, 1_794, 5_000] {
+        let days = days(n);
+        assert!(days.len() == n && days.is_sorted() && days[0] == 7);
+        let most = days.chunk_by(|a, b| a == b).map(<[i64]>::len).max();
+        assert!(most <= Some(3), "{n} words, and {most:?} of them on one day");
+        // five years at the very most, for those that nearly anybody knows
+        assert!(days[n - 1] < 5 * 365, "{n} words, the last one in {} days", days[n - 1]);
+    }
+}
+
+#[test]
+fn each_miss_in_the_placement_takes_a_right_answer_away() {
+    let ranks = [40, 120, 350, 800, 1600, 2800, 4500, 6500];
+    // "+" for a right answer and "-" for a miss, easiest question first
+    let cut = |answers: &str| {
+        let ranked: Vec<(i64, bool)> = ranks.into_iter().zip(answers.chars().map(|answer| answer == '+')).collect();
+        placement_cut(&ranked)
     };
-    // no evidence: nothing, one right answer, or one right answer among guesses
-    assert_eq!(placement_cut(&[]), 1);
-    assert_eq!(cut(&[]), 1);
-    assert_eq!(cut(&[0]), 1);
-    assert_eq!(cut(&[5]), 1);
-    assert_eq!(cut(&[2, 9]), 1, "a right answer after two misses is not counted");
-    // the cut is just past the second-hardest answer kept: that word is
-    // known too
-    assert_eq!(cut(&[0, 1]), 41);
-    assert_eq!(cut(&[0, 1, 2]), 121);
-    assert_eq!(cut(&[0, 1, 2, 3, 4]), 801);
-    // one slip is forgiven, wherever it falls
-    assert_eq!(cut(&[1, 2, 3]), 351);
-    assert_eq!(cut(&[0, 1, 2, 4]), 351);
-    assert_eq!(cut(&[0, 1, 2, 4, 6, 7, 8, 9]), 351, "answers past the second miss changed the cut");
+    // no evidence: nothing, or no more right than guesses may be
+    for none in ["", "---", "+---", "++---", "+++---", "-+-+-", "-+--", "-", "-+", "--++"] {
+        assert_eq!(cut(none), 1, "{none:?}");
+    }
+    // The cut is just past the hardest right answer that is left when each
+    // miss has taken one away: that word is known too.
+    assert_eq!(cut("++++---"), 41);
+    assert_eq!(cut("+++++---"), 121);
+    assert_eq!(cut("+++-+--"), 41);
+    assert_eq!(cut("-++++--"), 121);
+    // the end of the quiz, with fewer misses
+    assert_eq!(cut("++++-+--"), 121);
+    assert_eq!(cut("+++++++-"), 2801);
+    assert_eq!(cut("++++-++-"), 801);
+    // what comes after the last miss that counts isn't looked at
+    assert_eq!(cut("++++---+"), 41);
     // and however well it goes, the hard questions vouch for no more than this
-    assert_eq!(cut(&[0, 1, 2, 3, 4, 5]), 1601);
-    assert_eq!(cut(&[0, 1, 2, 3, 4, 5, 6]), PLACEMENT_MAX_CUT);
-    assert_eq!(cut(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), PLACEMENT_MAX_CUT);
+    assert_eq!(cut("++++++++"), PLACEMENT_MAX_CUT);
 }
 
 fn dictations(g: &Generated) -> Vec<(i64, &str)> {

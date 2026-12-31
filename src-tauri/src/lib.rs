@@ -11,7 +11,7 @@ use tilde_app::content::ContentDb;
 use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
 use tilde_core::types::{
     BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, OwnAdded, OwnLookup, OwnWord, Phrase,
-    Piece, PieceLine, PlacementAnswer, PlacementItem, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SentencePage,
+    Piece, PieceLine, PlacementAnswer, PlacementQuiz, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SentencePage,
     SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TopicDetail, TopicShare,
     Topics, TtsInfo, UndoReason, WordDetail, WordHit,
 };
@@ -186,13 +186,13 @@ fn placement_status(state: State<AppState>) -> Option<PlacementResult> {
 }
 
 #[tauri::command(async)]
-fn placement_start(state: State<AppState>) -> Vec<PlacementItem> {
+fn placement_start(state: State<AppState>) -> PlacementQuiz {
     tilde_app::placement_start(&state)
 }
 
 #[tauri::command(async)]
-fn placement_submit(state: State<AppState>, answers: Vec<PlacementAnswer>) -> Result<PlacementResult, String> {
-    tilde_app::placement_submit(&state, answers)
+fn placement_submit(state: State<AppState>, answers: Vec<PlacementAnswer>, again: bool) -> Result<PlacementResult, String> {
+    tilde_app::placement_submit(&state, answers, again)
 }
 
 #[tauri::command(async)]

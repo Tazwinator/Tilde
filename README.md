@@ -16,7 +16,8 @@ on two evidence-based ideas:
 
 - **Spaced repetition (FSRS)** — the modern Anki algorithm. It is
   mathematically gap-tolerant: come back after three weeks and it quietly
-  reschedules. There is never a backlog punishing you.
+  reschedules. What you are nearest to forgetting comes first, and new words
+  slow down while there is a lot to go over, so it never piles up.
 - **Positive, cumulative gamification** — XP, levels, badges and combos are
   earned once and never lost. No leaderboards, no daily quests, no debt.
 
@@ -73,9 +74,10 @@ on two evidence-based ideas:
 - **Party pieces** — a toast, a joke, a very short scary story or a text of
   your own, rehearsed line by line with less and less help until you can
   perform it.
-- **Placement quiz** — ten questions, asked once, to mark the commonest
-  words as known if you know them already. "No lo sé" beats guessing, and
-  you can skip the quiz and start from zero.
+- **Placement quiz** — up to eighteen questions, from easy to hard, to mark
+  the commonest words as known if you know them already. It stops at the
+  third one you don't know. "No lo sé" beats guessing, and you can skip the
+  quiz and start from zero, or take it again later from Ajustes.
 - **Sidecar mode** ("Modo secundario") — a dimmed quiz on the words you
   have already met, designed to run next to a film or series and to be
   answered without looking for the mouse.

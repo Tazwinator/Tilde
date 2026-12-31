@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { api } from "$lib/api";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -10,9 +11,9 @@
   import { fitWord } from "$lib/defs";
   import { plural } from "$lib/format";
   import { choiceFromKey } from "$lib/keys";
-  import { answerFor, DONT_KNOW, DONT_KNOW_CHOICE, DONT_KNOW_KEY, startFromScratch } from "$lib/placement";
+  import { answerFor, DONT_KNOW, DONT_KNOW_CHOICE, DONT_KNOW_KEY, isOver, startFromScratch } from "$lib/placement";
   import { sfx } from "$lib/sfx";
-  import type { PlacementAnswer, PlacementItem, PlacementResult } from "$lib/contract";
+  import type { PlacementAnswer, PlacementQuiz, PlacementResult } from "$lib/contract";
 
   // One "EN" for the page, which stays as it is from question to question:
   // nobody has learned to read any of this yet.
@@ -21,7 +22,11 @@
   // how long an answered question shows which option was right
   const REVEAL_MS = 750;
 
-  let items = $state<PlacementItem[]>([]);
+  // from Ajustes: the player has done this before, and wants to again
+  const again = $derived(page.url.searchParams.has("again"));
+
+  let quiz = $state<PlacementQuiz | null>(null);
+  const items = $derived(quiz?.items ?? []);
   let idx = $state(0);
   // the option picked, or DONT_KNOW; null while the question is open
   let chosen = $state<number | null>(null);
@@ -37,8 +42,9 @@
   $effect(() => {
     // If placement was already done, send the user home. Not one that
     // "Empiezo de cero" is saving this moment: that one shows its result.
+    if (again) return;
     void api.placementStatus().then((r) => {
-      if (r !== null && phase === "intro" && items.length === 0 && !starting) goto("/");
+      if (r !== null && phase === "intro" && quiz === null && !starting) goto("/");
     });
   });
 
@@ -55,7 +61,7 @@
     starting = true;
     sfx.click();
     try {
-      items = await api.placementStart();
+      quiz = await api.placementStart();
       idx = 0;
       answers = [];
       marks = [];
@@ -82,7 +88,7 @@
   }
 
   function pick(choice: number) {
-    if (chosen !== null) return;
+    if (chosen !== null || !quiz) return;
     chosen = choice;
     const answer = answerFor(items[idx], choice);
     // saying so is not a mistake, and doesn't sound like one
@@ -94,7 +100,7 @@
     const reveal = new Promise<void>((resolve) => {
       revealTimer = setTimeout(resolve, REVEAL_MS);
     });
-    if (idx + 1 < items.length) {
+    if (!isOver(quiz, given)) {
       answers = given;
       void reveal.then(() => {
         chosen = null;
@@ -104,7 +110,7 @@
     }
     // The last answer goes out at once, alongside the reveal: the result is
     // saved even if the player leaves before the reveal is over.
-    void Promise.all([api.placementSubmit(given), reveal]).then(
+    void Promise.all([api.placementSubmit(given, again), reveal]).then(
       ([res]) => {
         if (left) return;
         answers = given;
@@ -139,11 +145,19 @@
     <div class="@container card anim-pop relative p-8 text-center phone:p-5">
       <div class="absolute top-5 right-5 z-10"><EnglishButton /></div>
       <div class="anim-float mb-4 text-7xl" aria-hidden="true">🎯</div>
-      <h1 class="text-4xl font-extrabold">Vamos a ver qué sabes ya<En text="Let's see what you know already" /></h1>
-      <p class="mx-auto mt-3 max-w-md text-lg text-white/70">
-        Unas preguntitas rápidas para encontrar tu punto de partida. Si no sabes una, pulsa «No lo sé»: es mejor que adivinar.
-        <En text="A few quick questions to find your starting point. If you don't know one, press «No lo sé» (I don't know): that is better than guessing." />
-      </p>
+      {#if again}
+        <h1 class="text-4xl font-extrabold">¿Por dónde vas ahora?<En text="Where have you got to?" /></h1>
+        <p class="mx-auto mt-3 max-w-md text-lg text-white/70">
+          Unas preguntitas rápidas, de fáciles a difíciles. Solo cambian las palabras que dimos por sabidas sin preguntarte nunca por ellas: lo que has aprendido con Tilde no se toca.
+          <En text="A few quick questions, from easy to hard. All that can change is the words we took as known without ever asking you about them: what you have learned with Tilde stays as it is." />
+        </p>
+      {:else}
+        <h1 class="text-4xl font-extrabold">Vamos a ver qué sabes ya<En text="Let's see what you know already" /></h1>
+        <p class="mx-auto mt-3 max-w-md text-lg text-white/70">
+          Unas preguntitas rápidas, de fáciles a difíciles, para encontrar tu punto de partida. Si no sabes una, pulsa «No lo sé»: es mejor que adivinar.
+          <En text="A few quick questions, from easy to hard, to find your starting point. If you don't know one, press «No lo sé» (I don't know): that is better than guessing." />
+        </p>
+      {/if}
       <button
         class="pressable mt-8 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 px-10 py-4 text-2xl font-extrabold shadow-xl shadow-grape-500/40 hover:brightness-110"
         disabled={starting}
@@ -153,29 +167,45 @@
           Spanish must find the way in -->
         ¡Vamos! 🎲<En text="Let's go" shown plain />
       </button>
-      <p class="mt-6 text-base text-white/50">¿Nunca has estudiado español?<En text="Never studied Spanish?" shown /></p>
-      <button
-        class="pressable mt-2 rounded-2xl bg-white/10 px-6 py-2.5 text-lg font-bold hover:bg-white/20"
-        disabled={starting}
-        onclick={skip}
-      >
-        Empiezo de cero<En text="I'm starting from zero" shown plain />
-      </button>
+      {#if again}
+        <p class="mt-6">
+          <button
+            class="pressable rounded-2xl bg-white/10 px-6 py-2.5 text-lg font-bold hover:bg-white/20"
+            disabled={starting}
+            onclick={() => {
+              sfx.click();
+              void goto("/settings");
+            }}
+          >
+            Lo dejo como está<En text="I'll leave it as it is" plain />
+          </button>
+        </p>
+      {:else}
+        <p class="mt-6 text-base text-white/50">¿Nunca has estudiado español?<En text="Never studied Spanish?" shown /></p>
+        <button
+          class="pressable mt-2 rounded-2xl bg-white/10 px-6 py-2.5 text-lg font-bold hover:bg-white/20"
+          disabled={starting}
+          onclick={skip}
+        >
+          Empiezo de cero<En text="I'm starting from zero" shown plain />
+        </button>
+      {/if}
     </div>
   {:else if phase === "quiz" && items[idx]}
     {@const item = items[idx]}
     <!-- the empty one keeps the dots in the middle -->
     <div class="flex items-center gap-3">
       <span class="w-11 shrink-0"></span>
-      <div class="flex min-w-0 flex-1 items-center justify-center gap-2" aria-label="Pregunta {idx + 1} de {items.length}">
+      <!-- they shrink to fit a phone -->
+      <div class="flex min-w-0 flex-1 items-center justify-center gap-2 phone:gap-1" role="img" aria-label="Pregunta {idx + 1}, de {items.length} como mucho">
         {#each items as _, i (i)}
           <span
             class="h-2.5 rounded-full transition-all duration-300
               {i < idx
-              ? `w-2.5 ${marks[i] === 'right' ? 'bg-lime-500' : marks[i] === 'wrong' ? 'bg-coral-500' : 'bg-white/40'}`
+              ? `max-w-2.5 flex-1 ${marks[i] === 'right' ? 'bg-lime-500' : marks[i] === 'wrong' ? 'bg-coral-500' : 'bg-white/40'}`
               : i === idx
-                ? 'w-7 bg-grape-400'
-                : 'w-2.5 bg-white/15'}"
+                ? 'max-w-7 flex-[3] bg-grape-400'
+                : 'max-w-2.5 flex-1 bg-white/15'}"
           ></span>
         {/each}
       </div>
@@ -226,24 +256,30 @@
   {:else if phase === "done" && result}
     <div class="@container card anim-pop relative p-8 text-center phone:p-5">
       <div class="absolute top-5 right-5 z-10"><EnglishButton /></div>
-      <div class="anim-sparkle mb-4 text-7xl" aria-hidden="true">🎉</div>
+      <div class="anim-sparkle mx-auto mb-4 w-fit text-7xl" aria-hidden="true">🎉</div>
       <h1 class="text-4xl font-extrabold">¡Listo para empezar!<En text="Ready to start!" /></h1>
       <p class="mt-3 text-xl text-white/75">
-        Tu nivel de salida: <strong class="text-tubo-500">{result.cefrEstimate}</strong> ·
         {#if result.wordsMarkedKnown === 0}
-          empezamos por las palabras más comunes.
+          Empezamos por las palabras más comunes.
+          <En text="We start with the commonest words." />
         {:else}
-          marcamos <strong class="text-lime-500">{plural(result.wordsMarkedKnown, "palabra", "palabras")}</strong>
-          como {result.wordsMarkedKnown === 1 ? "conocida" : "conocidas"}.
+          Creemos que ya conoces <strong class="text-lime-500">{plural(result.wordsMarkedKnown, "palabra", "palabras")}</strong>.
+          Te iremos preguntando por ellas poco a poco, por si acaso.
+          <En text={`We think you know ${plural(result.wordsMarkedKnown, "word", "words")} already. We will ask you about them bit by bit, just in case.`} />
         {/if}
-        <En
-          text={`Your starting level: ${result.cefrEstimate} · ${
-            result.wordsMarkedKnown === 0
-              ? "we start with the commonest words."
-              : `we have marked ${plural(result.wordsMarkedKnown, "word", "words")} as known.`
-          }`}
-        />
       </p>
+      {#if result.wordsNewAgain > 0}
+        <p class="mt-2 text-lg text-white/75">
+          Otras {result.wordsNewAgain} vuelven a ser nuevas, y te las iremos enseñando.
+          <En text={`Another ${result.wordsNewAgain} are new again, and we will teach you those as we go.`} />
+        </p>
+      {/if}
+      {#if result.wordsMarkedKnown > 0}
+        <p class="mt-2 text-lg text-white/75">
+          ¿Ya usas el pasado o el futuro? Ábrelos en <a class="font-bold text-tubo-500 underline underline-offset-4" href="/grammar">Gramática</a> y saldrán en tus sesiones.
+          <En text="Do you use the past or the future already? Open them in Grammar, and they will come up in your sessions." />
+        </p>
+      {/if}
       <p class="mt-2 text-lg text-white/55">A partir de aquí todo lo que aprendas se queda contigo para siempre.<En text="From here on, everything you learn stays with you for good." /></p>
       <button
         class="pressable mt-8 rounded-3xl bg-gradient-to-r from-lime-500 to-emerald-500 px-10 py-4 text-2xl font-extrabold text-night-900 shadow-xl shadow-lime-500/40 hover:brightness-110"

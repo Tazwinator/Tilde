@@ -15,7 +15,7 @@
   import type { Bilingual, ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
   import { articleNote, glossText, posLabel } from "$lib/defs";
   import { ownEnglish } from "$lib/english.svelte";
-  import { dueIn } from "$lib/format";
+  import { commonness, dueIn } from "$lib/format";
   import { onPhone } from "$lib/screen";
   import { PERSONS, tenseEnglish } from "$lib/tenses";
   import { createWordCard } from "$lib/wordCard";
@@ -46,11 +46,12 @@
   const joined = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
   const meta = $derived.by((): Bilingual => {
     if (!detail) return { es: "", en: "" };
-    const { ipa, pos, gender, rank, level } = detail.word;
+    const { ipa, pos, gender, rank } = detail.word;
+    const howCommon = commonness(rank);
     const label = pos ? posLabel(pos, gender) : null;
     return {
-      es: joined([ipa, label && label.es, `puesto n.º ${rank}`, level]),
-      en: joined([label && label.en, `number ${rank} of the commonest words`]),
+      es: joined([ipa, label && label.es, howCommon.es, `n.º ${rank}`]),
+      en: joined([label && label.en, howCommon.en, `number ${rank}`]),
     };
   });
   // "conocida" or "aprendiendo", by the same flag as the list beside it and
@@ -278,7 +279,6 @@
             </span>
             <span class="min-w-24 flex-1 truncate text-base text-white/55">{#if w.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(w, defLang)}</span>
           </span>
-          <span class="rounded-full bg-tubo-500/15 px-2.5 py-0.5 text-sm font-bold text-tubo-500">{w.level}</span>
           <span
             class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-sm font-bold
               {w.known ? 'bg-lime-500/20 text-lime-500' : w.inDeck ? 'bg-tubo-500/15 text-tubo-500' : 'bg-white/10 text-white/50'}"

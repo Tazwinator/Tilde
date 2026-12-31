@@ -40,7 +40,7 @@ use tenses::Tense;
 use tilde_core::types::{
     BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
-    PlacementAnswer, PlacementItem, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
+    PlacementAnswer, PlacementQuiz, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
     LifeDone, Missions, Pace, Piece, PieceLine,
     Gift, Progress, StuckWord,
@@ -65,7 +65,8 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(content: ContentDb, user: Connection, tts: tts::Tts, app_dir: PathBuf) -> AppState {
+    pub fn new(content: ContentDb, mut user: Connection, tts: tts::Tts, app_dir: PathBuf) -> AppState {
+        spread_out(&mut user, &content);
         AppState {
             content: Mutex::new(content),
             user: Mutex::new(user),
@@ -108,6 +109,16 @@ impl AppState {
         let mut folder = backup::describe(&self.app_dir);
         folder.last_error = self.backup_error.locked().clone();
         folder
+    }
+}
+
+/// Words that are taken as known and all fall due on one day get days of their
+/// own (see `session::spread_out`). Whenever progress is opened, because it
+/// may be from an older Tilde, or from a backup that one made. If it fails, all
+/// is as it was, and the next start tries again.
+fn spread_out(user: &mut Connection, content: &ContentDb) {
+    if let Err(e) = db::in_transaction(user, |tx| session::spread_out(tx, content)) {
+        eprintln!("could not spread out the known words: {e}");
     }
 }
 
@@ -175,7 +186,7 @@ pub fn profile_get(state: &AppState) -> Profile {
     let content = state.content.locked();
     let (_, learning, known) = deck::counts(&conn, content.word_ids());
     let mine = own::Mine::read(&conn, &content, false);
-    let words_due = deck::due_card_ids(&conn, content.word_ids(), usize::MAX).into_iter().filter(|word| !mine.waits_word(*word)).count();
+    let load = session::Load::read(&conn, content.word_ids(), &mine);
     let xp = total_xp(&conn);
     let (level, name) = tilde_core::level_for_xp(xp);
     let sessions_total: i64 = conn
@@ -196,22 +207,28 @@ pub fn profile_get(state: &AppState) -> Profile {
         .unwrap_or(0);
     let s = settings(&conn);
     // what a session started now would introduce, capped by what's left to learn
+    let kinds = [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly];
+    let key = |kind: &SessionKind| serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
     let new_words = {
-        let kinds = [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::ReviewOnly];
         let in_deck = deck::card_ids(&conn);
-        // a word of theirs that waits is in the deck, and still to be shown
-        let waiting = mine.waiting.iter().filter(|own| own.word_id.is_some_and(|word| in_deck.contains(&word))).count();
-        let planned = |k: &SessionKind| session::planned_new_words(*k, (learning as usize).saturating_sub(waiting));
+        let planned = |k: &SessionKind| session::planned_new_words(*k, &load);
         let most = kinds.iter().map(planned).max().unwrap_or(0);
         let left = content.new_candidates(most, &in_deck).len() + mine.waiting.len();
         kinds
             .iter()
-            .map(|k| {
-                let key = serde_json::to_value(k).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
-                (key, planned(k).min(left) as i64)
-            })
+            .map(|kind| (key(kind), planned(kind).min(left) as i64))
             .chain([("adults".into(), session::adults::new_words_left(&conn, &content) as i64)])
             .collect()
+    };
+    // and what it would go over again, of all that is waiting
+    let articles_phrases_due = session::articles_phrases_due(&conn, &content);
+    let adults_due = session::adults::due(&conn, &content);
+    let reviews = {
+        let others = [
+            ("articles_phrases".into(), articles_phrases_due.min(session::round_count(SessionKind::ArticlesPhrases)) as i64),
+            ("adults".into(), session::adults::planned_reviews(adults_due) as i64),
+        ];
+        kinds.iter().map(|kind| (key(kind), session::planned_reviews(*kind, &load) as i64)).chain(others).collect()
     };
     Profile {
         xp,
@@ -221,12 +238,12 @@ pub fn profile_get(state: &AppState) -> Profile {
         words_known: known,
         words_learning: learning,
         minutes_total,
-        cefr_estimate: session::cefr_estimate(known).to_string(),
-        reviews_due: (words_due + mine.due().len()) as i64,
+        reviews_due: (load.due + load.own_due) as i64,
+        reviews_by_kind: reviews,
         new_words_by_kind: new_words,
-        articles_phrases_due: session::articles_phrases_due(&conn, &content) as i64,
+        articles_phrases_due: articles_phrases_due as i64,
         tricky_words: session::tricky::words(&conn, content.word_ids()).len() as i64,
-        adults_due: session::adults::due(&conn, &content) as i64,
+        adults_due: adults_due as i64,
         days_since_last_session: if sessions_total == 0 { -1 } else { days_since },
         sessions_total,
         badges_count,
@@ -1184,25 +1201,27 @@ pub fn placement_status(state: &AppState) -> Option<PlacementResult> {
         .and_then(|v| serde_json::from_str(&v).ok())
 }
 
-pub fn placement_start(state: &AppState) -> Vec<PlacementItem> {
+pub fn placement_start(state: &AppState) -> PlacementQuiz {
     let content = state.content.locked();
-    session::placement_items(&content)
+    session::placement_quiz(&content)
 }
 
+/// `again`: the player has asked to take the quiz another time.
 pub fn placement_submit(
     state: &AppState,
     answers: Vec<PlacementAnswer>,
+    again: bool,
 ) -> Result<PlacementResult, String> {
     let mut conn = state.user.locked();
     let content = state.content.locked();
     db::in_transaction(&mut conn, |tx| {
-        // Placement happens once. Asked again (a second click, a stale page)
-        // it answers as it did then and marks nothing more.
-        let done = db::get_setting(tx, "placement").and_then(|v| serde_json::from_str(&v).ok());
-        if let Some(result) = done {
-            return Ok(result);
+        // Otherwise it happens once: sent a second time (another click, a stale
+        // page), it answers as it did then and marks nothing more.
+        let done: Option<PlacementResult> = db::get_setting(tx, "placement").and_then(|v| serde_json::from_str(&v).ok());
+        if let (Some(result), false) = (&done, again) {
+            return Ok(result.clone());
         }
-        let result = session::placement_result(tx, &content, &answers)?;
+        let result = session::placement_result(tx, &content, &answers, done.as_ref())?;
         db::set_setting(tx, "placement", &serde_json::to_string(&result).unwrap())?;
         Ok(result)
     })
@@ -1910,6 +1929,7 @@ fn restore_from(state: &AppState, bytes: &[u8]) -> Result<(), String> {
     )?;
     // the safety copy went into the backup folder
     state.backup_worked();
+    spread_out(&mut conn, &state.content.locked());
     Ok(())
 }
 

@@ -133,7 +133,6 @@ fn choice(ctx: &GenCtx, id: i64, phrase: &PhraseCard) -> (Round, &'static str) {
         rank: 1000,
         gloss_en: Some(en.into()),
         gloss_es: None,
-        level: String::new(),
         article: None,
         gender: None,
         ipa: None,

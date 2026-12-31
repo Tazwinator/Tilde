@@ -25,11 +25,6 @@ const SCREENS = readdirSync(ROUTES, { recursive: true, encoding: "utf8" })
 
 const SIZES = ["1160x780", "940x620", "768x1024", "844x390", "390x844", "320x640"];
 
-/** What is known not to fit (see `stillBroken`). */
-const KNOWN: Record<string, string> = {
-  "768x1024 /": "LOOK-01",
-};
-
 /** Waits for all that a screen loads. The side screen has no heading, and only a way out. */
 async function isThere(page: Page) {
   await expect(page.getByRole("heading").or(page.getByRole("button", { name: /salir$/ })).first()).toBeVisible();
@@ -46,11 +41,9 @@ for (const size of SIZES) {
       test(`${path} opens and fits`, async ({ page, grown }) => {
         await page.goto(grown.url + path);
         await isThere(page);
-        const fits = async () => expect(await flaws(page)).toEqual([]);
-        const known = KNOWN[`${size} ${path}`];
-        await (known ? stillBroken(known, fits) : fits());
+        expect(await flaws(page)).toEqual([]);
         await showEnglish(page, phone ? "touch" : "mouse");
-        await (known ? stillBroken(known, fits) : fits());
+        expect(await flaws(page)).toEqual([]);
       });
     }
   });

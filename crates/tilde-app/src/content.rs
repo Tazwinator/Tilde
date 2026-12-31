@@ -360,7 +360,15 @@ impl ContentDb {
             .unwrap_or_default()
     }
 
-    /// Teachable words from `min_rank` up, for the placement questions.
+    /// The teachable nouns, verbs and adjectives of these ranks: the words that
+    /// have a meaning to ask for, for the placement questions.
+    pub fn words_with_a_meaning(&self, ranks: std::ops::Range<i64>) -> Vec<WordCard> {
+        let which = format!("AND pos IN ('noun', 'verb', 'adj') AND rank >= {} AND rank < {}", ranks.start, ranks.end);
+        self.teachable(&which, usize::MAX, &HashSet::new())
+    }
+
+    /// Teachable words from `min_rank` up, for tests.
+    #[cfg(test)]
     pub fn words_by_rank(&self, min_rank: i64, limit: i64) -> Vec<WordCard> {
         let mut stmt = self
             .conn
@@ -775,15 +783,13 @@ fn example_from_row(r: &rusqlite::Row) -> rusqlite::Result<Example> {
 }
 
 fn word_from_row(r: &rusqlite::Row) -> rusqlite::Result<WordCard> {
-    let rank: i64 = r.get(3)?;
     Ok(WordCard {
         word_id: r.get(0)?,
         lemma: r.get(1)?,
         pos: r.get(2)?,
-        rank,
+        rank: r.get(3)?,
         gloss_en: r.get(4)?,
         gloss_es: r.get(5)?,
-        level: tilde_core::cefr_for_rank(rank).to_string(),
         article: r.get(6)?,
         gender: r.get(7)?,
         ipa: r.get(8)?,

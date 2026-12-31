@@ -145,8 +145,10 @@ body {
 }
 
 /* ---------- animations ---------- */
+/* The way up is without the bounce of .anim-pop's own curve, which took a card
+   to 1.13: on a phone that is wider than the window, and the page twitched. */
 @keyframes pop-in {
-  0% { transform: scale(0.55); opacity: 0; }
+  0% { transform: scale(0.55); opacity: 0; animation-timing-function: cubic-bezier(0.34, 1, 0.64, 1); }
   65% { transform: scale(1.08); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }

@@ -493,6 +493,17 @@
       </Section>
     {/if}
 
+    <!-- The first quiz, once more -->
+    <Section title={{ es: "🎯 Tu punto de partida", en: "Your starting point" }}>
+      <p class="mt-1 text-base text-white/60">
+        ¿Salen palabras que ya sabes de sobra, o damos por sabidas otras que no? Repite las preguntas del primer día. Lo que has aprendido con Tilde no se toca.
+        <En text="Do words come up that you know perfectly well, or do we take some as known that you don't know? Take the first day's quiz again. What you have learned with Tilde stays as it is." />
+      </p>
+      <a class="pressable mt-4 inline-block rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20" href="/placement?again">
+        Repetir las preguntas<En text="Take the quiz again" plain small />
+      </a>
+    </Section>
+
     <!-- Danger zone -->
     <Section title={{ es: "⚠️ Zona de peligro", en: "Danger zone" }} danger>
       <p class="mt-1 text-base text-white/60">

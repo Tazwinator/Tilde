@@ -5,7 +5,12 @@ use fsrs::{FSRS, MemoryState, NextStates};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 
-pub const DESIRED_RETENTION: f32 = 0.9;
+/// How likely it should be that a word is still remembered when it is asked
+/// again: this decides how long it is left alone. At 0.9, which is what is
+/// usual, a word comes back about half as often again, and somebody with one
+/// session a day has no room left for new ones within months. At 0.8 every
+/// fifth answer is a miss. (Compared in `docs/STATUS.md`.)
+pub const DESIRED_RETENTION: f32 = 0.87;
 
 /// A word the player knows, as a condition on `cards`: in review, and FSRS
 /// expects it to be remembered three weeks from now. One answer right is not
@@ -93,10 +98,15 @@ impl Card {
     }
 }
 
-fn next_states(card: &Card) -> NextStates {
+fn next_states(card: &Card, quality: i32) -> NextStates {
     let sched = FSRS::default();
     // 0 is the same day, which FSRS has a formula of its own for
     let days = card.last_review_ts.map_or(0, day::since) as u32;
+    // That one takes a miss for a slip in the middle of learning: a word that
+    // is known would stay known, and not be asked for a month. Missing it says
+    // that it isn't known, whenever that is, and most of all right after "Ya
+    // me la sé".
+    let days = if quality == 1 && card.is_known() { days.max(1) } else { days };
     sched
         .next_states(card.memory_state(), DESIRED_RETENTION, days)
         .expect("fsrs next_states")
@@ -132,7 +142,7 @@ pub struct Graded {
 pub fn grade(conn: &Connection, subject: Subject, quality: i32, given: Option<&str>) -> rusqlite::Result<Graded> {
     let before = load(conn, &subject)?;
     let card = before.clone().unwrap_or(Card::NEW);
-    let ns = next_states(&card);
+    let ns = next_states(&card, quality);
     let chosen = match quality {
         1 => ns.again,
         2 => ns.hard,
@@ -239,21 +249,54 @@ fn remove(conn: &Connection, subject: &Subject) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Gives the word, or whatever it is, the memory of one known for months. On
+/// How long something lasts that the player says they know, in days. Whoever
+/// knows a word from before Tilde has known it for long: with less than this, a
+/// right answer would bring it back within months, and hundreds of them would
+/// take the place of the words that are being learned.
+const KNOWN_FOR: f64 = 365.0;
+
+/// Gives the word, or whatever it is, the memory of one known for a year. On
 /// a card that is already there it only ever adds: a stronger memory or a
 /// later due date is kept, and so are the card's reps and lapses.
 pub fn mark_known(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::Result<()> {
+    mark_known_until(conn, subject, day::in_days(180))
+}
+
+/// The same, to be asked about from that moment on. Whoever marks many at once
+/// gives them different days (see `session::take_as_known`).
+pub fn mark_known_until(conn: &Connection, subject: impl Into<Subject>, due_ts: f64) -> rusqlite::Result<()> {
     let subject = subject.into();
     let card = load(conn, &subject)?.unwrap_or(Card { reps: 3, ..Card::NEW });
     let known = Card {
-        stability: card.stability.max(120.0),
+        stability: card.stability.max(KNOWN_FOR),
         difficulty: if card.stability <= 0.0 { 4.5 } else { card.difficulty },
-        due_ts: card.due_ts.max(day::in_days(180)),
+        due_ts: card.due_ts.max(due_ts),
         last_review_ts: Some(now()),
         state: 2,
         ..card
     };
     save(conn, &subject, &known)
+}
+
+/// Asks about a word that is taken as known on that day instead of the one it
+/// has. What was `mark_known` once was expected to last for less than now.
+pub fn check_known(conn: &Connection, word_id: i64, due_ts: f64) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE cards SET due_ts = ?2, stability = MAX(stability, ?3) WHERE word_id = ?1",
+        rusqlite::params![word_id, due_ts, KNOWN_FOR],
+    )?;
+    Ok(())
+}
+
+/// The words that are taken as known without a question about them having been
+/// answered, and when they are due. None that the player typed in.
+pub fn never_asked(conn: &Connection) -> rusqlite::Result<Vec<(i64, f64)>> {
+    conn.prepare(&format!(
+        "SELECT word_id, due_ts FROM cards WHERE {KNOWN} AND word_id NOT IN (SELECT word_id FROM reviews)
+           AND word_id NOT IN (SELECT word_id FROM own WHERE word_id IS NOT NULL)"
+    ))?
+    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    .collect()
 }
 
 /// Gives something that is learned apart from words another key, with the
@@ -288,15 +331,38 @@ pub fn items(conn: &Connection, kind: &str) -> HashMap<String, Card> {
         .unwrap_or_default()
 }
 
-/// The `limit` cards due soonest among those due now. Of those that are due on
-/// the same day, the ones answered longest ago come first.
-pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
-    let mut stmt = conn
-        .prepare("SELECT word_id FROM cards WHERE due_ts <= ?1 AND state > 0 ORDER BY due_ts, last_review_ts")
-        .unwrap();
-    stmt.query_map([now()], |r| r.get(0))
-        .map(|rows| rows.filter_map(|r| r.ok()).filter(|id| live.contains(id)).take(limit).collect())
+/// How near a card is to being forgotten, as an expression on `cards`: the time
+/// since its last answer, as a part of the time it was expected to last. At 1
+/// it is due. A word that lasts two days and has waited for four is at 2, and
+/// one that lasts a year and is a week late barely over 1: the first is nearly
+/// gone, and the second can wait. A word that was answered a moment ago is at
+/// 0, so whoever plays on gets the ones that they haven't seen for longest.
+///
+/// One that was put in the deck and never asked about counts as a word that
+/// lasts two days.
+fn urgency() -> String {
+    let now = now();
+    format!(
+        "CASE WHEN last_review_ts IS NULL THEN 1 + ({now:?} - due_ts) / 172800
+              ELSE ({now:?} - last_review_ts) / MAX(due_ts - last_review_ts, 600) END"
+    )
+}
+
+/// Up to `limit` of the words in the deck that `which` picks out, the one that
+/// is nearest to being forgotten first.
+fn most_urgent(conn: &Connection, live: &HashSet<i64>, which: &str, limit: usize) -> Vec<i64> {
+    conn.prepare(&format!("SELECT word_id FROM cards WHERE state > 0 AND {which} ORDER BY {} DESC, last_review_ts, word_id", urgency()))
+        .and_then(|mut stmt| {
+            let ids = stmt.query_map([], |r| r.get(0))?.filter_map(|id| id.ok());
+            Ok(ids.filter(|id| live.contains(id)).take(limit).collect())
+        })
         .unwrap_or_default()
+}
+
+/// Up to `limit` of the words that are due now, the one that is nearest to
+/// being forgotten first.
+pub fn due_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
+    most_urgent(conn, live, &format!("due_ts <= {:?}", now()), limit)
 }
 
 /// What is due now of one kind of `items`, by key, the longest due first.
@@ -306,13 +372,28 @@ pub fn due_items(conn: &Connection, kind: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The `limit` cards due soonest, due yet or not.
+/// The same of all the words in the deck: first those that are due, and then
+/// the ones that will be, those that were asked today last.
 pub fn learning_card_ids(conn: &Connection, live: &HashSet<i64>, limit: usize) -> Vec<i64> {
-    let mut stmt = conn
-        .prepare("SELECT word_id FROM cards WHERE state > 0 ORDER BY due_ts, last_review_ts")
-        .unwrap();
-    stmt.query_map([], |r| r.get(0))
-        .map(|rows| rows.filter_map(|r| r.ok()).filter(|id| live.contains(id)).take(limit).collect())
+    most_urgent(conn, live, "TRUE", limit)
+}
+
+/// How many words the player has met today and doesn't know yet. They will be
+/// due in a day or two, all of them.
+pub fn met_today(conn: &Connection, live: &HashSet<i64>) -> usize {
+    conn.prepare(&format!(
+        "SELECT word_id FROM cards WHERE NOT {KNOWN} AND word_id IN
+             (SELECT word_id FROM reviews GROUP BY word_id HAVING MIN(ts) >= {})",
+        day::today() as i64,
+    ))
+    .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>())
+    .map_or(0, |ids| ids.iter().filter(|id| live.contains(id)).count())
+}
+
+/// How many times each word was asked about today.
+pub fn asked_today(conn: &Connection) -> HashMap<i64, usize> {
+    conn.prepare("SELECT word_id, COUNT(*) FROM reviews WHERE ts >= ?1 GROUP BY word_id")
+        .and_then(|mut stmt| stmt.query_map([day::today() as i64], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as usize)))?.collect())
         .unwrap_or_default()
 }
 
@@ -395,26 +476,53 @@ mod tests {
     #[test]
     fn a_word_is_due_from_the_start_of_its_day() {
         let user = db::in_memory();
-        // FSRS says 2.3 days for a first right answer, and 8.3 for an easy one
-        for (word, quality, days) in [(1, 3, 2), (2, 4, 8), (3, 2, 1)] {
+        // FSRS says 3.5 days for a first right answer, and 12.4 for an easy one
+        for (word, quality, days) in [(1, 3, 3), (2, 4, 12), (3, 2, 2)] {
             assert_eq!(grade(&user, Subject::Word(word), quality, None).unwrap().after.due_ts, day::in_days(days));
         }
         // a word that was forgotten doesn't wait for tomorrow
         let missed = grade(&user, Subject::Word(4), 1, None).unwrap().after;
-        assert!(missed.due_ts > now() + 4.0 * 3600.0 && missed.due_ts < now() + 6.0 * 3600.0);
+        assert!(missed.due_ts > now() + 7.0 * 3600.0 && missed.due_ts < now() + 8.0 * 3600.0);
         // half a day is a day, or it would be due in the middle of the night
         assert_eq!(due_after(0.5), day::in_days(1));
         assert!(due_after(0.0) > now() + 590.0);
     }
 
     #[test]
-    fn of_the_words_due_on_one_day_the_one_answered_longest_ago_comes_first() {
+    fn the_word_nearest_to_being_forgotten_comes_first() {
         let user = db::in_memory();
-        for (word, due_ts, answered) in [(1, 1000.0, 900.0), (2, 1000.0, 800.0), (3, 0.0, 950.0), (4, day::in_days(1), 700.0)] {
-            save(&user, &Subject::Word(word), &Card { due_ts, last_review_ts: Some(answered), state: 2, ..Card::NEW }).unwrap();
+        // when each was last answered and when it is due, in days from now
+        let cards = [
+            (1, -400.0, -30.0), // lasted a year, a month late
+            (2, -4.0, -2.0),    // lasted two days, two days late
+            (3, -3.0, -1.0),    // lasted two days, one day late
+            (4, -100.0, 20.0),  // nothing of it is due
+            (5, -0.01, 2.0),    // answered a moment ago
+        ];
+        for (word, answered, due) in cards {
+            let card = Card { due_ts: now() + due * 86400.0, last_review_ts: Some(now() + answered * 86400.0), state: 2, ..Card::NEW };
+            save(&user, &Subject::Word(word), &card).unwrap();
         }
-        let live = HashSet::from([1, 2, 3, 4]);
-        assert_eq!(due_card_ids(&user, &live, 9), [3, 2, 1]);
-        assert_eq!(learning_card_ids(&user, &live, 9), [3, 2, 1, 4]);
+        let live = HashSet::from([1, 2, 3, 4, 5, 6]);
+        assert_eq!(due_card_ids(&user, &live, 9), [2, 3, 1]);
+        assert_eq!(due_card_ids(&user, &live, 2), [2, 3]);
+        assert_eq!(learning_card_ids(&user, &live, 9), [2, 3, 1, 4, 5]);
+        // what was only put in the deck is due, and more so with each day
+        introduce(&user, 6).unwrap();
+        assert_eq!(due_card_ids(&user, &live, 9), [2, 3, 1, 6]);
+        user.execute("UPDATE cards SET due_ts = due_ts - 5 * 86400 WHERE word_id = 6", []).unwrap();
+        assert_eq!(due_card_ids(&user, &live, 9), [6, 2, 3, 1]);
+    }
+
+    #[test]
+    fn a_known_word_that_is_missed_is_no_longer_known() {
+        let user = db::in_memory();
+        // "Ya me la sé", and then the question that comes with it
+        mark_known(&user, 1).unwrap();
+        let missed = grade(&user, WORD, 1, None).unwrap().after;
+        assert!(!missed.is_known() && missed.stability < 7.0 && missed.due_ts < day::in_days(10), "{missed:?}");
+        // a right answer leaves it known
+        mark_known(&user, 2).unwrap();
+        assert!(grade(&user, Subject::Word(2), 3, None).unwrap().after.is_known());
     }
 }

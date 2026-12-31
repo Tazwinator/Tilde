@@ -33,8 +33,13 @@ pub struct Profile {
     pub words_known: i64,
     pub words_learning: i64,
     pub minutes_total: i64,
-    pub cefr_estimate: String,
+    /// All the words that are due, and texts of the player's own.
     pub reviews_due: i64,
+    /// How many reviews a session of each kind would go over right now, by the
+    /// session kind ("quick", "standard", "deep", "review_only",
+    /// "articles_phrases", "adults"). What Home shows: how much is waiting in
+    /// all is nothing that one session has to do.
+    pub reviews_by_kind: std::collections::BTreeMap<String, i64>,
     /// New words each kind of session would introduce right now, keyed by
     /// the session kind ("quick", "standard", "deep", "review_only",
     /// "adults").
@@ -120,10 +125,10 @@ pub struct WordCard {
     pub word_id: i64,
     pub lemma: String,
     pub pos: Option<String>,
+    /// How common it is: 1 is the commonest word of all.
     pub rank: i64,
     pub gloss_en: Option<String>,
     pub gloss_es: Option<String>,
-    pub level: String,
     /// A noun's article as it is learned with it ("el", "la", "el/la",
     /// "los", "las"); none for the other parts of speech.
     pub article: Option<String>,
@@ -831,7 +836,15 @@ pub struct PlacementItem {
     pub lemma: String,
     pub options: Vec<String>,
     pub answer_index: i32,
-    pub band: String,
+}
+
+/// The placement quiz, easiest question first. It is over after the last one,
+/// or as soon as this many have been missed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacementQuiz {
+    pub items: Vec<PlacementItem>,
+    pub stop_after_misses: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -845,8 +858,11 @@ pub struct PlacementAnswer {
 #[serde(rename_all = "camelCase")]
 pub struct PlacementResult {
     pub frontier_rank: i64,
+    /// The words that are taken as known because of it.
     pub words_marked_known: i64,
-    pub cefr_estimate: String,
+    /// Those that an earlier quiz took as known and that are new again.
+    #[serde(default)]
+    pub words_new_again: i64,
 }
 
 // ---------------------------------------------------------------------------
@@ -862,7 +878,6 @@ pub struct WordHit {
     pub rank: i64,
     pub gloss_en: Option<String>,
     pub gloss_es: Option<String>,
-    pub level: String,
     /// As in `WordCard`.
     pub article: Option<String>,
     pub gender: Option<String>,

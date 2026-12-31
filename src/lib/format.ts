@@ -12,6 +12,26 @@ export function plural(n: number, one: string, many: string): string {
   return `${n} ${nounFor(n, one, many)}`;
 }
 
+/** The steps of `commonness`, and how Spanish writes them. */
+const AMONG: [number, string][] = [
+  [100, "100"],
+  [500, "500"],
+  [1000, "1.000"],
+  [2500, "2.500"],
+  [5000, "5.000"],
+];
+
+/**
+ * How common a word is, from its place among the commonest, in words that need
+ * no explaining. Not A1 to C2: those say what a person can do, and no word has
+ * one.
+ */
+export function commonness(rank: number): Bilingual {
+  const step = AMONG.find(([most]) => rank <= most);
+  if (!step) return { es: "menos usada", en: "used less often" };
+  return { es: `entre las ${step[1]} más usadas`, en: `one of the ${step[1].replace(".", ",")} most used` };
+}
+
 /**
  * A session's length as its summary shows it, the number apart from its unit
  * (they are set on two lines). Whole minutes, rounded down as Home's total

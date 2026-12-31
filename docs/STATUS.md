@@ -26,7 +26,7 @@ pieces to learn by heart. The sections below say what changed.
 | Area | What changed |
 |---|---|
 | Word ids | A word keeps its id in every build (`curation/word_ids.tsv`), so a player's cards stay on their words when the word list changes |
-| What gets taught, and when | New words in order of frequency (by now with a few exceptions, below); no quizzing of words never shown; a placement quiz that runs once; "Ya me la sé"; one definition of "known" |
+| What gets taught, and when | New words in order of frequency (by now with a few exceptions, below); no quizzing of words never shown; a placement quiz; "Ya me la sé"; one definition of "known" |
 | Rounds | One option builder for every multiple-choice round; cloze blanks the linked token and shows the translation; match and build rounds graded fairly |
 | English glosses, flags, junk | Rules for Peninsular senses, cognates, pointer senses; 18+ and Latin-American flags; names, English and stray forms out of the list |
 | Spanish definitions | Everyday sense first; the 3,000 commonest words reviewed by hand in `curation/definiciones.tsv` |
@@ -41,15 +41,63 @@ pieces to learn by heart. The sections below say what changed.
 These were judgement calls. Change them if you disagree, but know why they
 are as they are.
 
-- **Placement is cautious.** Right answers count only up to the second
-  miss, and the cut is just past the second-hardest of them, never beyond
-  rank 1800. A word wrongly taken as known is never taught; one wrongly
-  left costs a tap on "Ya me la sé".
+- **Placement is cautious.** Each miss takes a right answer away, and with the
+  third it is over. A word wrongly taken as known isn't taught until it comes
+  up to be checked; one wrongly left costs a tap on "Ya me la sé". Until
+  January 2027 everybody was asked the same ten words, five of which can be
+  read by anybody who speaks English, so somebody with 300 words was mostly
+  taken to know 1,800. A simulated player with 300 is now taken to know about
+  100, one with 1,000 about 400, one with 2,500 about 1,000 and one with 6,000
+  about 3,000. Low, but few of those are wrong, and the quiz can be taken again
+  from Ajustes: words they have answered about stay as they are.
+- **Words taken as known are checked, a few a day.** They used to be due all
+  on one day, half a year later, and until then nobody asked about them. The
+  rarest come first: those are the ones that the quiz is most often wrong about.
+- **New words wait for reviews.** They used to come at the same pace whatever
+  was waiting, and what waited came by date, the oldest first. So after some
+  months a session had room only for old reviews, and a word taught today
+  wasn't asked about again for weeks. Now fewer new words come when there is
+  much to go over, and what is nearest to being forgotten goes first. In the
+  simulated year (`tests/year.rs`), before and after:
+
+  | Player | Words waiting | A new word is asked again within a week of play |
+  | --- | --- | --- |
+  | One normal session a day, after eleven months | 178 to 253, and rising → 25 to 45, and steady | none of 90 → all |
+  | The same with one answer in three wrong, after a year | about 650 → about 90 | (few new words by then) |
+  | Placed at 1,794 words, on day 180 | 1,891 → about 60 | none of 60 → all |
+  | Half an hour a day, in the second month | 71 to 249 → 44 to 100 | all → nine in ten |
+
+  It has a price. A simulated learner who really forgets meets about 1,000
+  words in a year of one session a day, not 1,100, and remembers 860 of them a
+  month later, not 915. In return each word is kept up with, and nobody opens
+  Tilde to a wall. Slowing down sooner cost more words and gained little;
+  later, and it piled up again. Half an hour a day still brings 30 to 40 new
+  words a day, as it did before.
+- **A word is asked again when 87 in 100 would still be remembered, not 90.**
+  That is a little later, so there is room for new words. The same learner,
+  after a year of one session a day:
+
+  | Aim | Words met | Remembered a month later | Most words waiting |
+  | --- | --- | --- | --- |
+  | 90 in 100 | 900 | 785 | 61 |
+  | 87 in 100 | 1,020 | 860 | 48 |
+  | 80 in 100 | 1,100 | 845 | 16 |
+
+  At 80 every fifth answer is a miss, which is no fun.
+- **A miss undoes "I know this one" at once**, on the same day too. FSRS alone
+  takes that for a slip and would leave the word alone for a month.
+- **Whoever plays on gets something new.** After three questions about a word
+  on one day it has a rest, and the games go on with what hasn't been seen for
+  longest. When the reviews are played off, new words are back.
 - **"Ya me la sé" still gets one check.** The word is filed as known at
   once, but the quiz round already planned for it in that session still
   comes. A right answer keeps it known; a wrong one lowers it.
 - **Known words are practised too.** Games draw on the whole deck, words
   from placement included, and a miss lowers the word's strength.
+- **Inicio says what a session has in it, not what is waiting.** Each card used
+  to show all the reviews there were, in red, so three minutes seemed to hold
+  1,306. After a while away it promises nothing either: it says that the words
+  that need it most come first.
 - **A miss may be Tilde's fault.** Another word can be right too, a voice
   can swallow a syllable, a finger can slip. So every round waits after a
   miss, and "No ha sido culpa mía" is believed without asking why. Saying
@@ -144,8 +192,12 @@ are as they are.
   ask odd things: there was no better one with so few words. What explains
   a gift is our own, kept to the 2,500 commonest words, and read by a second
   Claude. No native speaker has read it.
-- **The level the CEFR would give moved to Estadísticas**, and says that it is
-  one of vocabulary only: it comes from the number of known words.
+- **There is no level from A1 to C2 anywhere.** Those say what somebody can do
+  in a language, and Tilde only knew how many words they had met. The words
+  had one each as well, by how common they are, which no list agrees with. Now
+  a word's card says how common it is, and Estadísticas how many words are
+  known (the player's choice, 2026-12-31). The levels with an expression from
+  Spain are for XP, and stay.
 - **A story is ready at 95 known words in 100**, names among them. Fewer,
   and it is a puzzle more than a read. It is advice: any story can be opened.
 - **Reading a story grades no word.** It gives XP (20, and 10 for each

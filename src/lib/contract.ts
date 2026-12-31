@@ -46,8 +46,8 @@ export interface Profile {
   wordsKnown: number;
   wordsLearning: number;
   minutesTotal: number;
-  cefrEstimate: string;
-  reviewsDue: number;
+  reviewsDue: number; // all that is waiting
+  reviewsByKind: Record<string, number>; // per session kind: how many of those it would go over
   newWordsByKind: Record<string, number>; // per session kind: how many new words it would introduce
   articlesPhrasesDue: number; // articles and set phrases to go over again; not in reviewsDue
   trickyWords: number; // words the player keeps missing, as many as a session goes over
@@ -64,10 +64,10 @@ export interface WordCard {
   wordId: number;
   lemma: string;
   pos: string | null;
+  /** how common it is: 1 is the commonest word of all */
   rank: number;
   glossEn: string | null;
   glossEs: string | null;
-  level: string;
   /** a noun's article as it is learned with it: "el", "la", "el/la", "los", "las" */
   article: string | null;
   /** "m", "f" or "mf"; not always what the article says ("el agua" is feminine) */
@@ -470,7 +470,12 @@ export interface PlacementItem {
   lemma: string;
   options: string[];
   answerIndex: number;
-  band: string;
+}
+
+/** Easiest question first. It is over after the last, or as soon as this many have been missed. */
+export interface PlacementQuiz {
+  items: PlacementItem[];
+  stopAfterMisses: number;
 }
 
 export interface PlacementAnswer {
@@ -480,18 +485,20 @@ export interface PlacementAnswer {
 
 export interface PlacementResult {
   frontierRank: number;
+  /** the words that are taken as known because of it */
   wordsMarkedKnown: number;
-  cefrEstimate: string;
+  /** those that an earlier quiz took as known and that are new again */
+  wordsNewAgain: number;
 }
 
 export interface WordHit {
   wordId: number;
   lemma: string;
   pos: string | null;
+  /** how common it is: 1 is the commonest word of all */
   rank: number;
   glossEn: string | null;
   glossEs: string | null;
-  level: string;
   /** these three as in WordCard */
   article: string | null;
   gender: string | null;
