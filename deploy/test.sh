@@ -38,8 +38,10 @@ if [ "${1:-}" != --inside ]; then
   # what a container template has and the image doesn't: an init
   printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus hostname\nCMD ["/sbin/init"]\n' \
     "${TILDE_TEST_BASE:-docker.io/library/debian:trixie}" | "$engine" build -t tilde-machine - >"$dir/log" 2>&1 || { cat "$dir/log" >&2; exit 1; }
+  # Root in it has to be all of root, as in a Proxmox container: the box that
+  # systemd puts Tilde in is made of mounts.
   options=(--privileged)
-  case $engine in *podman) options=(--systemd=always) ;; esac
+  case $engine in *podman) options=(--systemd=always --cap-add ALL --security-opt apparmor=unconfined) ;; esac
   # shellcheck disable=SC2086
   "$engine" run -d --name "$machine" "${options[@]}" ${TILDE_TEST_RUN:-} -v "$dir:/test:ro" tilde-machine >/dev/null
   comes_back() { # after the machine restarts

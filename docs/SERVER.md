@@ -24,7 +24,7 @@ Tilde's releases on GitHub ([WORD_DATABASE.md](WORD_DATABASE.md)).
 | --- | --- |
 | Template | `debian-13-standard` |
 | Unprivileged | yes |
-| Nesting | yes, because systemd in Debian 13 needs it |
+| Nesting | yes, because systemd in Debian 13 needs it, and [the box Tilde runs in](#if-somebody-finds-a-way-in) too |
 | Cores | 2 |
 | Memory, swap | 2048 MB, 512 MB. Only building needs that much |
 | Disk | 8 GB |
