@@ -28,7 +28,7 @@ use crate::own::Mine;
 use crate::reading::{Candidate, Reader, ReadingIndex};
 use crate::tenses::{self, Tense};
 use crate::topics;
-use crate::tts::{Pace, Tts};
+use crate::tts::Tts;
 use ladder::Game;
 use options::{gloss_in, gloss_of, options_for, Shown};
 use rounds::{choice_round, dictation_round, game_round, match_chunks, speak_round};
@@ -37,7 +37,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use teach::{Next, NextWords};
-use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
+use tilde_core::types::{MatchPair, Pace, Round, SessionKind, WordCard};
 
 pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool) -> tilde_core::types::WordHit {
     tilde_core::types::WordHit {

@@ -1,26 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
-  import type { Round } from "$lib/contract";
+  import type { Pace, Round } from "$lib/contract";
   import { englishHere } from "$lib/english.svelte";
   import { grade, wroteWord } from "$lib/grading";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
-  import SlowButton from "$lib/components/SlowButton.svelte";
+  import PaceButton from "$lib/components/PaceButton.svelte";
 
   type RoundT = Extract<Round, { type: "listen_type" }>;
 
   let {
     round,
-    slow,
-    onSlow,
+    pace,
+    onPace,
     onAnswered,
   }: {
     round: RoundT;
-    /** Tilde speaks slower */
-    slow: boolean;
-    onSlow: (slow: boolean) => void;
+    /** how fast Tilde speaks */
+    pace: Pace;
+    onPace: (pace: Pace) => void;
     onAnswered: OnAnswered;
   } = $props();
 
@@ -85,7 +85,7 @@
       >
         🔊
       </button>
-      <SlowButton {slow} onSwitched={onSlow} onHear={play} />
+      <PaceButton {pace} onSwitched={onPace} onHear={play} />
     </div>
     <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez<En text="Ctrl+Space to hear it again" small /></p>
   </div>

@@ -62,9 +62,11 @@ are as they are.
 - **An undo keeps the XP and the time**, because a level reached with them
   has been shown already. It leaves the accuracy as if the round had never
   been asked: not a miss, and not a right answer either.
-- **The slower voice is a switch, not one slow replay.** Who can't follow the
-  voice yet can't follow it in the next round either. It stays on, wherever
-  it was switched on, until the player has had enough of it.
+- **A slower voice stays on; it is not one slow replay.** Who can't follow the
+  voice yet can't follow it in the next round either. It stays as slow as it
+  was made, wherever that was, until the player has had enough of it. There
+  are two slower paces, on one button: 50% is the easiest to follow, and 30%
+  is the step back up to how people speak.
 - **A sentence in another order isn't held against its word.** All the words
   were on the screen, and Spanish order is often free. It is still a miss
   for the session.

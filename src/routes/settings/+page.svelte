@@ -10,6 +10,7 @@
   import { reportError } from "$lib/errors.svelte";
   import { errorInEnglish } from "$lib/errors";
   import { canRecord } from "$lib/mic";
+  import { PACES } from "$lib/pace";
   import { setSfxEnabled } from "$lib/sfx";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -25,7 +26,7 @@
     "before-restore": { es: "Antes de restaurar", en: "Before restoring" },
     "before-update": { es: "Antes de actualizar", en: "Before an update" },
   };
-  type Switch = "soundEnabled" | "slowSpeech" | "speakingEnabled" | "missionsEnabled";
+  type Switch = "soundEnabled" | "speakingEnabled" | "missionsEnabled";
   const LENGTHS = [
     { id: "quick", es: "Rápida · 3 min", en: "Quick" },
     { id: "standard", es: "Normal · 6 min", en: "Normal" },
@@ -270,12 +271,26 @@
     </Section>
 
     <!-- Pace of the voice -->
-    <Section title={{ es: "🐢 Voz más lenta", en: "Slower voice" }}>
-      {#snippet control()}{@render toggle("slowSpeech", "Activar o desactivar la voz más lenta")}{/snippet}
+    <Section title={{ es: "🐢 Velocidad de la voz", en: "Speed of the voice" }}>
       <p class="mt-1 text-base text-white/60">
-        Tilde habla más despacio en todas partes. En las historias y al escuchar en una sesión, la 🐢 hace lo mismo.
-        <En text="Tilde speaks more slowly everywhere. In the stories, and when you listen in a session, the 🐢 does the same." />
+        Tilde habla así en todas partes. En las historias y al escuchar en una sesión, puedes cambiarla con la&nbsp;🐢.
+        <En text="Tilde speaks like this everywhere. In the stories, and when you listen in a session, you can change it with the 🐢." />
       </p>
+      <div class="mt-4 flex gap-3 max-sm:flex-col">
+        {#each PACES as pace (pace.id)}
+          <button
+            class="pressable rounded-2xl px-5 py-3 text-lg font-bold transition-colors
+              {settings.speechPace === pace.id ? 'bg-grape-500 text-white' : 'bg-white/10 text-white/60 hover:bg-white/20'}"
+            aria-pressed={settings.speechPace === pace.id}
+            onclick={() => {
+              settings!.speechPace = pace.id;
+              void save();
+            }}
+          >
+            {pace.name.es}<En text={pace.name.en} plain small />
+          </button>
+        {/each}
+      </div>
       <button
         class="pressable mt-3 rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
         onclick={() => playRoundAudio(null, "¿Así me entiendes mejor, o hablo demasiado rápido?")}

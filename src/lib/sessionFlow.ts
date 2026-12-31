@@ -7,7 +7,7 @@
  * It must stay loadable by `node --test` as it is: no runtime imports, and
  * only TypeScript that can be stripped (no enums, no parameter properties).
  */
-import type { Badge, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
+import type { Badge, Pace, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
 export type PlayKind = "quick" | "standard" | "deep" | "review_only" | "articles_phrases" | "tricky_words" | "speaking";
@@ -66,19 +66,17 @@ export const PLAY_REVEAL_MS: Record<Round["type"], number> = {
 };
 
 /** Time to hear the word or phrase a choice round says once it is answered. */
-export const SPOKEN_ANSWER_REVEAL_MS = 1200;
-
-/** The same with "Voz más lenta", which takes twice as long to say it. */
-export const SLOW_ANSWER_REVEAL_MS = 2400;
+/** A slower voice takes longer to say it. */
+export const SPOKEN_ANSWER_REVEAL_MS: Record<Pace, number> = { normal: 1200, slow: 1700, slower: 2400 };
 
 /**
  * The reveal on the play page. A choice that asks for the Spanish word says
  * it as the answer is given, as an article and a written word are said, and
  * the next round's audio would cut it short.
  */
-export function playRevealMs(round: Round, slow = false): number {
+export function playRevealMs(round: Round, pace: Pace): number {
   const says = round.type === "article" || round.type === "write" || (round.type === "choice" && round.promptLang !== "es");
-  if (says) return slow ? SLOW_ANSWER_REVEAL_MS : SPOKEN_ANSWER_REVEAL_MS;
+  if (says) return SPOKEN_ANSWER_REVEAL_MS[pace];
   return PLAY_REVEAL_MS[round.type];
 }
 
@@ -131,8 +129,8 @@ export interface FlowView {
   phase: "loading" | "playing" | "empty" | "done" | "error";
   kind: SessionKind | null;
   definitionLang: string;
-  /** "Voz más lenta" is on */
-  slowSpeech: boolean;
+  /** how fast Tilde speaks */
+  pace: Pace;
   session: SessionStart | null;
   idx: number;
   xp: number;
@@ -160,7 +158,7 @@ export function initialView(): FlowView {
     phase: "loading",
     kind: null,
     definitionLang: "en",
-    slowSpeech: false,
+    pace: "normal",
     session: null,
     idx: 0,
     xp: 0,
@@ -180,7 +178,7 @@ export function initialView(): FlowView {
 export interface FlowDeps {
   api: {
     /** Left out by a page that shows no definitions and has a fixed kind. */
-    getSettings?(): Promise<{ definitionLang: string; sessionLength: string; slowSpeech: boolean }>;
+    getSettings?(): Promise<{ definitionLang: string; sessionLength: string; speechPace: Pace }>;
     startSession(kind: SessionKind): Promise<SessionStart>;
     submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback>;
     undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback>;
@@ -223,8 +221,8 @@ export interface Flow {
    * come are left out.
    */
   skip(): void;
-  /** "Voz más lenta" has been switched: what the rounds still have to say is said at that pace. */
-  setSlowSpeech(slow: boolean): void;
+  /** Tilde speaks at another pace now: what the rounds still have to say is said at that one. */
+  setPace(pace: Pace): void;
   /**
    * "No ha sido culpa mía": the miss on screen no longer counts. The round
    * still stays up until continue(). Called again with a reason, it saves
@@ -333,7 +331,7 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     view.kind = kind;
     if (settings.status === "fulfilled" && settings.value) {
       view.definitionLang = settings.value.definitionLang;
-      view.slowSpeech = settings.value.slowSpeech;
+      view.pace = settings.value.speechPace;
     }
     view.session = s;
     if (s.rounds.length === 0) {
@@ -460,9 +458,9 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     advance();
   }
 
-  function setSlowSpeech(slow: boolean): void {
+  function setPace(pace: Pace): void {
     if (left || !session) return;
-    view.slowSpeech = slow;
+    view.pace = pace;
     // The audio that came with the rounds is at the pace the session was made
     // with. A round without any asks for it when it wants to be heard.
     const rounds = session.rounds.map((round) => ("audioBase64" in round ? { ...round, audioBase64: null } : round));
@@ -591,5 +589,5 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       .catch(() => {});
   }
 
-  return { start, answer, continue: resume, skip, setSlowSpeech, undo, setPaused, exit, leave };
+  return { start, answer, continue: resume, skip, setPace, undo, setPaused, exit, leave };
 }

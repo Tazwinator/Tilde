@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use tilde_core::types::Pace;
 
 const VOICE: &str = "es_ES-davefx-medium";
 
@@ -41,33 +42,27 @@ pub fn is_temp_name(name: &str) -> bool {
             .is_some_and(|(pid, n)| digits(pid) && digits(n))
 }
 
-/// How fast Tilde speaks. The engine itself speaks slower: a finished clip
-/// played slower would sound smeared.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pace {
-    Normal,
-    /// "Voz más lenta" in Ajustes, for who can't make the words out yet.
-    Slow,
+// The engine itself speaks slower: a finished clip played slower would sound
+// smeared.
+
+/// Piper's `--length-scale`. Measured: 1.05 is 6.5 syllables a second, about
+/// what people speak at, 1.7 is 4.6 and 2.6 is 3.2. Slower costs clarity: a
+/// speech recogniser got 89 of 100 sentences exactly right at 1.05, 45 to 47
+/// of 50 at 1.7 and 74 of 100 at 2.6.
+fn length_scale(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Normal => "1.05",
+        Pace::Slow => "1.7",
+        Pace::Slower => "2.6",
+    }
 }
 
-impl Pace {
-    /// Piper's `--length-scale`. Measured over 100 sentences: 1.05 is 6.5
-    /// syllables a second, about what people speak at, and 2.6 is half that.
-    /// Slower costs clarity: a speech recogniser got 89 of them exactly right
-    /// at 1.05, 74 at 2.6 and, of 50, 45 to 47 at 1.7.
-    fn length_scale(self) -> &'static str {
-        match self {
-            Pace::Normal => "1.05",
-            Pace::Slow => "2.6",
-        }
-    }
-
-    /// espeak-ng's `-s`. 80 is the slowest it goes.
-    fn words_per_minute(self) -> &'static str {
-        match self {
-            Pace::Normal => "150",
-            Pace::Slow => "80",
-        }
+/// espeak-ng's `-s`. 80 is the slowest it goes.
+fn words_per_minute(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Normal => "150",
+        Pace::Slow => "105",
+        Pace::Slower => "80",
     }
 }
 
@@ -199,7 +194,7 @@ impl Tts {
                     .arg(&piper.config)
                     .arg("-f")
                     .arg(out)
-                    .args(["--length-scale", pace.length_scale()]);
+                    .args(["--length-scale", length_scale(pace)]);
                 run(cmd, text, self.timeout)
             });
             if spoken.is_some() {
@@ -218,7 +213,7 @@ impl Tts {
             // one, espeak-ng 1.51 says nothing for a word of one letter ("a",
             // "y", "o"), and a listening round on it is silent.
             let mut cmd = Command::new(espeak);
-            cmd.args(["-v", "es", "-s", pace.words_per_minute(), "--stdin", "-w"]).arg(out);
+            cmd.args(["-v", "es", "-s", words_per_minute(pace), "--stdin", "-w"]).arg(out);
             run(cmd, &format!("{text}\n"), self.timeout)
         })
     }
@@ -230,9 +225,9 @@ impl Tts {
         hasher.update(text.as_bytes());
         // The clips made before there was a choice are at the normal pace, and
         // keep their names. A NUL is in no text, so the two can't be mixed up;
-        // and at another slow pace than today's, they are made again.
-        if pace == Pace::Slow {
-            hasher.update(format!("\0{}", pace.length_scale()));
+        // and once a pace is changed in here, its clips are made again.
+        if pace != Pace::Normal {
+            hasher.update(format!("\0{}", length_scale(pace)));
         }
         self.cache_dir.join(format!("{}.wav", hex::encode(hasher.finalize())))
     }
@@ -319,22 +314,25 @@ fn which_espeak() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// A script to stand in for a speech engine. A shell writes it, not this
+/// process: what another test starts at that moment would hold the open file
+/// for an instant too, and a file somebody is writing can't be run.
+#[cfg(all(test, unix))]
+pub(crate) fn script(path: &Path, body: &str) -> PathBuf {
+    let write = r#"printf '#!/bin/sh\n%s\n' "$2" > "$1" && chmod 755 "$1""#;
+    assert!(Command::new("/bin/sh").args(["-c", write, "sh"]).arg(path).arg(body).status().unwrap().success());
+    path.to_path_buf()
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("tilde_tts_{}_{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
-    }
-
-    fn script(path: &Path, body: &str) -> PathBuf {
-        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path.to_path_buf()
     }
 
     /// A stand-in espeak-ng that "speaks" by copying stdin to the -w file.
@@ -407,7 +405,7 @@ cat > "$out""#,
     }
 
     #[test]
-    fn the_slower_pace_is_the_engines_own_and_has_clips_of_its_own() {
+    fn a_slower_pace_is_the_engines_own_and_has_clips_of_its_own() {
         let d = dir("pace");
         // stand-ins that "say" the options they were started with
         let piper = r#"while [ "$1" != "-f" ]; do shift; done; cat > /dev/null; echo "$3 $4 $(printf %0999d 0)" > "$2""#;
@@ -415,15 +413,19 @@ cat > "$out""#,
         let said = |b64: Option<String>| decoded(b64).rsplit_once(' ').unwrap().0.to_string();
         assert_eq!(said(tts.speak("hola", Pace::Normal)), "--length-scale 1.05");
         assert_eq!(tts.cached("hola", Pace::Slow), None, "the clip there is isn't slow");
-        assert_eq!(said(tts.speak("hola", Pace::Slow)), "--length-scale 2.6");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(tts.cached("hola", Pace::Slower), None, "nor is this one slow enough");
+        assert_eq!(said(tts.speak("hola", Pace::Slower)), "--length-scale 2.6");
         // each is still there, whichever was made last
         assert_eq!(said(tts.cached("hola", Pace::Normal)), "--length-scale 1.05");
-        assert_eq!(said(tts.cached("hola", Pace::Slow)), "--length-scale 2.6");
+        assert_eq!(said(tts.cached("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(said(tts.cached("hola", Pace::Slower)), "--length-scale 2.6");
 
         tts.piper = None;
         tts.espeak = Some(script(&d.join("espeak"), r#"cat > /dev/null; echo "$3 $4 $(printf %0999d 0)" > "$7""#));
         assert_eq!(said(tts.speak("hola", Pace::Normal)), "-s 150");
-        assert_eq!(said(tts.speak("hola", Pace::Slow)), "-s 80");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "-s 105");
+        assert_eq!(said(tts.speak("hola", Pace::Slower)), "-s 80");
     }
 
     #[test]

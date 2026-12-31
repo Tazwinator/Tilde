@@ -3,7 +3,7 @@
 // and an api whose calls the test answers by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comboMilestone, createFlow, initialView, KNOWN_ALREADY, mergeBadges, playRevealMs, resolveKind, PLAY_REVEAL_MS, SLOW_ANSWER_REVEAL_MS, SPOKEN_ANSWER_REVEAL_MS } from "../src/lib/sessionFlow.ts";
+import { comboMilestone, createFlow, initialView, KNOWN_ALREADY, mergeBadges, playRevealMs, resolveKind, PLAY_REVEAL_MS, SPOKEN_ANSWER_REVEAL_MS } from "../src/lib/sessionFlow.ts";
 
 function fakeClock() {
   let now = 0;
@@ -1219,19 +1219,19 @@ test("every round type has its reveal time", () => {
 });
 
 test("a choice that says its answer leaves time to hear it", () => {
-  assert.equal(playRevealMs({ type: "choice", promptLang: "en" }), SPOKEN_ANSWER_REVEAL_MS);
+  assert.equal(playRevealMs({ type: "choice", promptLang: "en" }, "normal"), SPOKEN_ANSWER_REVEAL_MS.normal);
   // the Spanish prompt was heard as the question
-  assert.equal(playRevealMs({ type: "choice", promptLang: "es" }), PLAY_REVEAL_MS.choice);
-  assert.equal(playRevealMs({ type: "build" }), PLAY_REVEAL_MS.build);
+  assert.equal(playRevealMs({ type: "choice", promptLang: "es" }, "normal"), PLAY_REVEAL_MS.choice);
+  assert.equal(playRevealMs({ type: "build" }, "normal"), PLAY_REVEAL_MS.build);
 });
 
 test("a slower voice gets longer to say the answer, and nothing else does", () => {
   for (const round of [{ type: "choice", promptLang: "en" }, { type: "article" }, { type: "write" }]) {
-    assert.equal(playRevealMs(round), SPOKEN_ANSWER_REVEAL_MS, round.type);
-    assert.equal(playRevealMs(round, true), SLOW_ANSWER_REVEAL_MS, round.type);
+    const [normal, slow, slower] = ["normal", "slow", "slower"].map((pace) => playRevealMs(round, pace));
+    assert.ok(normal < slow && slow < slower, `${round.type}: ${normal}, ${slow}, ${slower}`);
   }
   for (const round of [{ type: "choice", promptLang: "es" }, { type: "build" }, { type: "listen" }, { type: "new_word" }]) {
-    assert.equal(playRevealMs(round, true), PLAY_REVEAL_MS[round.type], round.type);
+    assert.equal(playRevealMs(round, "slower"), PLAY_REVEAL_MS[round.type], round.type);
   }
 });
 
@@ -1239,7 +1239,7 @@ test("a slower voice gets longer to say the answer, and nothing else does", () =
 async function inRounds(rounds, options) {
   const t = setup(options);
   void t.flow.start();
-  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard", slowSpeech: false });
+  t.open.settings[0].resolve({ definitionLang: "en", sessionLength: "standard", speechPace: "slow" });
   t.open.start[0].resolve({ sessionId: 7, kind: "quick", rounds });
   await settle();
   return t;
@@ -1269,9 +1269,9 @@ test("skipping a round sends nothing and leaves out the others of its kind", asy
 test("a switched pace drops the audio that came along, and the session goes on as it was", async () => {
   const spoken = (id, type) => ({ id, type, audioBase64: "fast" });
   const t = await inRounds([spoken(1, "speak"), spoken(2, "listen"), { id: 3, type: "match", pairs: [] }, spoken(4, "speak")]);
-  assert.equal(t.view.slowSpeech, false);
-  t.flow.setSlowSpeech(true);
-  assert.equal(t.view.slowSpeech, true);
+  assert.equal(t.view.pace, "slow", "as Ajustes has it");
+  t.flow.setPace("slower");
+  assert.equal(t.view.pace, "slower");
   // a round that says nothing isn't given a voice
   const silent = (id, type) => ({ id, type, audioBase64: null });
   const rest = [silent(1, "speak"), silent(2, "listen"), { id: 3, type: "match", pairs: [] }];

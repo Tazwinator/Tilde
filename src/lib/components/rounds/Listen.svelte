@@ -1,26 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
-  import type { Round } from "$lib/contract";
+  import type { Pace, Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { fitWord } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
-  import SlowButton from "$lib/components/SlowButton.svelte";
+  import PaceButton from "$lib/components/PaceButton.svelte";
 
   type RoundT = Extract<Round, { type: "listen" }>;
 
   let {
     round,
-    slow,
-    onSlow,
+    pace,
+    onPace,
     onAnswered,
   }: {
     round: RoundT;
-    /** Tilde speaks slower */
-    slow: boolean;
-    onSlow: (slow: boolean) => void;
+    /** how fast Tilde speaks */
+    pace: Pace;
+    onPace: (pace: Pace) => void;
     onAnswered: OnAnswered;
   } = $props();
 
@@ -68,7 +68,7 @@
     >
       🔊
     </button>
-    <SlowButton {slow} onSwitched={onSlow} onHear={play} />
+    <PaceButton {pace} onSwitched={onPace} onHear={play} />
   </div>
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}
