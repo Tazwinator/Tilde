@@ -63,6 +63,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-app/gifts.txt` | What each new level brings: an expression used in Spain |
 | `crates/tilde-app/adults.txt` | What to know about each word that is only for adults: how strong it is, who says it, who a slur hurts |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
+| `CLAUDE.md` | Five questions to ask of every change, and why |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |
 | `scripts/check.sh` | Every CI check, on your machine |
@@ -79,6 +80,7 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `scripts/publish-content-db.sh` | Uploads a rebuilt `content.db` as a release and updates the pin |
 | `scripts/publish-sources.sh` | Uploads the snapshots `crates/tilde-pipeline/sources.tsv` pins, as a release |
 | `tests/` | Frontend unit tests (`node --test`) |
+| `tests/browser/` | The robot player: Tilde in a real browser (Playwright) |
 | `.github/workflows/ci.yml` | CI: checks, tests, clippy, formatting, and an install as a server |
 
 ## Runtime
@@ -1151,7 +1153,8 @@ the Rust side, and fails on a text, a hint in a box or an error without
 English, and on English that no button shows. What may stand without it is
 listed there, each with its reason. It can't tell whether the English is
 right, or notice a `Bilingual` drawn without its `.es`, which shows as
-`[object Object]`: open the screen and tap every "EN".
+`[object Object]`. The [robot player](#tests-and-ci) notices that one: it taps
+every "EN".
 
 The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 `data:` URLs.
@@ -1345,6 +1348,7 @@ every couple of weeks.
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
 | `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder, what is done to a recording and what is said about it, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
 | `npm run check` | Svelte and TypeScript types |
+| `npm run test:browser` | The robot player, in a real browser over a real `tilde-server`. Wants `npm run build` and `cargo build -p tilde-server` first, and once `npx playwright install chromium` |
 
 About the Rust tests:
 
@@ -1356,10 +1360,45 @@ About the Rust tests:
   the missions and party pieces (`life.rs`).
 - In tests, every `ContentDb` over the same file shares one `ReadingIndex`: a
   debug build takes seconds to make it.
+- `year.rs` plays a year with a few players: weeks away, one answer in three
+  wrong, placed at the top, half an hour a day. It asserts what a player is
+  promised (a new word is asked again within a week, what waits can be played
+  off in a week, half an hour has enough in it), not how. Time passes by
+  moving the clock of the test (`deck::AHEAD`), which nothing else may do.
+- SQLite and a few other packages are optimised in debug builds too
+  (`Cargo.toml`). Without that the tests take more than twice as long.
 - The smoke tests are in `crates/tilde-app/tests/smoke.rs`.
 - The pipeline's tests use small inline fixtures and download nothing. They
   also read the real curation files, so a malformed row fails a test before
   it fails a build.
+
+About the robot player (`tests/browser/`):
+
+- `rounds.spec.ts` answers every kind of question right and wrong, by mouse,
+  by keyboard alone and by touch on a phone. `deal` finds one real question of
+  each kind; `player` knows how each is answered. TypeScript complains if a
+  kind of round is missing there.
+- `sessions.spec.ts` plays one session of every kind to its end, as it comes.
+  TypeScript complains if a kind of session is missing there.
+- `screens.spec.ts` opens every screen in six sizes of window and looks for
+  what sticks out, lies behind something else or says "undefined", with the
+  English put away and with all of it shown. It reads the screens from
+  `src/routes`, so a new one is looked at without a line being added.
+- `first.spec.ts` is a new player's first five minutes. `keys.spec.ts` presses
+  keys that are meant for something else.
+- Progress to play with is made by Tilde itself before the tests (`setup.ts`),
+  so there is no file of it to keep up to date. The voice is a beep.
+- Each test has a Tilde of its own over a copy of that progress, so what one
+  plays never matters to another. Any error on the page, and any request that
+  fails, fails the test.
+
+**A known problem has a test before it has a fix.** The test says what Tilde
+should do, and is marked with the number the problem has in the review of
+December 2026: `#[should_panic(expected = "LEARN-02")]` in Rust,
+`stillBroken("PLAY-03", …)` in the browser. It passes while the problem is
+there, so the checks stay green, and fails when it is mended. Then the mark
+goes and the test stays. So look for the number before you mend something:
+`grep -rn "LEARN-02" crates tests`.
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
@@ -1400,7 +1439,7 @@ there a known security hole in them? What the weekly run finds is in an issue.
 
 | Change | Files |
 | --- | --- |
-| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`, and leave it out of `Rung::questions` if it has no right answer), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`) and a sentence in `disputed.ts` |
+| A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`, and leave it out of `Rung::questions` if it has no right answer), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`), a sentence in `disputed.ts` and a way to answer it in `tests/browser/player.ts` |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
 | A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |

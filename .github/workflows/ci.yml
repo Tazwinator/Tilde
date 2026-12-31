@@ -65,6 +65,13 @@ jobs:
       - name: Formatting (pipeline crate)
         run: cargo fmt -p tilde-pipeline --check
 
+      # Tilde in a real browser, over the screens and the server built above
+      - name: Robot player
+        run: |
+          cargo build -p tilde-server
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:browser
+
   # What docs/SERVER.md says, from a Debian with nothing in it: an install,
   # updates, and versions that break. As root, for a machine with systemd.
   server:
