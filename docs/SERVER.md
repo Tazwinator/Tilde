@@ -13,10 +13,11 @@ in plays as you.
 
 This is for a Debian 13 container (LXC) on Proxmox with nothing else in it.
 Any other Debian 13 machine works the same. Tilde runs there directly, as a
-systemd service, and `deploy/` keeps it on the newest `master`. The
-container builds each version itself, so nothing depends on a registry or
-on somebody else's build minutes. Only the word database is a download, from
-Tilde's releases on GitHub ([WORD_DATABASE.md](WORD_DATABASE.md)).
+systemd service, and `deploy/` keeps it on the newest version that passed
+every check on GitHub. The container builds each version itself, so nothing
+depends on a registry or on somebody else's build minutes. Only the word
+database is a download, from Tilde's releases on GitHub
+([WORD_DATABASE.md](WORD_DATABASE.md)).
 
 ### The container
 
@@ -50,13 +51,14 @@ It asks you for a password, builds Tilde in a few minutes, and says where
 to open it. Any user name works.
 
 **From then on the container trusts this repository with everything in it.**
-Every night it builds whatever is on `master` and installs it as root, the
-updater included, and it only looks whether Tilde starts. So whoever can push
-to `master` can do anything in the container. If that is you, log in to
-GitHub with a second factor, and let GitHub protect `master`: changes only
-through pull requests whose checks have passed. If it isn't, follow a copy of
-your own ([another repository](#what-an-update-does)), and take over changes
-once you have read them.
+Every night it builds the newest version on `master` that passed the checks
+there, and installs it as root, the updater included. The checks find
+mistakes, not bad intentions: whoever can push to `master` can do anything in
+the container. If that is you, log in to GitHub with a second factor, and let
+GitHub protect `master`: changes only through pull requests whose checks have
+passed. If it isn't, follow a copy of your own
+([another repository](#what-an-update-does)), and take over changes once you
+have read them.
 
 The time zone (yours; a new container is on UTC) decides when a new day
 starts, at 04:00, for your reviews and your statistics, and when the night is
@@ -123,7 +125,10 @@ it install the security ones by itself, every day:
 
 ### What an update does
 
-Every night at about 05:00 it fetches `master`. If there is something new:
+Every night at about 05:00 it asks GitHub for the newest version on `master`
+that passed every check there (`.github/workflows/ci.yml`), which takes about
+eight minutes from a merge. One that fails them is never installed. If there
+is something new:
 
 1. It builds it, and downloads the word database if this version has
    another one. If that fails, nothing else happens.
@@ -154,14 +159,22 @@ doesn't start, and the update goes back to the one you wanted to undo.
 Nothing is lost, but the way out is forward: a new version that keeps the
 migration and corrects the rest.
 
-To follow another repository (a Forgejo of your own, say), change the
+To follow another repository (on a Forgejo of your own, say), change the
 clone's remote:
 
 ```sh
 git -C /opt/tilde/src remote set-url origin <url>
 ```
 
-It has to be an `https://` or an SSH address. Over plain `http://` or
+Its checks have to run there (`ci.yml`, with Actions switched on), or no
+version ever counts as checked, and nothing is installed. On GitHub it has to
+be public. A Forgejo has to be version 15 or later, and its address one with
+`https://`; if the repository is private, put a token in it that can only
+read repositories: `https://<user>:<token>@<host>/<user>/tilde`. What else a
+move there takes is in [STATUS.md](STATUS.md#moving-to-a-forgejo).
+
+From an SSH address other than GitHub's, the newest version on `master` is
+installed, checked or not: there is no way to ask. Over plain `http://` or
 `git://`, anybody on the way there can hand the container code of their own,
 and it runs that as root.
 

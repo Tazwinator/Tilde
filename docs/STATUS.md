@@ -461,8 +461,9 @@ DISPLAY=:91 xdotool type --delay 80 'tenia'      # typing
 
 Tilde also runs as a web app: `tilde-server` (`crates/tilde-server`) serves
 the screens and the same commands over HTTP, and `deploy/` runs it in a
-Debian container (LXC) of its own and updates it from `master` every night. How to set it up, its settings and its
-limits are in [SERVER.md](SERVER.md). What is different in a browser: no
+Debian container (LXC) of its own and updates it every night to the newest
+version on `master` that passed GitHub's checks. How to set it up, its
+settings and its limits are in [SERVER.md](SERVER.md). What is different in a browser: no
 folder picker or "show in folder" in Ajustes (backups are downloaded and
 uploaded instead), and one shared profile behind a password.
 
@@ -477,6 +478,20 @@ Decisions, and the reason for each:
   only the clone's remote changes when the repository moves to a Forgejo.
   The word database is the exception: a download from GitHub's releases,
   wherever the repository is.
+- **Only versions that passed the checks are installed** (the player's
+  choice, 2026-12-31). Two pull requests can each pass and break each other,
+  and going back only catches a version that doesn't start. The updater asks
+  GitHub, or a Forgejo, for the last good run on `master`. A branch that the
+  checks move would do for both, but GitHub can refuse to let a workflow move
+  one past a change to a workflow, and whoever can push one could point it at
+  anything.
+- **A server never goes back by itself to an older version** that did pass:
+  the progress may be in a form that it can't read.
+- **`master` is protected on GitHub**, by the ruleset "Protect master" since
+  2026-12-31: changes only through pull requests, both jobs of `ci.yml` have
+  to pass, no force push, and no exceptions. So neither a slip nor a key that
+  can only push reaches the server. Whoever has the player's login itself
+  could still switch the rule off: that is what the second factor is for.
 - **What systemd hides from Tilde is everything, and then a list of what it
   needs**, and not a list of what to hide, which would miss something. The
   price: a feature that reads or writes somewhere new has to be let in, in
@@ -518,3 +533,33 @@ proxy with HTTPS. Not checked there: a rollback, which only the test's own
 machine (a Podman one) has done. The box that systemd puts Tilde in starts
 there too, and was tried in full in an unprivileged container without
 AppArmor, which Proxmox adds.
+
+### Moving to a Forgejo
+
+Planned, for Tilde's own repository. What is ready was tried on a Forgejo 15
+with small workflows of the same names, not with Tilde's own.
+
+Ready: the updater finds the last version that passed there, in a private
+repository too, and the weekly check for known holes keeps its issue there.
+
+To do, in this order:
+
+1. **A runner** with the label `ubuntu-24.04`. The job `server` starts a
+   machine of its own, so it needs root and Podman or Docker. Without a runner
+   that can do both jobs, no version ever passes.
+2. **The workflows.** A Forgejo runs those in `.github/workflows` as long as
+   there is no `.forgejo/workflows`. But it looks for actions without an
+   address (`dtolnay/rust-toolchain`) on data.forgejo.org, and GitHub takes
+   none with one. If one isn't there, copy the workflows to
+   `.forgejo/workflows` and write `https://github.com/…` before it. `ci.yml`
+   has to keep its name.
+3. **The same rule for `master`** (Settings, Branches): no pushes, for
+   administrators neither, and the checks `CI / check (pull_request)` and
+   `CI / server (pull_request)` have to pass.
+4. **The server's clone** gets the new address
+   ([SERVER.md](SERVER.md#what-an-update-does)), and its firewall has to let
+   it get there. The next update says in its log whether it found a version.
+
+The word database and the sources stay on GitHub's releases until
+`scripts/fetch-content-db.sh` and the two `publish-` scripts, which use `gh`,
+say otherwise.
