@@ -1379,6 +1379,9 @@ About the robot player (`tests/browser/`):
   each kind; `player` knows how each is answered. TypeScript complains if a
   kind of round is missing there.
 - `sessions.spec.ts` plays one session of every kind to its end, as it comes.
+- `speaking.spec.ts` says a sentence and looks at what was understood of it.
+  The recogniser is too large to have there, so the page is told what it
+  would have said.
   TypeScript complains if a kind of session is missing there.
 - `screens.spec.ts` opens every screen in six sizes of window and looks for
   what sticks out, lies behind something else or says "undefined", with the
