@@ -284,6 +284,81 @@ export interface StoryDone {
   levelUp: LevelInfo | null;
 }
 
+/** Where a mission is said. */
+export type Place = "casa" | "mesa" | "fuera" | "aprender" | "solo";
+
+/** How it went, in the player's own opinion. */
+export type How = "well" | "so_so" | "hard";
+
+/** A small thing to say in real life. */
+export interface MissionInfo {
+  id: string;
+  place: Place;
+  /** a good time for it is once the player has met about this many words */
+  level: number;
+  /** they have. Advice: any mission can be picked */
+  ready: boolean;
+  when: Bilingual;
+  say: Bilingual;
+  /** what the other person may answer; nothing for one said to oneself */
+  hear: Bilingual[];
+  /** what one can say then */
+  then: Bilingual | null;
+  /** when the player last said it, in unix seconds */
+  saidAt: number | null;
+}
+
+/** Something the player has said in real life. */
+export interface Said {
+  id: number;
+  at: number; // unix seconds
+  say: Bilingual;
+  how: How;
+  note: string | null;
+}
+
+export interface Missions {
+  missions: MissionInfo[];
+  /** the one to show, by id; null when none is left, or no place is wanted */
+  now: string | null;
+  /** Home may bring it up today */
+  propose: boolean;
+  placesOff: Place[];
+  said: Said[]; // newest first
+  audioAvailable: boolean;
+}
+
+/** Something short to learn by heart and perform. */
+export interface Piece {
+  id: string;
+  /** one of the player's own may have no English */
+  title: Bilingual;
+  about: Bilingual | null;
+  lines: PieceLine[];
+  /** the player wrote it */
+  own: boolean;
+  /** it is about whoever says it: to be changed first */
+  yours: boolean;
+  rehearsals: number;
+  /** with how little of the text at best: see `Help` in life.ts */
+  leastHelp: number | null;
+  /** when it was last performed in front of somebody, in unix seconds */
+  performedAt: number | null;
+}
+
+export interface PieceLine {
+  say: Bilingual;
+  /** what to do while saying it */
+  act: Bilingual | null;
+}
+
+/** What a mission said, a rehearsal or a performance earned. */
+export interface LifeDone {
+  xp: number;
+  levelUp: LevelInfo | null;
+  newBadges: Badge[];
+}
+
 export interface PlacementItem {
   wordId: number;
   lemma: string;
@@ -421,6 +496,8 @@ export interface Settings {
   soundEnabled: boolean;
   /** whether ordinary sessions may ask for a sentence said aloud */
   speakingEnabled: boolean;
+  /** whether Home brings up a mission now and then */
+  missionsEnabled: boolean;
   targetLang: string;
 }
 

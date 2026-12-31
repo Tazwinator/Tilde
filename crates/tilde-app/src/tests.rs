@@ -8,6 +8,7 @@ use std::time::Duration;
 
 mod articles_phrases;
 mod lessons;
+mod life;
 mod progression;
 mod speaking;
 mod stories;
@@ -2770,6 +2771,13 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
             ("Bilingual", story["info"]["title"].clone()),
             ("Story", story),
             ("StoryDone", serde_json::to_value(story_finish(app.state(), id, 0, 0).unwrap()).unwrap()),
+            ("LifeDone", serde_json::to_value(mission_done(app.state(), "que-rico".into(), "well".into()).unwrap()).unwrap()),
+            ("Piece", serde_json::to_value(&pieces_list(app.state())[0]).unwrap()),
+            ("PieceLine", serde_json::to_value(&pieces_list(app.state())[0].lines[0]).unwrap()),
+            ("MissionInfo", serde_json::to_value(&missions_get(app.state()).missions[0]).unwrap()),
+            ("Said", serde_json::to_value(&missions_get(app.state()).said[0]).unwrap()),
+            ("Missions", serde_json::to_value(missions_get(app.state())).unwrap()),
+            ("Settings", serde_json::to_value(settings_get(app.state())).unwrap()),
             ("TenseList", tenses),
             ("WordHit", serde_json::to_value(word_search(app.state(), "casa".into(), 1).remove(0)).unwrap()),
             ("WordDetail", detail.clone()),

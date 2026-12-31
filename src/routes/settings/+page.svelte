@@ -281,6 +281,30 @@
       {/if}
     </section>
 
+    <!-- Missions -->
+    <section class="card flex items-center justify-between gap-4 p-6 phone:p-5">
+      <div>
+        <h2 class="text-2xl font-extrabold">🗣️ Misiones en Inicio</h2>
+        <p class="mt-1 text-base text-white/60">
+          De vez en cuando, Inicio te propone algo pequeño para decir en la vida real. En «Vida real» están siempre.
+        </p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={settings.missionsEnabled}
+        aria-label="Activar o desactivar las misiones en Inicio"
+        class="relative h-9 w-16 shrink-0 rounded-full transition-colors {settings.missionsEnabled ? 'bg-lime-500' : 'bg-white/15'}"
+        onclick={() => {
+          settings!.missionsEnabled = !settings!.missionsEnabled;
+          void save();
+        }}
+      >
+        <span
+          class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {settings.missionsEnabled ? 'left-8' : 'left-1'}"
+        ></span>
+      </button>
+    </section>
+
     <!-- Target language + TTS -->
     <section class="card p-6 phone:p-5">
       <h2 class="text-2xl font-extrabold">🌍 Idioma objetivo</h2>
