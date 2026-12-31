@@ -1,0 +1,377 @@
+# Small things to say in real life. How a mission is written is at the top of
+# src/life/mod.rs.
+#
+# [id] place words: the id never changes once players have it. The place is
+# one of PLACES in src/life/missions.rs. The number is how many words a player
+# has met, about, when it is a good time for it: advice, never a lock.
+#
+# Within a level they are proposed in this order, so the places take turns.
+# Nothing here says "he" or "she" of the player or of who they talk to.
+
+[que-rico] mesa 0
+La comida está muy buena.
+= The food is very good.
+> ¡Qué rico!
+= This is delicious!
+< ¿Te gusta?
+= Do you like it?
+< ¿Quieres más?
+= Do you want some more?
++ Sí, gracias.
+= Yes, thank you.
+
+[buenos-dias] casa 0
+Es por la mañana y ves a alguien.
+= It's morning and you see somebody.
+> ¡Buenos días! ¿Qué tal?
+= Good morning! How are you?
+< Bien, ¿y tú?
+= Fine, and you?
+< Con sueño.
+= Sleepy.
++ Muy bien, gracias.
+= Very well, thanks.
+
+[como-se-dice] aprender 0
+Ves una cosa y no sabes cómo se llama.
+= You see a thing and don't know what it's called.
+> ¿Cómo se dice esto en español?
+= How do you say this in Spanish?
+< Se dice «cuchara».
+= It's "cuchara" (spoon).
++ ¿Puedes repetir, por favor?
+= Can you say that again, please?
+
+[un-cafe] fuera 0
+Estás en un bar o en una cafetería.
+= You're in a bar or a café.
+> Un café con leche, por favor.
+= A coffee with milk, please.
+< ¿Algo más?
+= Anything else?
+< Aquí tienes.
+= Here you are.
++ Nada más, gracias.
+= Nothing else, thanks.
+
+[la-hora] solo 0
+Mira el reloj y di la hora en voz alta.
+= Look at the clock and say the time aloud.
+> Son las ocho.
+= It's eight o'clock.
++ Es la una.
+= It's one o'clock.
+
+[buenas-noches] casa 0
+Es de noche y te vas a la cama.
+= It's night and you're going to bed.
+> Buenas noches. ¡Hasta mañana!
+= Good night. See you tomorrow!
+< Hasta mañana. Que descanses.
+= See you tomorrow. Sleep well.
+
+[quieres-agua] mesa 0
+Vas a beber algo y hay más gente.
+= You're going to drink something and there are other people.
+> ¿Quieres agua?
+= Do you want some water?
+< Sí, por favor.
+= Yes, please.
+< No, gracias.
+= No, thanks.
++ Aquí tienes.
+= Here you are.
+
+[mas-despacio] aprender 0
+Alguien habla muy rápido.
+= Somebody speaks very fast.
+> Otra vez, más despacio, por favor.
+= Again, more slowly, please.
+< Claro, perdona.
+= Of course, sorry.
++ Ahora sí. ¡Gracias!
+= Now I get it. Thanks!
+
+[hasta-luego] fuera 0
+Sales de una tienda.
+= You're leaving a shop.
+> Gracias. ¡Hasta luego!
+= Thank you. Bye!
+< ¡Hasta luego!
+= Bye!
+< ¡Adiós, buenas tardes!
+= Goodbye, have a good afternoon!
+
+[muchas-gracias] casa 0
+Alguien te ayuda.
+= Somebody helps you.
+> ¡Muchas gracias!
+= Thank you very much!
+< De nada.
+= You're welcome.
+
+[en-la-mesa] solo 0
+Mira una mesa y di lo que hay.
+= Look at a table and say what's on it.
+> Hay un vaso, un libro y una llave.
+= There's a glass, a book and a key.
++ No hay nada.
+= There's nothing.
+
+[que-te-apetece] mesa 100
+Es casi la hora de cenar.
+= It's almost dinner time.
+> ¿Qué te apetece cenar?
+= What do you fancy for dinner?
+< No sé. ¿Y a ti?
+= I don't know. What about you?
+< Algo rápido.
+= Something quick.
++ Me apetece una pizza.
+= I fancy a pizza.
+
+[que-tal-el-dia] casa 100
+Alguien vuelve del trabajo o de clase.
+= Somebody comes back from work or from class.
+> ¿Qué tal el día?
+= How was your day?
+< Bien, pero largo.
+= Good, but long.
+< Como siempre. ¿Y el tuyo?
+= The same as always. And yours?
++ Muy bien, gracias.
+= Very good, thanks.
+
+[que-significa] aprender 100
+Oyes o lees una palabra nueva.
+= You hear or read a new word.
+> ¿Qué significa esa palabra?
+= What does that word mean?
+< Es difícil de explicar.
+= It's hard to explain.
++ ¿Me das un ejemplo?
+= Can you give me an example?
+
+[cuanto-cuesta] fuera 100
+Ves algo que te gusta en una tienda.
+= You see something you like in a shop.
+> ¿Cuánto cuesta esto?
+= How much is this?
+< Cuesta doce euros.
+= It's twelve euros.
++ Vale, me lo llevo.
+= OK, I'll take it.
+
+[hoy-voy-a] solo 100
+Es por la mañana. Di tu plan en voz alta.
+= It's morning. Say your plan aloud.
+> Hoy voy a trabajar y después voy a descansar.
+= Today I'm going to work, and then I'm going to rest.
++ Hoy no voy a hacer nada.
+= Today I'm not going to do anything.
+
+[te-ayudo] casa 100
+Alguien tiene mucho que hacer en casa.
+= Somebody has a lot to do around the house.
+> ¿Te ayudo?
+= Shall I help you?
+< Sí, por favor. ¿Pones la mesa?
+= Yes, please. Can you set the table?
+< No hace falta, gracias.
+= There's no need, thanks.
++ Claro, ahora mismo.
+= Sure, right away.
+
+[la-sal] mesa 100
+Estás comiendo y la sal está lejos.
+= You're eating and the salt is far away.
+> ¿Me pasas la sal, por favor?
+= Can you pass me the salt, please?
+< Sí, toma.
+= Yes, here.
++ Gracias. ¿Quieres pan?
+= Thanks. Do you want some bread?
+
+[se-dice-asi] aprender 100
+Acabas de decir algo difícil en español.
+= You've just said something difficult in Spanish.
+> ¿Se dice así?
+= Is that how you say it?
+< Sí, perfecto.
+= Yes, perfect.
+< Casi.
+= Almost.
++ Gracias por ayudarme.
+= Thanks for helping me.
+
+[la-cuenta] fuera 100
+Has terminado de comer en un restaurante.
+= You've finished eating in a restaurant.
+> ¿Nos trae la cuenta, por favor?
+= Could you bring us the bill, please?
+< Ahora mismo.
+= Right away.
+< ¿Con tarjeta o en efectivo?
+= Card or cash?
++ Con tarjeta, gracias.
+= Card, thanks.
+
+[mis-llaves] casa 100
+No encuentras tus llaves.
+= You can't find your keys.
+> ¿Dónde están mis llaves?
+= Where are my keys?
+< Están en la mesa.
+= They're on the table.
+< Ni idea.
+= No idea.
++ ¡Ah, aquí están!
+= Ah, here they are!
+
+[una-peli] casa 100
+Esta noche queréis ver algo en la tele.
+= Tonight you all want to watch something on TV.
+> ¿Vemos una peli en español?
+= Shall we watch a film in Spanish?
+< Vale. ¿Cuál?
+= OK. Which one?
+< ¿Con subtítulos?
+= With subtitles?
++ Sí, con subtítulos en español.
+= Yes, with subtitles in Spanish.
+
+[tengo-hambre] solo 100
+¿Cómo estás ahora? Dilo en voz alta.
+= How are you right now? Say it aloud.
+> Tengo hambre y un poco de frío.
+= I'm hungry and a bit cold.
++ Estoy muy bien.
+= I'm very well.
+
+[la-comida-de-tus-abuelos] mesa 300
+Estás comiendo con alguien a quien conoces bien.
+= You're eating with somebody you know well.
+> ¿Qué comías en casa de tus abuelos?
+= What did you use to eat at your grandparents' house?
+< Sopa. Siempre sopa.
+= Soup. Always soup.
+< Mi abuela hacía unas croquetas buenísimas.
+= My grandmother used to make amazing croquettes.
++ ¡Qué rico! ¿Tienes la receta?
+= Delicious! Do you have the recipe?
+
+[el-fin-de-semana] casa 300
+Es jueves o viernes.
+= It's Thursday or Friday.
+> ¿Qué hacemos este fin de semana?
+= What shall we do this weekend?
+< Podemos ir al cine.
+= We can go to the cinema.
+< Nada. ¡Quiero dormir!
+= Nothing. I want to sleep!
++ ¡Buena idea!
+= Good idea!
+
+[una-expresion] aprender 300
+Estás con alguien que habla español.
+= You're with somebody who speaks Spanish.
+> ¿Me enseñas una expresión divertida?
+= Will you teach me a funny expression?
+< «Estar como una cabra».
+= "To be like a goat" (to be crazy).
++ ¡Me encanta! ¿Cuándo se usa?
+= I love it! When do you use it?
+
+[que-nos-recomienda] fuera 300
+Estás en un restaurante y no sabes qué pedir.
+= You're in a restaurant and don't know what to order.
+> ¿Qué nos recomienda?
+= What do you recommend?
+< El pescado está muy bueno hoy.
+= The fish is very good today.
++ Pues el pescado, por favor.
+= The fish then, please.
+
+[por-la-ventana] solo 300
+Mira por la ventana y di lo que ves.
+= Look out of the window and say what you see.
+> Veo un árbol, dos coches y una señora con un perro.
+= I see a tree, two cars and a lady with a dog.
++ No hay nadie en la calle.
+= There's nobody in the street.
+
+[que-bien-te-queda] casa 300
+Alguien lleva una camisa bonita.
+= Somebody is wearing a nice shirt.
+> ¡Qué bien te queda esa camisa!
+= That shirt looks great on you!
+< ¿Sí? ¡Gracias!
+= Really? Thanks!
+< Es muy vieja.
+= It's very old.
++ Pues me gusta mucho.
+= Well, I like it a lot.
+
+[una-tortilla] mesa 300
+Alguien cocina muy bien.
+= Somebody cooks very well.
+> ¿Me enseñas a hacer una tortilla?
+= Will you teach me to make a Spanish omelette?
+< Claro. Primero, corta las patatas.
+= Sure. First, cut the potatoes.
++ ¿Así está bien?
+= Is this all right?
+
+[tu-palabra-favorita] aprender 300
+Estás hablando con alguien sobre el español.
+= You're talking with somebody about Spanish.
+> ¿Cuál es tu palabra favorita en español?
+= What's your favourite word in Spanish?
+< «Madrugada».
+= "Madrugada" (the small hours of the night).
++ La mía es «sobremesa».
+= Mine is "sobremesa" (staying at the table to talk after a meal).
+
+[la-estacion] fuera 300
+Estás en una calle que no conoces.
+= You're in a street you don't know.
+> Perdone, ¿cómo se va a la estación?
+= Excuse me, how do I get to the station?
+< Todo recto y luego a la derecha.
+= Straight on and then to the right.
+< Está a cinco minutos andando.
+= It's five minutes on foot.
++ Muchas gracias, muy amable.
+= Thank you very much, that's very kind.
+
+[has-visto-una-peli] casa 300
+Acabáis de ver una peli.
+= You've just watched a film together.
+> ¿Te ha gustado?
+= Did you like it?
+< Sí, mucho. ¿Y a ti?
+= Yes, a lot. And you?
+< Un poco larga, ¿no?
+= A bit long, don't you think?
++ A mí me ha encantado.
+= I loved it.
+
+[como-ha-ido-el-dia] solo 300
+Es de noche. Cuenta tu día en voz alta.
+= It's night. Tell the story of your day aloud.
+> Hoy he trabajado mucho y he comido bien.
+= Today I've worked a lot and eaten well.
++ Y he aprendido una palabra nueva.
+= And I've learned a new word.
+
+[un-mensaje-de-voz] fuera 300
+Manda un mensaje de voz en español.
+= Send a voice message in Spanish.
+> Hola, ¿cómo estás? Solo quería saludarte.
+= Hi, how are you? I just wanted to say hello.
+< ¡Qué sorpresa!
+= What a surprise!
+< ¡Qué bien hablas!
+= You speak so well!
++ Un beso. ¡Hablamos pronto!
+= Lots of love. Talk soon!

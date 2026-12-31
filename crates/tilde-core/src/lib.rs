@@ -78,6 +78,9 @@ pub fn all_badges() -> Vec<types::Badge> {
         ("sidecar-hour", "Multitarea", "Juega 1 hora en modo secundario"),
         ("return-trip", "De Vuelta", "Vuelve tras una semana fuera: sin culpa, solo progreso"),
         ("listener", "Oído Fino", "Acierta 200 rondas de escucha"),
+        ("first-mission", "En Voz Alta", "Di algo en español en la vida real"),
+        ("missions-10", "Con Mucha Labia", "Di diez cosas en español en la vida real"),
+        ("performer", "Artista", "Actúa en español delante de alguien"),
     ];
     defs.iter()
         .map(|(id, name, description)| types::Badge {

@@ -49,6 +49,13 @@ on two evidence-based ideas:
   Each says how many of its words you know. Tap a word for its meaning, or
   to add it to your words; see any sentence in English; have it read aloud;
   and answer three questions at the end. The first one is there, more follow.
+- **Missions** ("Vida real") — small things to say to somebody in real life,
+  from "¡Qué rico!" at the table to asking the way. Hear one, practise it,
+  say it when you feel like it, and keep a diary of what you said. Skip,
+  change or ignore any of them: nothing runs out and nothing is lost.
+- **Party pieces** — a toast, a joke, a very short scary story or a text of
+  your own, rehearsed line by line with less and less help until you can
+  perform it.
 - **Placement quiz** — ten questions, asked once, to mark the commonest
   words as known if you know them already. "No lo sé" beats guessing, and
   you can skip the quiz and start from zero.
