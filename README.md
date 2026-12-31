@@ -175,11 +175,13 @@ forms for telling which word an example shows (`english_forms.tsv`). Each file s
 how to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
-Svelte and TypeScript types. `scripts/check.sh` runs all three, plus a build
-of the UI, `cargo clippy` and a `rustfmt` check of the pipeline crate (the
-only crate formatted with it): run it before pushing. CI runs the same on
-every pull request and on `master`, and installs Tilde as a server in a
-bare Debian machine, which is `scripts/check.sh --server`.
+Svelte and TypeScript types. `npm run test:browser` plays Tilde in a real
+browser (once `npx playwright install chromium` has fetched one).
+`scripts/check.sh` runs all four, plus a build of the UI, `cargo clippy` and
+a `rustfmt` check of the pipeline crate (the only crate formatted with it):
+run it before pushing. CI runs the same on every pull request and on
+`master`, and installs Tilde as a server in a bare Debian machine, which is
+`scripts/check.sh --server`.
 
 To run Tilde in a browser from a home server, which then keeps itself up to
 date, see [docs/SERVER.md](docs/SERVER.md). From there a phone can install it

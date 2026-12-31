@@ -46,6 +46,10 @@ rust & b=$!
 bad=0
 wait $a || bad=1
 wait $b || bad=1
+# Tilde in a real browser, over the screens and the server that were just built
+if [ $bad = 0 ]; then
+  run "server" cargo build -p tilde-server && run "robot player" npm run test:browser || bad=1
+fi
 if [ "${1:-}" = --server ]; then run "as a server" deploy/test.sh || bad=1; fi
 [ $bad = 0 ] && echo "All checks passed." || echo "Some checks failed." >&2
 exit $bad
