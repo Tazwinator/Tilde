@@ -166,11 +166,11 @@ one file for each kind: English glosses and parts of speech
 that are or are not words of their own (`lemmas.txt`, `inflections.txt`),
 which spelling to teach (`spellings.tsv`), words whose count is really
 another word's (`uncounted.txt`), names and other junk to keep out
-(`exclude.txt`), genders (`genders.tsv`), the vulgar and regional flags
-(`vulgar.txt`, `not_regional.txt`), sentences, phrases and synonyms to leave
+(`exclude.txt`), genders (`genders.tsv`), the 18+ and regional flags
+(`registers.tsv`, `not_regional.txt`), sentences, phrases and synonyms to leave
 out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`), words that
-no sentence may have (`unfit.tsv`) and English forms for telling which word an
-example shows (`english_forms.tsv`). Each file starts with a comment that says
+make a sentence one for the 18+ sessions or for none (`unfit.tsv`) and English
+forms for telling which word an example shows (`english_forms.tsv`). Each file starts with a comment that says
 how to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
@@ -226,7 +226,7 @@ column, but nothing reads it yet, and most of the rest is built around
 Spanish:
 
 - the pipeline maps Wiktionary's Spanish conjugation tables onto the app's
-  tenses, and flags Latin-American and vulgar senses;
+  tenses, and flags Latin-American and rude words;
 - the subtitle tokenizer, its stopword list and the answer checking (ñ as
   its own letter, accent slips) are Spanish-specific;
 - the interface is written in Spanish, and the voice is Castilian.

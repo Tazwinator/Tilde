@@ -50,7 +50,7 @@ jobs:
         run: ./scripts/fetch-content-db.sh
 
       # The tests run against the real word data; the pipeline's own use
-      # fixtures, but for the one that looks for unfit sentences in it.
+      # fixtures, but for the one that looks for what isn't fit to show in it.
       - name: Rust tests
         run: cargo test --workspace
 

@@ -118,4 +118,4 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
 | --- | --- | --- | --- |
 | 2026-11-11 | 2026-10-30 | not noted | Built `content-db-c49f992f8158` |
 | 2026-12-30 | 2026-10-30, unchanged | 2026-12-18 | Rebuilt with everything the sources have: YouTube word counts, Tatoeba as of 2026-12-26, genders, pronunciation, synonyms and phrases |
-| 2026-12-31 | not looked at | not looked at | Rebuilt from the same sources, without 385 sexual, hateful or cruel example sentences |
+| 2026-12-31 | not looked at | not looked at | Rebuilt from the same sources, with the rude words, sentences and set phrases marked for the 18+ sessions, and without the example sentences that are only horrific |

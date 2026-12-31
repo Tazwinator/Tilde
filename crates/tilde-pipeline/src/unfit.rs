@@ -1,17 +1,20 @@
-//! What an example may not say: `curation/unfit.tsv` lists the words, Spanish
-//! and English, that keep a pair of sentences out of the database.
+//! What an example may say: `curation/unfit.tsv` lists the words, Spanish and
+//! English, that keep a pair of sentences out of the database, and those that
+//! make it one for the 18+ sessions.
 //!
 //! The sources are written by anybody, and nobody screens them for a course.
 //! So a pair is judged by its words before anything is picked from it, for a
-//! word or for a set phrase, and what the list can't tell by a word goes in
-//! `curation/bad_sentences.txt`.
+//! word or for a set phrase. What the words don't tell is listed whole, here
+//! or in `curation/bad_sentences.txt`.
 
 use crate::sentences::{english_tokens, sentence_key, tokens};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 use tilde_core::srt::strip_accents;
 
 /// A word, or several in a row; one that ends in `*` stands for every word
 /// that begins so.
+#[derive(Debug, PartialEq)]
 struct Term {
     text: String,
     words: Vec<String>,
@@ -51,18 +54,59 @@ impl Term {
     }
 }
 
+/// The terms of one kind.
+#[derive(Default)]
+struct Terms {
+    list: Vec<Term>,
+    /// How their first words begin. Nearly every text has none of these, and
+    /// every meaning in the dictionary is asked about.
+    starts: HashSet<String>,
+}
+
+fn start(word: &str) -> String {
+    word.chars().take(3).collect()
+}
+
+impl Terms {
+    fn push(&mut self, term: Term) {
+        self.starts.insert(start(&term.words[0]));
+        self.list.push(term);
+    }
+
+    fn find(&self, said: &[String]) -> Option<&Term> {
+        let may = said.iter().any(|word| self.starts.contains(&start(word)));
+        may.then(|| self.list.iter().find(|t| t.is_in(said)))?
+    }
+}
+
+/// What a pair, or a set phrase and its gloss, is fit for.
+#[derive(Debug, PartialEq)]
+pub enum Verdict<'a> {
+    /// Any session.
+    Plain,
+    /// The 18+ sessions.
+    Adult,
+    /// None, because of this term.
+    Out(&'a str),
+}
+
 #[derive(Default)]
 pub struct Unfit {
-    spanish: Vec<Term>,
-    english: Vec<Term>,
-    /// Swearing. In the English it is a fair translation of Spanish that
-    /// swears, and wrong for any other: "Cállate la boca" isn't "Shut the
-    /// fuck up".
-    spanish_swearing: Vec<Term>,
-    english_swearing: Vec<Term>,
-    /// Spanish sentences and phrases that were read and found fit to stay,
-    /// whatever words they have.
-    kept: HashSet<String>,
+    spanish_out: Terms,
+    english_out: Terms,
+    spanish_adult: Terms,
+    english_adult: Terms,
+    /// Swearing. In the English it is a fair translation of Spanish that is
+    /// rude, and wrong for any other: "Cállate la boca" isn't "Shut the fuck
+    /// up".
+    english_swearing: Terms,
+    /// English that is rude, but not enough for the 18+ sessions ("ass"), and
+    /// the Spanish that it is a fair translation of ("culo").
+    english_mild: Terms,
+    spanish_mild: Terms,
+    /// Spanish sentences and phrases that were read, whole, and whether they
+    /// are for the 18+ sessions: whatever words they have.
+    read: HashMap<String, bool>,
 }
 
 impl Unfit {
@@ -82,12 +126,18 @@ impl Unfit {
                 return Err(at("listed twice"));
             }
             let list = match kind {
-                "es" => &mut unfit.spanish,
-                "en" => &mut unfit.english,
-                "es swearing" => &mut unfit.spanish_swearing,
+                "es out" => &mut unfit.spanish_out,
+                "en out" => &mut unfit.english_out,
+                "es 18+" => &mut unfit.spanish_adult,
+                "en 18+" => &mut unfit.english_adult,
                 "en swearing" => &mut unfit.english_swearing,
-                "keep" => {
-                    unfit.kept.insert(sentence_key(term));
+                "en mild" => &mut unfit.english_mild,
+                "es mild" => &mut unfit.spanish_mild,
+                "keep" | "keep 18+" => {
+                    let adult = kind == "keep 18+";
+                    if unfit.read.insert(sentence_key(term), adult).is_some() {
+                        return Err(at("listed twice"));
+                    }
                     continue;
                 }
                 _ => return Err(at("unknown kind")),
@@ -97,25 +147,39 @@ impl Unfit {
         Ok(unfit)
     }
 
-    /// The term that rules this pair out, if one does.
-    pub fn term(&self, es: &str, en: &str) -> Option<&str> {
-        if self.kept.contains(&sentence_key(es)) {
-            return None;
+    /// What this pair is fit for. `rude`: the Spanish has a word that is only
+    /// taught in the 18+ sessions (see `Lemma::register`).
+    pub fn judge(&self, es: &str, en: &str, rude: bool) -> Verdict<'_> {
+        match self.read.get(&sentence_key(es)) {
+            Some(false) if !rude => return Verdict::Plain,
+            Some(_) => return Verdict::Adult,
+            None => {}
         }
         let es: Vec<String> = tokens(es).iter().map(|t| strip_accents(t)).collect();
         let en = english_tokens(en);
-        let find = |terms: &'_ [Term], said: &[String]| terms.iter().position(|t| t.is_in(said));
-        find(&self.spanish, &es)
-            .map(|i| &self.spanish[i])
-            .or_else(|| find(&self.english, &en).map(|i| &self.english[i]))
-            .or_else(|| {
-                let i = find(&self.english_swearing, &en)?;
-                match find(&self.spanish_swearing, &es) {
-                    Some(_) => None,
-                    None => Some(&self.english_swearing[i]),
-                }
-            })
-            .map(|term| term.text.as_str())
+        if let Some(term) = self
+            .spanish_out
+            .find(&es)
+            .or_else(|| self.english_out.find(&en))
+        {
+            return Verdict::Out(&term.text);
+        }
+        let rude = rude || self.spanish_adult.find(&es).is_some();
+        let swears = self.english_swearing.find(&en);
+        if let Some(term) = swears.or_else(|| self.english_mild.find(&en)) {
+            if !rude && self.spanish_mild.find(&es).is_none() {
+                return Verdict::Out(&term.text);
+            }
+        }
+        match rude || swears.is_some() || self.english_adult.find(&en).is_some() {
+            true => Verdict::Adult,
+            false => Verdict::Plain,
+        }
+    }
+
+    /// Whether this phrase was read, and is plain whatever its meaning says.
+    pub fn is_plain(&self, phrase: &str) -> bool {
+        self.read.get(&sentence_key(phrase)) == Some(&false)
     }
 
     /// The sentences and phrases to keep that are not among `present`: stale
@@ -123,8 +187,8 @@ impl Unfit {
     pub fn not_found<'a>(&self, present: impl Iterator<Item = &'a str>) -> Vec<&str> {
         let present: HashSet<String> = present.map(sentence_key).collect();
         let mut missing: Vec<&str> = self
-            .kept
-            .iter()
+            .read
+            .keys()
             .filter(|k| !present.contains(*k))
             .map(String::as_str)
             .collect();
@@ -133,52 +197,119 @@ impl Unfit {
     }
 }
 
+/// `curation/unfit.tsv`, the one a build uses.
+pub fn listed() -> &'static Unfit {
+    static LISTED: OnceLock<Unfit> = OnceLock::new();
+    LISTED.get_or_init(|| {
+        Unfit::parse(include_str!("../curation/unfit.tsv"))
+            .unwrap_or_else(|e| panic!("curation/unfit.tsv: {e}"))
+    })
+}
+
+/// Whether the English of a meaning is not for the normal sessions, whichever
+/// way it is put: "penis" as one of "pepino", which Wiktionary labels only as
+/// colloquial. "To complain, to whine, to bitch" has plain ways, and so has
+/// "rooster, cock".
+pub fn is_rude(gloss: &str) -> bool {
+    let unfit = listed();
+    let mut ways = (gloss.split([',', ';']).map(english_tokens)).filter(|way| !way.is_empty());
+    let rude = |way: Vec<String>| {
+        [
+            &unfit.english_out,
+            &unfit.english_adult,
+            &unfit.english_swearing,
+        ]
+        .into_iter()
+        .any(|terms| terms.find(&way).is_some())
+    };
+    ways.next().is_some_and(&rude) && ways.all(rude)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use Verdict::{Adult, Out, Plain};
 
-    const LIST: &str = "# comment\n\nen\tkilled himself\nen\tsex\nes\tpezon*\n\
-        en swearing\tfuck*\nes swearing\tjod*\nkeep\tEl sexo débil.\nkeep\tdel mismo sexo\n";
+    const LIST: &str = "# comment\n\nen out\tkilled himself\nes out\tviol*\nen 18+\tsex\n\
+        es 18+\tpezon*\nen swearing\tfuck*\nen mild\tass\nes mild\tcul*\n\
+        keep\tEl sexo débil.\nkeep\tdel mismo sexo\nkeep 18+\tSe mató de risa.\n";
 
     #[test]
-    fn a_word_in_either_language_rules_a_pair_out() {
+    fn a_word_in_either_language_decides_what_a_pair_is_fit_for() {
         let unfit = Unfit::parse(LIST).unwrap();
-        assert_eq!(unfit.term("Le vi los pezones.", "I saw."), Some("pezon*"));
-        assert_eq!(unfit.term("Un pezón.", "One."), Some("pezon*"));
-        assert_eq!(unfit.term("Es SEXO.", "It's Sex!"), Some("sex"));
-        assert_eq!(unfit.term("Eso.", "The sex's fine."), Some("sex"));
+        let judge = |es, en| unfit.judge(es, en, false);
+        assert_eq!(judge("Son seis.", "There are six."), Plain);
+        assert_eq!(judge("Le vi los pezones.", "I saw."), Adult);
+        assert_eq!(judge("Un pezón.", "One."), Adult);
+        assert_eq!(judge("Es SEXO.", "It's Sex!"), Adult);
+        assert_eq!(judge("Eso.", "The sex's fine."), Adult);
+        // what is for no session stays that beside a word for the 18+ ones
+        assert_eq!(judge("La violó.", "It wasn't sex."), Out("viol*"));
         // the words of a term come in a row, and whole unless it ends in *
         let himself = "He killed himself.";
-        assert_eq!(unfit.term("Se mató.", himself), Some("killed himself"));
-        assert_eq!(unfit.term("Lo mató.", "He killed it himself."), None);
-        assert_eq!(unfit.term("Vive en Sussex.", "He lives in Sussex."), None);
-        assert_eq!(unfit.term("Son seis.", "They are sextuplets."), None);
+        assert_eq!(judge("Se mató.", himself), Out("killed himself"));
+        assert_eq!(judge("Lo mató.", "He killed it himself."), Plain);
+        assert_eq!(judge("Vive en Sussex.", "He lives in Sussex."), Plain);
+        assert_eq!(judge("Son seis.", "They are sextuplets."), Plain);
     }
 
     #[test]
     fn english_swears_only_where_the_spanish_does() {
         let unfit = Unfit::parse(LIST).unwrap();
         let swears = "Shut the fuck up!";
-        assert_eq!(unfit.term("¡Cállate la boca!", swears), Some("fuck*"));
-        assert_eq!(unfit.term("¡Cállate, joder!", swears), None);
-        assert_eq!(unfit.term("¡Cállate, joder!", "Shut up!"), None);
-        // which excuses nothing else
-        assert_eq!(unfit.term("Jodido sexo.", "Fucking sex."), Some("sex"));
+        assert_eq!(unfit.judge("¡Cállate!", swears, false), Out("fuck*"));
+        assert_eq!(unfit.judge("¡Cállate, joder!", swears, true), Adult);
+        // a rude word makes the pair one for the 18+ sessions by itself
+        assert_eq!(unfit.judge("¡Cállate, joder!", "Shut up!", true), Adult);
+        // Spanish that is only cheeky excuses both kinds of English, and one
+        // of them leaves the pair a plain one
+        let ass = "What an ass!";
+        assert_eq!(unfit.judge("¡Qué burro!", ass, false), Out("ass"));
+        assert_eq!(unfit.judge("¡Qué culo!", ass, false), Plain);
+        assert_eq!(unfit.judge("¡Qué culo!", swears, false), Adult);
+        // but nothing excuses what is for no session
+        let himself = "He fucking killed himself.";
+        assert_eq!(
+            unfit.judge("Se mató, joder.", himself, true),
+            Out("killed himself")
+        );
     }
 
     #[test]
-    fn what_was_read_and_found_fit_stays() {
+    fn what_was_read_is_what_its_reader_said() {
         let unfit = Unfit::parse(LIST).unwrap();
-        assert_eq!(unfit.term(" el sexo débil. ", "The weaker sex."), None);
-        assert_eq!(unfit.term("del mismo sexo", "same-sex"), None);
+        let judge = |es, en| unfit.judge(es, en, false);
+        assert_eq!(judge(" el sexo débil. ", "The weaker sex."), Plain);
+        assert_eq!(judge("del mismo sexo", "same-sex"), Plain);
+        assert_eq!(judge("Se mató de risa.", "He killed himself."), Adult);
+        // a normal session has no example of a rude word, whoever read it
+        assert_eq!(unfit.judge("El sexo débil.", "", true), Adult);
         // the whole of it, not anything that has it
-        assert!(unfit
-            .term("Son del mismo sexo.", "They are of the same sex.")
-            .is_some());
         assert_eq!(
-            unfit.not_found(["El sexo débil.", "Otra."].into_iter()),
+            judge("Son del mismo sexo.", "They are of the same sex."),
+            Adult
+        );
+        assert!(unfit.is_plain("del mismo sexo"));
+        assert!(!unfit.is_plain("Se mató de risa.") && !unfit.is_plain("del sexo"));
+        assert_eq!(
+            unfit.not_found(["El sexo débil.", "Se mató de risa.", "Otra."].into_iter()),
             ["del mismo sexo"]
         );
+    }
+
+    #[test]
+    fn a_meaning_is_rude_when_it_has_no_plain_way_to_say_it() {
+        for rude in ["penis", "whore, slut", "shit; to fuck", "to have sex"] {
+            assert!(is_rude(rude), "{rude}");
+        }
+        for plain in [
+            "",
+            "rooster, cock",
+            "to complain, to whine, to bitch",
+            "dog",
+        ] {
+            assert!(!is_rude(plain), "{plain}");
+        }
     }
 
     #[test]
@@ -186,16 +317,19 @@ mod tests {
         for bad in [
             "sex",
             "en sex",
-            "eng\tsex",
-            "en\t",
-            "en\tSex",
-            "en\tsex ",
-            "en\t*",
-            "en\tse*",
-            "en\tse*x",
-            "en\tsex\tnote",
-            "es\tpezón",
-            "en\tsex\nen\tsex",
+            "en\tsex",
+            "en 18\tsex",
+            "en out\t",
+            "en out\tSex",
+            "en out\tsex ",
+            "en out\t*",
+            "en out\tse*",
+            "en out\tse*x",
+            "en out\tsex\tnote",
+            "es out\tpezón",
+            "en out\tsex\nen out\tsex",
+            // read twice, and not the same way
+            "keep\tUno.\nkeep 18+\tuno.",
         ] {
             assert!(Unfit::parse(bad).is_err(), "accepted {bad:?}");
         }

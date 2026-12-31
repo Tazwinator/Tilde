@@ -1,0 +1,109 @@
+# How rude a word is, where Wiktionary's labels don't tell. One word per line:
+# word<TAB>register.
+#   vulgar  a word for the 18+ sessions: strong swearing, and words for sex
+#   slur    the same, and it insults people for what they are; the app says so
+#   plain   a word for the normal sessions, though Wiktionary or its English
+#           gives it a rude label: what people in Spain say in front of anybody
+#           ("culo"), the body, and sex as a plain subject
+# No word is left out for being rude. Without a row a word is "vulgar" when
+# every sense we could teach has such a label, or has an English word that
+# unfit.tsv lists as 18+. That misses the words whose rude sense is the one
+# everybody means although there is an innocent one ("polla" is also a pullet).
+# An everyday word with a rude sense among others (huevo, leche, coger) needs
+# no row: that sense is not taught.
+
+# swearing
+puto	vulgar
+coño	vulgar
+follar	vulgar
+carajo	vulgar
+cabrón	vulgar
+polla	vulgar
+jodidamente	vulgar
+hostia	vulgar
+verga	vulgar
+vergas	vulgar
+pendejo	vulgar
+huevón	vulgar
+chocho	vulgar
+folla	vulgar
+cagarla	vulgar
+mamón	vulgar
+pajero	vulgar
+putada	vulgar
+pinche	vulgar
+
+# sex
+mamada	vulgar
+orgasmo	vulgar
+masturbar	vulgar
+masturbación	vulgar
+cachondo	vulgar
+orgía	vulgar
+anal	vulgar
+coito	vulgar
+semen	vulgar
+erección	vulgar
+porno	vulgar
+pornografía	vulgar
+pornográfico	vulgar
+vibrador	vulgar
+
+# insults to people for what they are
+maricón	slur
+marica	slur
+nenaza	slur
+negrata	slur
+subnormal	slur
+retardado	slur
+zorra	slur
+golfa	slur
+fulana	slur
+furcia	slur
+mujerzuela	slur
+
+# mild
+culo	plain
+teta	plain
+capullo	plain
+imbécil	plain
+mear	plain
+meada	plain
+peer	plain
+cagón	plain
+leches	plain
+porras	plain
+puñetero	plain
+
+# the body, and sex as a plain subject
+sexo	plain
+sexual	plain
+sexualidad	plain
+sexualmente	plain
+pene	plain
+vagina	plain
+vaginal	plain
+clítoris	plain
+genital	plain
+pezón	plain
+burdel	plain
+prostíbulo	plain
+fetiche	plain
+libido	plain
+circuncisión	plain
+excitar	plain
+
+# not rude at all
+cubana	plain
+suicida	plain
+suicidio	plain
+suicidar	plain
+incesto	plain
+violador	plain
+pedófilo	plain
+violación	plain
+violar	plain
+varón	plain
+decapitar	plain
+rapidito	plain
+bichito	plain

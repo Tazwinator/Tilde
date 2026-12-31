@@ -188,10 +188,7 @@ fn main() {
     // sentences judged wrong or misleading, never to be an example, and the
     // words that no example may have
     let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
-    let unfit = or_exit(
-        unfit::Unfit::parse(include_str!("../curation/unfit.tsv"))
-            .map_err(|e| format!("curation/unfit.tsv: {e}")),
-    );
+    let unfit = unfit::listed();
 
     println!("[1/5] sources");
     let pins = match args.refresh {
@@ -262,11 +259,12 @@ fn main() {
         .filter(|w| w.region.is_some())
         .map(|w| w.lemma.as_str())
         .collect();
-    let vulgar: Vec<&str> = words
-        .iter()
-        .filter(|w| w.register.is_some())
-        .map(|w| w.lemma.as_str())
-        .collect();
+    let of_register = |register: &str| -> Vec<&str> {
+        (words.iter())
+            .filter(|w| w.register == Some(register))
+            .map(|w| w.lemma.as_str())
+            .collect()
+    };
     println!(
         "  words: {}  verbs with tables: {verbs}  Spanish definitions: {defined}",
         words.len()
@@ -291,16 +289,11 @@ fn main() {
         latam.len(),
         latam.iter().take(30).copied().collect::<Vec<_>>().join(" ")
     );
-    println!(
-        "  vulgar ({}): {}",
-        vulgar.len(),
-        vulgar
-            .iter()
-            .take(30)
-            .copied()
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    // all of them: they are only taught in the 18+ sessions
+    for register in ["vulgar", "slur"] {
+        let marked = of_register(register);
+        println!("  {register} ({}): {}", marked.len(), marked.join(" "));
+    }
 
     println!("[5/5] example sentences and phrases");
     let mut pairs: Vec<sentences::Pair> = std::mem::take(&mut details.examples)
@@ -313,6 +306,7 @@ fn main() {
                 reference: word,
                 author: String::new(),
             },
+            adult: false,
         })
         .collect();
     pairs.extend(tatoeba);
@@ -331,20 +325,6 @@ fn main() {
     for line in &idle {
         println!("    in no source (curation/unfit.tsv, keep): {line}");
     }
-    let (left_out, cost) = sentences::take_unfit(&mut pairs, &blocked, &unfit);
-    let mut terms: Vec<(&String, &usize)> = cost.iter().collect();
-    terms.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-    println!(
-        "  pairs left out for a word in curation/unfit.tsv: {}",
-        cost.values().sum::<usize>()
-    );
-    for row in terms.chunks(10) {
-        let row: Vec<String> = row.iter().map(|(term, n)| format!("{term} {n}")).collect();
-        println!("    {}", row.join(", "));
-    }
-    details
-        .phrases
-        .retain(|p| unfit.term(&p.text, &p.gloss).is_none());
     let word_ids = registry.assign(words.iter().map(|w| w.lemma.as_str()));
     let linker = sentences::Linker::new(
         words
@@ -358,18 +338,38 @@ fn main() {
                 voseo: &w.voseo,
                 verb: w.pos == "verb",
                 untaught: w.register.is_some() || w.region.is_some(),
+                rude: w.register.is_some(),
             }),
         english,
     );
+    let (left_out, cost) = sentences::take_unfit(&mut pairs, &blocked, unfit, &linker);
+    let mut terms: Vec<(&String, &usize)> = cost.iter().collect();
+    terms.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!(
+        "  pairs left out for a word in curation/unfit.tsv: {}",
+        cost.values().sum::<usize>()
+    );
+    for row in terms.chunks(10) {
+        let row: Vec<String> = row.iter().map(|(term, n)| format!("{term} {n}")).collect();
+        println!("    {}", row.join(", "));
+    }
+    details.phrases.retain_mut(|p| {
+        let en = sentences::english_tokens(&p.gloss);
+        let rude = linker.rude(&sentences::tokens(&p.text), &en);
+        let verdict = unfit.judge(&p.text, &p.gloss, rude);
+        p.adult = verdict == unfit::Verdict::Adult || p.adult && !unfit.is_plain(&p.text);
+        !matches!(verdict, unfit::Verdict::Out(_))
+    });
     let picked = sentences::pick(&pairs, &linker);
     let with_examples: HashSet<i64> = picked
         .iter()
         .flat_map(|p| p.links.iter().map(|l| l.word_id))
         .collect();
     println!(
-        "  {} of {} pairs picked; {} words have examples",
+        "  {} of {} pairs picked, {} of them for the 18+ sessions; {} words have examples",
         picked.len(),
         pairs.len(),
+        picked.iter().filter(|p| p.adult).count(),
         with_examples.len()
     );
     let mut voseo: HashMap<String, usize> = HashMap::new();
@@ -441,9 +441,13 @@ fn main() {
         synonyms.len()
     );
     println!(
-        "  phrases: {} of {}",
+        "  phrases: {} of {}; for the 18+ sessions: {}",
         kept_phrases.len(),
-        details.phrases.len()
+        details.phrases.len(),
+        (kept_phrases.iter().filter(|p| p.adult))
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
 
     let sha = |s: &sources::Source| pins.files[s.file].0.clone();
@@ -539,36 +543,83 @@ mod tests {
     /// was added to them, or by a pipeline that no longer heeds them, isn't
     /// fit to be pinned. Only this test needs scripts/fetch-content-db.sh.
     #[test]
-    fn the_database_has_no_unfit_example() {
+    fn the_database_keeps_to_the_lists_of_what_is_fit_to_show() {
+        use unfit::Verdict;
         let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
-        let unfit = unfit::Unfit::parse(include_str!("../curation/unfit.tsv")).unwrap();
+        let blocked = |es: &str| blocked.contains(&sentences::sentence_key(es));
+        let unfit = unfit::listed();
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
         let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
         let conn = rusqlite::Connection::open_with_flags(path, flags).unwrap();
-        let mut query = conn
-            .prepare(
-                "SELECT es, en FROM sentences
-                 UNION ALL SELECT example_es, example_en FROM phrases
-                 UNION ALL SELECT es, gloss_en FROM phrases",
-            )
-            .unwrap();
-        let pairs: Vec<(String, String)> = query
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
-        assert!(pairs.len() > 50_000, "only {} pairs", pairs.len());
-        let found: Vec<_> = pairs
-            .iter()
-            .filter(|(es, en)| {
-                blocked.contains(&sentences::sentence_key(es)) || unfit.term(es, en).is_some()
-            })
-            .collect();
+        type Row = (String, String, Option<String>, bool);
+        let rows = |sql: &str| -> Vec<Row> {
+            let mut query = conn.prepare(sql).unwrap();
+            let rows = query
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap();
+            rows.collect::<Result<_, _>>().unwrap()
+        };
+        let mut wrong: Vec<String> = Vec::new();
+
+        // a word is for the 18+ sessions when registers.tsv says so, and none
+        // that isn't has a rude meaning, unless it was judged plain
+        let registers = lexicon::curated_registers();
+        for (word, gloss, register, _) in
+            rows("SELECT lemma, IFNULL(gloss_en, ''), register, 0 FROM words")
+        {
+            let fine = match registers.get(word.as_str()) {
+                Some(curated) => register.as_deref() == *curated,
+                None => register.is_some() || !unfit::is_rude(&gloss),
+            };
+            if !fine {
+                wrong.push(format!("word: {word} = {gloss} ({register:?})"));
+            }
+        }
+
+        // a sentence is for them when its words say so, those of either language
+        let sentences = rows(
+            "SELECT es, en, register, EXISTS(
+               SELECT 1 FROM sentence_links JOIN words ON words.id = word_id
+               WHERE sentence_id = sentences.id AND words.register IS NOT NULL)
+             FROM sentences",
+        );
+        assert!(sentences.len() > 50_000, "only {}", sentences.len());
+        for (es, en, register, rude) in &sentences {
+            let fine = match unfit.judge(es, en, *rude) {
+                Verdict::Plain => register.is_none(),
+                Verdict::Adult => register.as_deref() == Some("vulgar"),
+                Verdict::Out(_) => false,
+            };
+            if !fine || blocked(es) {
+                wrong.push(format!("sentence: {es} = {en} ({register:?})"));
+            }
+        }
+
+        // and so is a phrase, or when Wiktionary says so. One that isn't has
+        // nothing about it that is
+        for (text, texts) in [
+            ("es", "es, gloss_en"),
+            ("example_es", "example_es, example_en"),
+        ] {
+            for (es, en, register, rude) in rows(&format!(
+                "SELECT {texts}, register, EXISTS(
+                   SELECT 1 FROM phrase_words JOIN words ON words.id = word_id
+                   WHERE phrase_id = phrases.id AND words.register IS NOT NULL)
+                 FROM phrases"
+            )) {
+                let verdict = unfit.judge(&es, &en, rude);
+                let fine = verdict == Verdict::Plain
+                    || verdict == Verdict::Adult && register.as_deref() == Some("vulgar");
+                if !fine || blocked(&es) {
+                    wrong.push(format!("phrase, {text}: {es} = {en} ({register:?})"));
+                }
+            }
+        }
         assert!(
-            found.is_empty(),
-            "{} pairs to rebuild without: {found:#?}",
-            found.len()
+            wrong.is_empty(),
+            "{} to mend and rebuild: {wrong:#?}",
+            wrong.len()
         );
     }
 }

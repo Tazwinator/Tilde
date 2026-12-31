@@ -9,6 +9,9 @@ use std::collections::{HashMap, HashSet};
 const MIN_USES: usize = 3;
 /// ...and in this share of them the English says what its gloss says. "La
 /// vida" is all over the sentences, but hardly ever "the game (prostitution)".
+///
+/// Neither goes for a rude one. They are few, and what is said with them is
+/// translated freely: one good example is enough.
 const MIN_SHOWN: f32 = 0.15;
 
 pub struct Kept {
@@ -18,6 +21,8 @@ pub struct Kept {
     pub uses: usize,
     /// Ids of the words whose card lists it.
     pub word_ids: Vec<i64>,
+    /// Only for the 18+ sessions.
+    pub adult: bool,
 }
 
 /// Parts of speech that say nothing about a phrase: "de repente" is no phrase
@@ -136,9 +141,11 @@ pub fn pick(
                 continue;
             }
             f.shown += 1;
+            let adult = all[i].adult;
             if fit
+                && (adult || !pair.adult)
                 && SHOWN.contains(&pair.es.chars().count())
-                && !linker.unsuitable(&toks)
+                && (adult || !linker.unsuitable(&toks))
                 && linker.voseo(&toks).is_none()
                 && f.example.is_none_or(|(held_part, held)| {
                     (part, length(pair)) < (held_part, length(held))
@@ -152,7 +159,9 @@ pub fn pick(
     let by_id: HashMap<i64, &Lemma> = ids.iter().copied().zip(words).collect();
     let mut kept: Vec<Kept> = found
         .into_iter()
-        .filter(|(_, f)| f.uses >= MIN_USES && f.shown as f32 >= MIN_SHOWN * f.uses as f32)
+        .filter(|(i, f)| {
+            all[*i].adult || f.uses >= MIN_USES && f.shown as f32 >= MIN_SHOWN * f.uses as f32
+        })
         .filter_map(|(i, f)| {
             let phrase = &all[i];
             let (_, example) = f.example?;
@@ -167,7 +176,7 @@ pub fn pick(
                     by_id.get(id).is_some_and(|w| {
                         !FUNCTION.contains(&w.pos.as_str())
                             && w.region.is_none()
-                            && w.register.is_none()
+                            && (w.register.is_none() || phrase.adult)
                     })
                 })
                 .collect();
@@ -179,6 +188,7 @@ pub fn pick(
                 example: (example.es.clone(), example.en.clone()),
                 uses: f.uses,
                 word_ids,
+                adult: phrase.adult,
             })
         })
         .collect();
@@ -217,14 +227,17 @@ mod tests {
         left_out: &[(&str, &str)],
         blocked: &[&str],
     ) -> Vec<Kept> {
+        let mut rude = lemma("cojones", "noun", "balls", &[]);
+        rude.register = Some("vulgar");
         let words = [
+            rude,
             lemma("echar", "verb", "to throw", &["echo", "echa"]),
             lemma("menos", "adv", "less", &[]),
             lemma("vez", "noun", "time, occasion", &["veces"]),
             lemma("de", "prep", "of", &[]),
             lemma("una", "article", "a", &[]),
         ];
-        let ids = [1, 2, 3, 4, 5];
+        let ids = [6, 1, 2, 3, 4, 5];
         let linker = Linker::new(
             words.iter().zip(ids).map(|(w, id)| LinkWord {
                 id,
@@ -233,7 +246,8 @@ mod tests {
                 forms: &w.forms,
                 voseo: &w.voseo,
                 verb: w.pos == "verb",
-                untaught: false,
+                untaught: w.register.is_some(),
+                rude: w.register.is_some(),
             }),
             English::parse("miss\tmissed").unwrap(),
         );
@@ -243,12 +257,14 @@ mod tests {
                 text: text.to_string(),
                 pos: pos.to_string(),
                 gloss: gloss.to_string(),
+                adult: text.contains("cojones"),
             })
             .collect();
         let pairs = |sentences: &[(&str, &str)]| -> Vec<Pair> {
             let pair = |(es, en): &(&str, &str)| Pair {
                 es: es.to_string(),
                 en: en.to_string(),
+                adult: es.contains("cojones") || en.contains("naked"),
                 ..Pair::default()
             };
             sentences.iter().map(pair).collect()
@@ -298,6 +314,30 @@ mod tests {
         assert_eq!((kept[0].example.0.as_str(), kept[0].uses), (MISS[0].0, 3));
         // nothing left to show it with
         assert!(picked(&phrase, &[], &MISS, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_plain_phrase_has_no_example_from_the_adult_sessions() {
+        let phrase = [("echar de menos", "verb", "to miss (someone)")];
+        let naked = ("Echo de menos a mi ex.", "I miss my ex naked.");
+        let kept = picked(&phrase, &[naked, MISS[0], MISS[2]], &[], &[]);
+        assert_eq!((kept[0].example.0.as_str(), kept[0].uses), (MISS[0].0, 3));
+        assert!(!kept[0].adult);
+        assert!(picked(&phrase, &[naked; 3], &[], &[]).is_empty());
+    }
+
+    #[test]
+    fn one_good_example_is_enough_for_a_rude_phrase() {
+        let phrase = [("de cojones", "adv", "fucking great")];
+        let great = ("Es un tío de cojones.", "He's a fucking great guy.");
+        let kept = picked(&phrase, &[great], &[], &[]);
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].adult);
+        // on the card of the rude word too
+        assert_eq!(kept[0].word_ids, [6]);
+        // whose English has to say it all the same
+        let not_said = [("Es un tío de cojones.", "He's all right.")];
+        assert!(picked(&phrase, &not_said, &[], &[]).is_empty());
     }
 
     #[test]

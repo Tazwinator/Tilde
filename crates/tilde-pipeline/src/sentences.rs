@@ -1,7 +1,7 @@
 //! Example sentences: Spanish with its English, linked to the words they contain.
 
 use crate::lexicon::excluded;
-use crate::unfit::Unfit;
+use crate::unfit::{Unfit, Verdict};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use tilde_core::srt::strip_accents;
@@ -30,6 +30,8 @@ pub struct Pair {
     pub es: String,
     pub en: String,
     pub credit: Credit,
+    /// Only for the 18+ sessions: see `take_unfit`.
+    pub adult: bool,
 }
 
 /// The snapshot `sources::tatoeba_pairs` makes: Spanish id, text and author,
@@ -47,6 +49,7 @@ pub fn load_tatoeba(text: impl BufRead) -> Vec<Pair> {
                     // "\N" is a sentence nobody has claimed
                     author: author.trim_start_matches("\\N").to_string(),
                 },
+                adult: false,
             }),
             _ => None,
         })
@@ -383,9 +386,11 @@ pub struct LinkWord<'a> {
     /// Those of `forms` that are only *vos* forms (see `Lemma::voseo`).
     pub voseo: &'a [String],
     pub verb: bool,
-    /// Never taught: flagged vulgar, or as used only outside Spain (see
+    /// Not for the normal sessions: rude, or used only outside Spain (see
     /// `Lemma::register` and `Lemma::region`).
     pub untaught: bool,
+    /// Taught in the 18+ sessions: flagged vulgar or a slur.
+    pub rude: bool,
 }
 
 struct Known {
@@ -416,8 +421,10 @@ pub struct Linker {
     vos_exact: HashSet<String>,
     vos_loose: HashSet<String>,
     words: HashMap<i64, Known>,
-    /// The words that are never taught.
+    /// The words that the normal sessions don't teach, and those of them that
+    /// the 18+ ones do.
     untaught: HashSet<i64>,
+    rude: HashSet<i64>,
     english: English,
 }
 
@@ -428,12 +435,16 @@ impl Linker {
         let mut loose: HashMap<String, Vec<i64>> = HashMap::new();
         let mut known: HashMap<i64, Known> = HashMap::new();
         let mut untaught: HashSet<i64> = HashSet::new();
+        let mut rude: HashSet<i64> = HashSet::new();
         // keys with a vos reading, and keys with any other reading
         let mut vos: [HashSet<String>; 2] = Default::default();
         let mut plain: [HashSet<String>; 2] = Default::default();
         for (i, w) in words.into_iter().enumerate() {
             if w.untaught {
                 untaught.insert(w.id);
+            }
+            if w.rude {
+                rude.insert(w.id);
             }
             let headword = w.lemma.to_lowercase();
             known.insert(
@@ -488,6 +499,7 @@ impl Linker {
             vos_loose: &vos_loose - &plain_loose,
             words: known,
             untaught,
+            rude,
             english,
         }
     }
@@ -516,9 +528,18 @@ impl Linker {
         self.candidates(token).0
     }
 
-    /// Whether one of `tokens` can only be a word that is never taught: a
-    /// vulgar one, or one that Spain doesn't use. Such a sentence is a poor
-    /// example of the other words in it.
+    /// Whether one of `tokens` is an example of a rude word.
+    pub fn rude(&self, tokens: &[String], en: &[String]) -> bool {
+        (0..tokens.len()).any(|i| {
+            // most tokens can't be one, and this is quicker to ask
+            (self.lookup(&tokens[i]).iter()).any(|id| self.rude.contains(id))
+                && (self.link_in(tokens, i, en).iter()).any(|id| self.rude.contains(id))
+        })
+    }
+
+    /// Whether one of `tokens` can only be a word that the normal sessions
+    /// don't teach: a rude one, or one that Spain doesn't use. Such a sentence
+    /// is a poor example of the other words in it.
     pub fn unsuitable(&self, tokens: &[String]) -> bool {
         tokens.iter().any(|t| {
             let readings = self.lookup(t);
@@ -654,6 +675,7 @@ pub struct Picked {
     /// One per word, ordered by word id.
     pub links: Vec<Link>,
     pub credit: Credit,
+    pub adult: bool,
 }
 
 /// Reads `curation/bad_sentences.txt`: one Spanish sentence per line, `#`
@@ -671,23 +693,37 @@ pub fn sentence_key(es: &str) -> String {
     es.trim().to_lowercase()
 }
 
-/// Takes out of `pairs` those that may not be an example of anything, neither a
-/// word nor a set phrase: the ones in `blocked` (see `blocklist`), and the ones
-/// with a word they shouldn't have. Returns them, and how many pairs each such
-/// word cost.
+/// Judges every pair (see `unfit`). Those that are fit for the 18+ sessions
+/// only are marked, and those that may not be an example of anything are taken
+/// out of `pairs`: the ones in `blocked` (see `blocklist`), and the ones with a
+/// word they shouldn't have. Returns them, and how many pairs each such word
+/// cost.
 pub fn take_unfit(
     pairs: &mut Vec<Pair>,
     blocked: &HashSet<String>,
     unfit: &Unfit,
+    linker: &Linker,
 ) -> (Vec<Pair>, HashMap<String, usize>) {
     let mut cost: HashMap<String, usize> = HashMap::new();
-    let (out, fit) = std::mem::take(pairs).into_iter().partition(|pair| {
-        let term = unfit.term(&pair.es, &pair.en);
-        if let Some(term) = term {
-            *cost.entry(term.to_string()).or_default() += 1;
+    let mut out: Vec<Pair> = Vec::new();
+    let mut fit: Vec<Pair> = Vec::with_capacity(pairs.len());
+    for mut pair in std::mem::take(pairs) {
+        if blocked.contains(&sentence_key(&pair.es)) {
+            out.push(pair);
+            continue;
         }
-        term.is_some() || blocked.contains(&sentence_key(&pair.es))
-    });
+        let en = english_tokens(&pair.en);
+        match unfit.judge(&pair.es, &pair.en, linker.rude(&tokens(&pair.es), &en)) {
+            Verdict::Out(term) => {
+                *cost.entry(term.to_string()).or_default() += 1;
+                out.push(pair);
+            }
+            verdict => {
+                pair.adult = verdict == Verdict::Adult;
+                fit.push(pair);
+            }
+        }
+    }
     *pairs = fit;
     (out, cost)
 }
@@ -752,18 +788,20 @@ fn level(rank: usize) -> u32 {
 ///
 /// `pairs` are those that `take_unfit` left. Sentences written with *vos*
 /// forms are never picked, nor any the app would not show for its length. A
-/// sentence with a word that is never taught (a vulgar one, or one used only
-/// outside Spain) comes after all the others: it is picked only for words
-/// still short of examples, and the app, which shows a word's examples in
-/// this order, shows it last.
+/// sentence with a word that Spain doesn't use comes after all the others: it
+/// is picked only for words still short of examples, and the app, which shows
+/// a word's examples in this order, shows it last.
+///
+/// Those for the 18+ sessions are few, so all of them are picked, and they
+/// take no other sentence's place: no other session shows them.
 pub fn pick(pairs: &[Pair], linker: &Linker) -> Vec<Picked> {
     struct Candidate<'a> {
         pair: &'a Pair,
         links: Vec<Link>,
-        /// Smallest first: with an untaught word; one of Wiktionary's, which
-        /// are written to show a turn of phrase; words the dictionary lacks;
-        /// the level of its rarest word; its length.
-        order: (bool, bool, u32, u32, usize),
+        /// Smallest first: for the 18+ sessions; with an untaught word; one of
+        /// Wiktionary's, which are written to show a turn of phrase; words the
+        /// dictionary lacks; the level of its rarest word; its length.
+        order: (bool, bool, bool, u32, u32, usize),
         picked: bool,
     }
     let mut seen: HashSet<String> = HashSet::new();
@@ -819,13 +857,14 @@ pub fn pick(pairs: &[Pair], linker: &Linker) -> Vec<Picked> {
                 pair,
                 links,
                 order: (
+                    pair.adult,
                     linker.unsuitable(&toks),
                     pair.credit.source == "wiktionary",
                     ((1.0 - coverage) * 100.0) as u32,
                     level(rarest),
                     toks.len(),
                 ),
-                picked: false,
+                picked: pair.adult,
             });
         }
     }
@@ -855,6 +894,7 @@ pub fn pick(pairs: &[Pair], linker: &Linker) -> Vec<Picked> {
             en: c.pair.en.clone(),
             links: c.links,
             credit: c.pair.credit.clone(),
+            adult: c.pair.adult,
         })
         .collect()
 }
@@ -870,6 +910,7 @@ mod tests {
         forms: Vec<(String, String)>,
         voseo: Vec<String>,
         untaught: bool,
+        rude: bool,
     }
 
     /// A word with its own row and the given (form, tag) rows.
@@ -883,6 +924,16 @@ mod tests {
             forms: all,
             voseo: Vec::new(),
             untaught: false,
+            rude: false,
+        }
+    }
+
+    /// A word for the 18+ sessions.
+    fn rude(id: i64, lemma: &'static str, gloss: &'static str, forms: &[(&str, &str)]) -> Word {
+        Word {
+            untaught: true,
+            rude: true,
+            ..word(id, lemma, gloss, forms)
         }
     }
 
@@ -916,6 +967,7 @@ mod tests {
                 voseo: &w.voseo,
                 verb: w.gloss.starts_with("to "),
                 untaught: w.untaught,
+                rude: w.rude,
             }),
             english(),
         )
@@ -1572,7 +1624,7 @@ mod tests {
         assert_eq!(pick(&pairs, &linker).len(), 2);
         assert!(not_found(&blocked, &pairs).is_empty());
 
-        let (out, cost) = take_unfit(&mut pairs, &blocked, &Unfit::default());
+        let (out, cost) = take_unfit(&mut pairs, &blocked, &Unfit::default(), &linker);
         assert_eq!((out.len(), cost.len()), (2, 0));
         let picked = pick(&pairs, &linker);
         assert_eq!(picked.len(), 1);
@@ -1581,27 +1633,91 @@ mod tests {
     }
 
     #[test]
-    fn a_pair_with_a_word_it_should_not_have_is_taken_out() {
-        let unfit = Unfit::parse("en\tnaked\nes\tdesnud*\n").unwrap();
+    fn a_pair_is_marked_or_taken_out_by_its_words() {
+        let unfit = Unfit::parse("en out\tstabbed\nes out\tapuñal*\nen 18+\tnaked\n").unwrap();
+        let linker = linker(&[
+            word(1, "perro", "dog", &[]),
+            rude(2, "perra", "bitch", &[]),
+            rude(3, "cagar", "to shit", &[("cago", "presente|yo")]),
+        ]);
         let mut pairs = vec![
-            pair("Bailaron desnudos.", "They danced with nothing on."),
+            pair("Lo apuñalaron.", "They stuck a knife in him."),
+            pair("Lo mataron en la playa.", "They stabbed him on the beach."),
+            pair("Lo mataron en la playa.", "They killed him on the beach."),
+            pair("Lo apuñalaron.", "They stabbed him."),
             pair("Bailaron en la playa.", "They danced naked on the beach."),
-            pair("Bailaron en la playa.", "They danced on the beach."),
-            pair("Bailaron desnudas.", "They danced naked."),
+            pair("Me cago en todo.", "Damn it all."),
         ];
-        let (out, cost) = take_unfit(&mut pairs, &HashSet::new(), &unfit);
+        let (out, cost) = take_unfit(&mut pairs, &HashSet::new(), &unfit, &linker);
         assert_eq!(out.len(), 3);
-        // only this translation of the sentence was at fault
+        // only one translation of a sentence was at fault
+        let left: Vec<(&str, bool)> = pairs.iter().map(|p| (p.en.as_str(), p.adult)).collect();
         assert_eq!(
-            pairs,
-            [pair("Bailaron en la playa.", "They danced on the beach.")]
+            left,
+            [
+                ("They killed him on the beach.", false),
+                ("They danced naked on the beach.", true),
+                // nothing in the lists: the word itself is a rude one
+                ("Damn it all.", true),
+            ]
         );
         // each is counted once
         let cost: std::collections::BTreeMap<String, usize> = cost.into_iter().collect();
         assert_eq!(
             Vec::from_iter(cost),
-            [("desnud*".to_string(), 2), ("naked".to_string(), 1)]
+            [("apuñal*".to_string(), 2), ("stabbed".to_string(), 1)]
         );
+    }
+
+    #[test]
+    fn a_token_is_rude_only_where_it_is_the_rude_word() {
+        let linker = linker(&[
+            word(1, "polla", "chick", &[]),
+            rude(2, "pollo", "dick", &[("polla", "feminine")]),
+            rude(
+                3,
+                "correrse",
+                "to cum",
+                &[("corre", "presente|él/ella/usted")],
+            ),
+            word(
+                4,
+                "correr",
+                "to run",
+                &[("corre", "presente|él/ella/usted")],
+            ),
+        ]);
+        let is_rude = |es: &str, en: &str| linker.rude(&tokens(es), &english_tokens(en));
+        assert!(!is_rude("La polla corre.", "The chick runs."));
+        assert!(is_rude("La polla.", "The dick."));
+        assert!(!is_rude("Nada.", "The dick."));
+    }
+
+    #[test]
+    fn sentences_for_the_adult_sessions_come_last_and_take_no_place() {
+        let linker = linker(&[
+            word(1, "el", "the", &[]),
+            word(2, "banco", "bench", &[]),
+            word(3, "ver", "to see", &[("veo", "presente|yo")]),
+        ]);
+        let mut pairs: Vec<Pair> = Vec::new();
+        for i in 0..PER_WORD as usize + 1 {
+            for (start, adult) in [("Veo el puto banco", true), ("Veo el banco", false)] {
+                pairs.push(Pair {
+                    adult,
+                    ..pair(
+                        &format!("{start} {}", "el ".repeat(i + 1)),
+                        "The bench I see.",
+                    )
+                });
+            }
+        }
+        let picked = pick(&pairs, &linker);
+        let adult: Vec<bool> = picked.iter().map(|p| p.adult).collect();
+        // of the plain ones as many as a word gets, and every other
+        let (plain, all) = (PER_WORD as usize, 2 * PER_WORD as usize + 1);
+        assert_eq!(adult.len(), all);
+        assert!(!adult[..plain].contains(&true) && !adult[plain..].contains(&false));
     }
 
     #[test]
@@ -1695,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_with_a_word_that_is_never_taught_comes_last() {
+    fn a_sentence_with_a_word_that_normal_sessions_do_not_teach_comes_last() {
         let mut culo = word(30, "culo", "arse", &[]);
         culo.untaught = true;
         // "pavo" is a turkey, and a flagged word too: a reading that isn't
