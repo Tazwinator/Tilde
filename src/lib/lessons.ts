@@ -51,7 +51,7 @@ export function lessonResult(
   correct: number,
   answered: number,
   opened: Bilingual | null,
-): { title: string; text: Bilingual; readAgain: boolean } {
+): { title: Bilingual; text: Bilingual; readAgain: boolean } {
   // nothing that counts, because it was all taken back, is no bad result
   const readAgain = correct * 5 < answered * 3;
   const text: Bilingual = readAgain
@@ -67,7 +67,7 @@ export function lessonResult(
     text.es += ` Y ya tienes abierto un tiempo nuevo: ${opened.es.toLowerCase()}.`;
     text.en += ` And you have a new tense open: ${opened.en.toLowerCase()}.`;
   }
-  return { title: readAgain ? "Lección hecha 🌱" : "¡Lección hecha! 🧩", text, readAgain };
+  return { title: { es: readAgain ? "Lección hecha 🌱" : "¡Lección hecha! 🧩", en: "Lesson done!" }, text, readAgain };
 }
 
 /** A text of a lesson in pieces: what is between *asterisks* stands out. */

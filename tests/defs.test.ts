@@ -21,14 +21,17 @@ test("the pill changes shape at the same lengths as the answer buttons change si
 });
 
 test("a noun says its gender, and other words only what they are", () => {
-  assert.equal(posLabel("noun", "f"), "sustantivo femenino");
-  assert.equal(posLabel("noun", "m"), "sustantivo masculino");
-  assert.equal(posLabel("noun"), "sustantivo");
-  assert.equal(posLabel("verb", null), "verbo");
+  assert.deepEqual(posLabel("noun", "f"), { es: "sustantivo femenino", en: "feminine noun" });
+  assert.deepEqual(posLabel("noun", "m"), { es: "sustantivo masculino", en: "masculine noun" });
+  assert.equal(posLabel("noun").es, "sustantivo");
+  assert.equal(posLabel("verb", null).es, "verbo");
+  // one that a new dictionary may bring
+  assert.deepEqual(posLabel("algo"), { es: "algo", en: "algo" });
 });
 
 test("only a feminine noun that takes «el» gets a note", () => {
-  assert.ok(articleNote({ article: "el", gender: "f" })?.includes("femenino"));
+  assert.ok(articleNote({ article: "el", gender: "f" })?.es.includes("femenino"));
+  assert.ok(articleNote({ article: "el", gender: "f" })?.en.includes("feminine"));
   for (const [article, gender] of [["la", "f"], ["el", "m"], ["el/la", "mf"], [null, null]]) {
     assert.equal(articleNote({ article, gender }), null, `${article} ${gender}`);
   }

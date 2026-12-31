@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Round } from "$lib/contract";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Marked from "$lib/components/Marked.svelte";
   import { reasonsFor } from "$lib/held";
   import { activates } from "$lib/keys";
+  import { englishHere } from "$lib/english.svelte";
   import type { Flow, FlowView } from "$lib/sessionFlow";
 
   // What a round that stays up says and asks, whatever kind of round it is:
@@ -27,7 +29,7 @@
   const missed = $derived(view.undo !== "none");
   // a question about grammar says why its answer is the right one
   const why = $derived(missed && "grammar" in round ? (round.grammar?.why ?? null) : null);
-  let english = $state(false);
+  const english = englishHere();
 
   let panel = $state<HTMLDivElement>();
 
@@ -58,9 +60,9 @@
 >
   {#if why}
     <div class="card mb-4 flow-root p-4 text-left">
-      <div class="float-right ml-3"><EnglishButton bind:shown={english} /></div>
+      <div class="float-right ml-3"><EnglishButton /></div>
       <p class="text-lg"><Marked text={why.es} /></p>
-      {#if english}
+      {#if english.shown}
         <p class="text-base text-tubo-500/90" lang="en"><Marked text={why.en} /></p>
       {/if}
     </div>
@@ -68,13 +70,13 @@
   {#if missed}
     <p class={quiet ? "text-lg text-white/60" : "mb-3 text-lg text-white/70"} aria-live="polite">
       {#if view.undo === "offered"}
-        Sin prisa. Sigue cuando quieras.
+        Sin prisa. Sigue cuando quieras.<En text="No hurry. Go on when you like." />
       {:else if view.reason === "slip"}
-        No pasa nada. Nos pasa a todos.
+        No pasa nada. Nos pasa a todos.<En text="Never mind. It happens to all of us." />
       {:else if view.reason}
-        ¡Gracias! Te la guardo en Ajustes.
+        ¡Gracias! Te la guardo en Ajustes.<En text="Thanks! It is kept for you in Settings." />
       {:else}
-        Vale, no cuenta.
+        Vale, no cuenta.<En text="All right, it doesn't count." />
       {/if}
     </p>
   {/if}
@@ -87,6 +89,7 @@
     onclick={flow.continue}
   >
     {#if quiet}seguir <span class="key-hint text-white/40">(Enter)</span>{:else}Seguir <span class="key-hint">(Enter)</span>{/if}
+    <En text="Continue" plain small />
   </button>
   {#if view.undo === "offered"}
     <button
@@ -97,12 +100,12 @@
       disabled={view.undoing}
       onclick={() => void flow.undo()}
     >
-      {quiet ? "no ha sido culpa mía" : "No ha sido culpa mía"}
+      {quiet ? "no ha sido culpa mía" : "No ha sido culpa mía"}<En text="That wasn't my fault" plain small />
     </button>
   {:else if view.undo === "done" && !view.reason && reasons.length > 0}
     <!-- asked, not required: "Seguir" is still the way on -->
     <div class={quiet ? "" : "mt-4"} role="group" aria-label="¿Qué ha pasado?">
-      <p class="text-base text-white/50">¿Qué ha pasado? Solo si te apetece decirlo.</p>
+      <p class="text-base text-white/50">¿Qué ha pasado? Solo si te apetece decirlo.<En text="What happened? Only if you feel like saying." /></p>
       <div class="mt-2 flex flex-wrap justify-center gap-2">
         {#each reasons as r (r.reason)}
           <button
@@ -111,7 +114,7 @@
             disabled={view.undoing}
             onclick={() => void flow.undo(r.reason)}
           >
-            {r.label}
+            {r.label.es}<En text={r.label.en} plain small />
           </button>
         {/each}
       </div>

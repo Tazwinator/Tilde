@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { playRoundAudio } from "$lib/audio";
-  import type { Round } from "$lib/contract";
+  import En from "$lib/components/En.svelte";
+  import type { Bilingual, Round } from "$lib/contract";
+  import { englishHere } from "$lib/english.svelte";
   import { gradeWord } from "$lib/grading";
   import { typingInto } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
@@ -23,11 +25,14 @@
   let checked = $state<null | boolean>(null);
   let accentSlip = $state(false);
   let input = $state<HTMLInputElement>();
+  const english = englishHere();
   let form = $state<HTMLFormElement>();
 
   // the meaning is in Spanish if the player asked for that
-  const question = $derived(
-    definitionLang === "es" && !round.phrase ? `¿Qué palabra significa «${round.meaning}»?` : `¿Cómo se dice «${round.meaning}»?`,
+  const question = $derived<Bilingual>(
+    definitionLang === "es" && !round.phrase
+      ? { es: `¿Qué palabra significa «${round.meaning}»?`, en: `Which word means «${round.meaning}»?` }
+      : { es: `¿Cómo se dice «${round.meaning}»?`, en: `How do you say «${round.meaning}»?` },
   );
 
   // a typing round is ready to be typed into
@@ -56,7 +61,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{question}</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{question.es}<En text={question.en} /></h1>
   {#if round.sentenceEs}
     <div class="card mb-6 p-6 text-center phone:mb-3 phone:p-4">
       <p class="text-2xl font-bold leading-relaxed [overflow-wrap:anywhere] phone:text-xl">{round.sentenceEs}</p>
@@ -89,14 +94,22 @@
           : checked
             ? 'border-lime-500 bg-lime-500/15'
             : 'border-coral-500 bg-coral-500/15'}"
-        placeholder={round.phrase ? "Escríbelo en español…" : "Escribe la palabra…"}
+        placeholder={english.shown
+          ? round.phrase
+            ? "Type it in Spanish…"
+            : "Type the word…"
+          : round.phrase
+            ? "Escríbelo en español…"
+            : "Escribe la palabra…"}
         aria-label={round.phrase ? "En español" : "La palabra en español"}
       />
     </div>
     {#if accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">
+        ¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong><En text="Good! This is how it is written, with its accent." />
+      </p>
     {:else if checked === false}
-      <p class="mt-3 text-center text-lg text-white/70">Era: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">Era: <strong class="text-lime-500">{round.answer}</strong><En text="It was this." /></p>
     {/if}
     {#if checked === null}
       <button
@@ -104,7 +117,7 @@
         class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
         disabled={typed.trim() === ""}
       >
-        Comprobar <span class="key-hint">(Enter)</span>
+        Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
       </button>
     {/if}
   </form>

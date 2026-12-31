@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import En from "$lib/components/En.svelte";
   import type { Round } from "$lib/contract";
+  import { englishHere } from "$lib/english.svelte";
   import { grade, gradeForm } from "$lib/grading";
   import { typingInto } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
+  import { PERSONS, tenseEnglish } from "$lib/tenses";
 
   type RoundT = Extract<Round, { type: "conjugation" }>;
 
@@ -22,6 +25,7 @@
   // right but for an accent, and that makes it another form of the verb
   const otherForm = $derived(checked === false && grade(typed, round.answer) === "accents");
   let input = $state<HTMLInputElement>();
+  const english = englishHere();
 
   // a typing round is ready to be typed into
   onMount(() => input?.focus());
@@ -51,11 +55,12 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Conjuga el verbo 🔮</h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Conjuga el verbo 🔮<En text="Put the verb in the right form" /></h1>
   <div class="card mb-6 p-6 text-center phone:mb-3 phone:p-4">
     <p class="text-3xl font-black phone:text-2xl phone:text-balance">
       <span class="text-grape-400">{round.person}</span> ___
       <span class="text-xl font-semibold text-white/50 phone:text-lg">({round.verb} · {round.tense})</span>
+      <En text={[PERSONS[round.person], round.verbEn, tenseEnglish(round.tense)].filter(Boolean).join(" · ")} />
     </p>
   </div>
 
@@ -82,16 +87,21 @@
         : checked
           ? 'border-lime-500 bg-lime-500/15'
           : 'anim-shake border-coral-500 bg-coral-500/15'}"
-      placeholder="Escribe la forma…"
+      placeholder={english.shown ? "Type the form…" : "Escribe la forma…"}
       aria-label="Forma del verbo"
     />
     {#if accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong></p>
+      <p class="mt-3 text-center text-lg text-white/70">
+        ¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong><En text="Good! This is how it is written, with its accent." />
+      </p>
     {:else if checked === false}
       <p class="mt-3 text-center text-lg text-white/70">
-        Casi — era: <strong class="text-lime-500">{round.answer}</strong>
+        Era: <strong class="text-lime-500">{round.answer}</strong><En text="It was this." />
         {#if otherForm}
-          <span class="mt-1 block text-base text-white/50">La tilde cambia la forma: «{typed.trim()}» también existe, y es otra.</span>
+          <span class="mt-1 block text-base text-white/50">
+            La tilde cambia la forma: «{typed.trim()}» también existe, y es otra.
+            <En text={`The accent changes the form: «${typed.trim()}» exists too, and it is another one.`} />
+          </span>
         {/if}
       </p>
     {/if}
@@ -101,7 +111,7 @@
         class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
         disabled={typed.trim() === ""}
       >
-        Comprobar <span class="key-hint">(Enter)</span>
+        Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
       </button>
     {/if}
   </form>

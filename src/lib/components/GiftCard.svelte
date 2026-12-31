@@ -1,5 +1,6 @@
 <script lang="ts">
   import { playRoundAudio } from "$lib/audio";
+  import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import type { Gift } from "$lib/contract";
 
@@ -27,7 +28,9 @@
       🔊
     </button>
     <div class="min-w-0 flex-1">
-      <p class="text-sm font-bold text-white/60">{compact ? "🎁 Un regalo para ti" : `Nivel ${gift.level}`}</p>
+      <p class="text-sm font-bold text-white/60">
+        {compact ? "🎁 Un regalo para ti" : `Nivel ${gift.level}`}<En text={compact ? "A gift for you" : `Level ${gift.level}`} shown={english} small />
+      </p>
       <h3 class="text-xl font-extrabold text-mango-500 [overflow-wrap:anywhere]">{gift.es}</h3>
       {#if english}
         <p class="text-base text-tubo-500/90" lang="en">

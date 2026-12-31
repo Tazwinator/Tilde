@@ -22,12 +22,18 @@ export function switched(topics: TopicInfo[], key: string): string[] {
   return topics.filter((topic) => (topic.key === key ? !topic.on : topic.on)).map((topic) => topic.key);
 }
 
-/** The topics that are on, in a few words: "🏠 En casa, 👪 Familia y 2 más". */
-export function whatIsOn(topics: TopicInfo[]): string | null {
-  const on = topics.filter((topic) => topic.on).map((topic) => `${topic.icon} ${topic.title.es}`);
+/** The topics that are on, in a few words: "🏠 En casa · 👪 Familia · y 2 más". */
+export function whatIsOn(topics: TopicInfo[]): Bilingual | null {
+  const on = topics.filter((topic) => topic.on);
   if (on.length === 0) return null;
-  if (on.length <= 3) return on.join(" · ");
-  return `${on.slice(0, 2).join(" · ")} · y ${on.length - 2} más`;
+  const named = on.length <= 3 ? on : on.slice(0, 2);
+  const more = on.length - named.length;
+  // one of the player's own is called the same in both
+  const names = (title: (topic: TopicInfo) => string) => named.map((topic) => `${topic.icon} ${title(topic)}`).join(" · ");
+  return {
+    es: names((topic) => topic.title.es) + (more > 0 ? ` · y ${more} más` : ""),
+    en: names((topic) => topic.title.en || topic.title.es) + (more > 0 ? ` · and ${more} more` : ""),
+  };
 }
 
 /** The words of a topic that are still to come, and those the player has met. */

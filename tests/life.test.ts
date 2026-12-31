@@ -55,12 +55,12 @@ test("the mission to show, and the list of all of them by level", () => {
 test("the diary says when in words", () => {
   const now = new Date(2027, 0, 2, 9, 30);
   const at = (...date) => new Date(...date).getTime() / 1000;
-  assert.equal(dayOf(at(2027, 0, 2, 0, 5), now), "hoy");
-  assert.equal(dayOf(at(2027, 0, 1, 23, 55), now), "ayer");
-  assert.equal(dayOf(at(2026, 11, 31, 12), now), "31 de diciembre de 2026");
-  assert.equal(dayOf(at(2027, 0, 1, 12), new Date(2027, 4, 1)), "1 de enero");
+  assert.equal(dayOf(at(2027, 0, 2, 0, 5), now).es, "hoy");
+  assert.equal(dayOf(at(2027, 0, 1, 23, 55), now).es, "ayer");
+  assert.equal(dayOf(at(2026, 11, 31, 12), now).es, "31 de diciembre de 2026");
+  assert.equal(dayOf(at(2027, 0, 1, 12), new Date(2027, 4, 1)).es, "1 de enero");
   // a clock put back is still today
-  assert.equal(dayOf(at(2027, 0, 2, 9, 31), now), "hoy");
+  assert.equal(dayOf(at(2027, 0, 2, 9, 31), now).es, "hoy");
 });
 
 test("a piece says what was done with it, and nothing of what wasn't", () => {

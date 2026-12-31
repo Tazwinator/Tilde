@@ -11,32 +11,33 @@ test("a count takes the singular only for one", () => {
 
 test("a due time is said in the unit that fits it, not as a raw number of days", () => {
   // a word just marked as known: due in 180 days, less the moment it took to ask
-  assert.equal(dueIn(179.99999969184674), "en 6 meses");
-  assert.equal(dueIn(0.20927301605266554), "en 5 h");
-  assert.equal(dueIn(0), "ya");
-  assert.equal(dueIn(0.02), "ya");
-  assert.equal(dueIn(1 / 24), "en 1 h");
-  assert.equal(dueIn(1), "en 1 día");
-  assert.equal(dueIn(2.4), "en 2 días");
-  assert.equal(dueIn(45), "en 2 meses");
-  assert.equal(dueIn(30), "en 1 mes");
-  assert.equal(dueIn(400), "en 1 año");
-  assert.equal(dueIn(800), "en 2 años");
+  assert.equal(dueIn(179.99999969184674).es, "en 6 meses");
+  assert.equal(dueIn(0.20927301605266554).es, "en 5 h");
+  assert.equal(dueIn(0).es, "ya");
+  assert.equal(dueIn(0.02).es, "ya");
+  assert.equal(dueIn(1 / 24).es, "en 1 h");
+  assert.equal(dueIn(1).es, "en 1 día");
+  assert.equal(dueIn(2.4).es, "en 2 días");
+  assert.equal(dueIn(45).es, "en 2 meses");
+  assert.equal(dueIn(30).es, "en 1 mes");
+  assert.equal(dueIn(400).es, "en 1 año");
+  assert.equal(dueIn(800).es, "en 2 años");
+  assert.deepEqual([0, 1, 2.4, 45, 400].map((days) => dueIn(days).en), ["now", "in 1 day", "in 2 days", "in 2 months", "in 1 year"]);
 });
 
 test("a session's minutes are rounded down, as Home adds them up", () => {
   // 121 s of answering: Home's total goes up by 2
-  assert.deepEqual(sessionMinutes(121 / 60), { count: "2", unit: "minutos" });
+  assert.deepEqual(sessionMinutes(121 / 60), { count: "2", unit: { es: "minutos", en: "minutes" } });
   // rounded to the nearest this said 3, and Home then added 2
-  assert.deepEqual(sessionMinutes(2.6), { count: "2", unit: "minutos" });
-  assert.deepEqual(sessionMinutes(1), { count: "1", unit: "minuto" });
-  assert.deepEqual(sessionMinutes(1.99), { count: "1", unit: "minuto" });
-  assert.deepEqual(sessionMinutes(12), { count: "12", unit: "minutos" });
+  assert.deepEqual(sessionMinutes(2.6), { count: "2", unit: { es: "minutos", en: "minutes" } });
+  assert.deepEqual(sessionMinutes(1), { count: "1", unit: { es: "minuto", en: "minute" } });
+  assert.deepEqual(sessionMinutes(1.99), { count: "1", unit: { es: "minuto", en: "minute" } });
+  assert.deepEqual(sessionMinutes(12), { count: "12", unit: { es: "minutos", en: "minutes" } });
 });
 
 test("less than a minute is not no time at all", () => {
-  assert.deepEqual(sessionMinutes(0.98), { count: "<1", unit: "minuto" });
-  assert.deepEqual(sessionMinutes(0), { count: "<1", unit: "minuto" });
+  assert.deepEqual(sessionMinutes(0.98), { count: "<1", unit: { es: "minuto", en: "minute" } });
+  assert.deepEqual(sessionMinutes(0), { count: "<1", unit: { es: "minuto", en: "minute" } });
 });
 
 test("a session with no answers has no accuracy to show, which is not 0%", () => {
