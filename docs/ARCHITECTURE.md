@@ -201,9 +201,9 @@ kept on a release page and bundled as a Tauri resource. Its schema version
 | `forms` | Every written form and the lemma it belongs to, with a tag (`plural`, `participio`, `tense\|person`) |
 | `form_keys` | The search key of every form that has an accent or an ñ, so that a search typed without them finds its word |
 | `conjugations` | Verb tables from Wiktionary: `(word_id, tense, person) → form` |
-| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does). A build may mark a sentence with a `register` of its own |
+| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does). A sentence that only the 18+ sessions may show has a `register` of `vulgar` |
 | `synonyms` | Words that mean the same, each under the part of the gloss it shares (*pasar* is *ocurrir* in "to happen" only) |
-| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with. They may have a `register` too |
+| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with. `register` is as in `sentences` |
 | `meta` | Schema version, build time, counts, attribution text and the sha256 of each source |
 
 **Word ids.** A word's `id` is not its rank. It is the same in every build
@@ -1172,11 +1172,14 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
    - `curation/glosses.tsv` overrides glosses that read badly out of
      context, and the part of speech where its third column gives one. Only
      a word whose part of speech is verb gets a conjugation table.
-   - A word is flagged `vulgar` when every sense of it is, when the gloss
-     it would be taught by comes from a vulgar sense, or when
-     `curation/vulgar.txt` lists it. It is flagged `latam` when every sense
-     is labelled as used outside Spain, unless
-     `curation/not_regional.txt` lists it.
+   - No word is left out for being rude: it is marked, and taught in the
+     18+ sessions. `curation/registers.tsv` says which words are `vulgar`,
+     which are a `slur`, and which are plain whatever their label (*culo*).
+     A word it doesn't list is `vulgar` when every sense of it is, or when
+     the gloss it would be taught by comes from a vulgar sense or can only
+     be said rudely. *Cubana* had such a gloss, and got a better one.
+   - A word is flagged `latam` when every sense is labelled as used outside
+     Spain, unless `curation/not_regional.txt` lists it.
    - A noun, pronoun or article loses the forms of the other gender when
      that counterpart is a word of its own: *padre* is no form of *madre*.
    - A noun gets its gender and article, from `curation/genders.tsv` where
@@ -1192,8 +1195,18 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
 5. **Sentences and phrases** (`sentences.rs`). Pairs whose words are mostly in the list
    are kept, about a dozen for each word, and linked to the words they show.
    They are Tatoeba's, and Wiktionary's own usage examples for words still
-   short of them. Pairs listed in `curation/bad_sentences.txt` are left out,
-   and so are pairs written with *vos* forms, which are not Castilian.
+   short of them. Pairs written with *vos* forms are left out: they are not
+   Castilian.
+   - Before anything is picked, for a word or for a phrase, every pair is
+     judged by its words, Spanish and English (`unfit.rs`), against
+     `curation/unfit.tsv`. It is plain, or for the 18+ sessions, or for none.
+     An example of a marked word is always for the 18+ sessions, and so is
+     talk of sex. Rape, suicide, gore and slurs are for none, unless a `keep`
+     line says that somebody read the sentence and it is a fact or a joke.
+     Nor are those listed in `curation/bad_sentences.txt`.
+   - The test `the_database_keeps_to_the_lists_of_what_is_fit_to_show` judges
+     the words, sentences and phrases of the database itself once more, so
+     one built before a line was added can't be pinned.
    - The easiest come first, by the rarest word in them: whoever meets *ser*
      knows hardly any other word yet.
    - A token is a run of letters. Letters that touch a digit are none: the
@@ -1210,19 +1223,29 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
    - Each link stores its token (`form`) and whether its word is shown
      (`quality`). It is not when the token has two readings that fit, or is
      part of a name (*Estados Unidos* is no example of *estado*).
-   - A pair with a word that is never taught (vulgar, or used only outside
-     Spain) is numbered after all the others. It is picked only for words
-     still short of examples, and the app shows it last.
+   - A pair with a word used only outside Spain is numbered after all the
+     others. It is picked only for words still short of examples, and the app
+     shows it last.
+   - The pairs for the 18+ sessions are numbered after even those. They are
+     few, so all of them are picked, and they take no other pair's place.
 
    Of Wiktionary's set phrases (`phrases.rs`), those are kept that at least
    three sentences have, and whose gloss the English shows often enough. A
-   line in `curation/bad_phrases.txt` leaves one out.
+   sentence that is not fit to show counts for this, but is never the
+   example. A line in `curation/bad_phrases.txt` leaves a phrase out. A phrase
+   is judged like a sentence, by its own words and those of its gloss; one
+   that Wiktionary has only as vulgar is for the 18+ sessions too. For those
+   one good example is enough, and no other phrase gets one of theirs.
 
 **Word ids.** The app keys progress by `words.id`, so an id has to mean the
 same word in every build. `curation/word_ids.tsv` records the id of every
 lemma ever selected (`ids.rs`): a build looks its lemmas up there, only new
 lemmas get new ids, and no line is ever removed.
 
+- Every build first holds the registry against the published database, the
+  one `content.db.pin` names, and stops before writing anything if a
+  published word would get another id. It downloads that database when
+  `content.db` is another one.
 - A build to the default path rewrites the registry. Commit it together
   with the database.
 - A build with `--out <path>` is a trial: it reads the registry and leaves
@@ -1234,13 +1257,14 @@ lemmas get new ids, and no line is ever removed.
   disagree.
 
 **The build report.** The build prints what a person should look at:
-curated definitions of words no longer in the list, blocklisted sentences
-no source has any more, the commonest *vos* tokens (a name among them
+curated definitions of words no longer in the list, sentences listed in the
+curation files that no source has any more, every word marked for the 18+
+sessions, how many pairs each word of `curation/unfit.tsv` kept out, the commonest *vos* tokens (a name among them
 belongs in `curation/exclude.txt`), and the commonest words left without a
-usable example. It ends with what changed against the database in place
+usable example. It ends with what changed against the published database
 (`ids::report`): the lemmas that entered and left, pairs that look like one
-word under a new headword, the glosses that changed among the 5,000
-commonest words, and an `ERROR` if any id would change.
+word under a new headword, and the glosses that changed among the 5,000
+commonest words.
 
 The database is written under a temporary name and renamed into place.
 Rebuild when the pipeline or curation changes, or when the sources have
@@ -1358,9 +1382,10 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | A noun with the wrong gender | A row in `curation/genders.tsv` |
 | Two synonyms that aren't | A row in `curation/bad_synonyms.tsv` |
 | A set phrase not worth showing, or with the wrong meaning | A line in `curation/bad_phrases.txt` |
-| A vulgar word that isn't flagged | A line in `curation/vulgar.txt` |
+| A rude word in a normal lesson, or a harmless one marked as rude | A line in `curation/registers.tsv` |
 | A word wrongly flagged Latin-American | A line in `curation/not_regional.txt` |
 | A bad example sentence | A line in `curation/bad_sentences.txt` |
+| A word that makes a sentence one for the 18+ sessions, or for none; a sentence wrongly judged by such a word | A line in `curation/unfit.tsv` |
 | An example under the wrong word because an English form wasn't recognised | A row in `curation/english_forms.tsv` |
 | A headword that should be spelled differently | A row in `curation/spellings.tsv`, and a hand edit of `curation/word_ids.tsv`, as its header says |
 

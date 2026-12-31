@@ -1,0 +1,304 @@
+# What a sentence may say, by its words, as an example of a word or of a set
+# phrase. The app is for adults, so death, crime, war, illness, drugs, religion,
+# love and being gay are plain subjects. What is rude or about sex is for the
+# 18+ sessions. What is only horrific or hateful is not in the database at all:
+# rape, abuse, suicide, gore, slurs. A sentence without a word that says so goes
+# in bad_sentences.txt.
+#
+# Columns, tab-separated: kind, term.
+#   es out, en out  neither the Spanish nor the English may have it
+#   es 18+, en 18+  with it, the pair is one for the 18+ sessions. A word that
+#                   registers.tsv or Wiktionary marks as rude needs no line here
+#   en swearing     the same, and only where the Spanish is rude as well: "Shut
+#                   the fuck up" is no translation of "Cállate la boca"
+#   en mild         English that is just as wrong without rude Spanish, but
+#                   nothing for the 18+ sessions
+#   es mild         Spanish that is rude enough for en swearing and en mild
+#   keep            a Spanish sentence or set phrase, whole, that was read: it is
+#                   plain, whatever words it has
+#   keep 18+        the same, for the 18+ sessions: a joke, however dark
+# A term is a word or several in a row, in lowercase and without accents; one
+# that ends in * stands for every word that begins so. Look at what a new term
+# takes before keeping it: the build says how many sentences each one cost.
+# "tit" is not here because "bon appétit" is read as having it.
+
+en out	rape
+en out	raped
+en out	rapes
+en out	raping
+en out	rapist*
+en out	molest*
+en out	incest*
+en out	pedophil*
+en out	paedophil*
+en out	faggot*
+en out	fag
+en out	fags
+en out	dyke*
+en out	tranny
+en out	trannies
+en out	nigger*
+en out	nigga*
+en out	negro
+en out	negroes
+en out	retard
+en out	retards
+en out	retarded
+en out	suicid*
+en out	kill myself
+en out	kill yourself
+en out	kill himself
+en out	kill herself
+en out	killed himself
+en out	killed herself
+en out	killed themselves
+en out	hang myself
+en out	hang yourself
+en out	hanged himself
+en out	hanged herself
+en out	behead*
+en out	decapitat*
+en out	dismember*
+
+es out	suicid*
+es out	se pego un tiro
+es out	negrata*
+es out	sudaca*
+es out	marica
+es out	maricas
+es out	maricon*
+
+en 18+	sex
+en 18+	sexual*
+en 18+	intercourse
+en 18+	masturbat*
+en 18+	jacking off
+en 18+	jerking off
+en 18+	wank
+en 18+	wanking
+en 18+	orgasm*
+en 18+	ejaculat*
+en 18+	erection*
+en 18+	erectile
+en 18+	boner
+en 18+	blowjob*
+en 18+	dildo*
+en 18+	porn*
+en 18+	semen
+en 18+	cum
+en 18+	cumming
+en 18+	clitoris
+en 18+	vulva
+en 18+	vagina*
+en 18+	penis*
+en 18+	genital*
+en 18+	pussy
+en 18+	pussies
+en 18+	cock
+en 18+	cocks
+en 18+	cocksucker*
+en 18+	tits
+en 18+	titjob
+en 18+	boob*
+en 18+	nipple*
+en 18+	horny
+en 18+	threesome*
+en 18+	orgy
+en 18+	orgies
+en 18+	bondage
+en 18+	fetish*
+en 18+	fondl*
+en 18+	whore*
+en 18+	slut*
+
+es 18+	eyacula*
+es 18+	felacion*
+es 18+	pajea*
+es 18+	tetaza*
+es 18+	culear*
+es 18+	culeam*
+es 18+	putita*
+es 18+	tener sexo
+es 18+	relaciones sexuales
+es 18+	por culo
+es 18+	por el culo
+
+en swearing	fuck*
+en swearing	motherfuck*
+en swearing	shit*
+en swearing	bullshit
+en swearing	bitch*
+en swearing	cunt*
+en swearing	dick
+en swearing	dicks
+en swearing	dickhead*
+en swearing	asshole*
+en swearing	arsehole*
+
+en mild	ass
+en mild	asses
+en mild	arse
+en mild	arses
+en mild	dumbass*
+en mild	jackass*
+en mild	bastard*
+en mild	piss
+en mild	pissed
+en mild	pisses
+en mild	pissing
+
+es mild	culo*
+es mild	culero*
+es mild	trasero*
+es mild	nalga*
+es mild	mear
+es mild	mea
+es mild	meo
+es mild	meando
+es mild	meado
+es mild	meada*
+es mild	pis
+es mild	caca*
+es mild	pedo*
+es mild	cabrea*
+es mild	puñeta
+es mild	puñetas
+es mild	puñeter*
+es mild	perra
+es mild	perras
+es mild	imbecil*
+es mild	idiota*
+es mild	capullo*
+es mild	tarado*
+es mild	bastard*
+es mild	pelotudo*
+es mild	coña
+es mild	pija
+es mild	concha
+es mild	bobada*
+
+# the body, and what a doctor asks
+keep	El pene es uno de los órganos reproductores masculinos.
+keep	El pene es uno de los órganos sexuales masculinos.
+keep	Es recomendable que lave el pene con jabón y agua tibia.
+keep	La vagina es un tubo muscular.
+keep	La vulva es la parte externa de la vagina.
+keep	El clítoris es el órgano más sensible de la mujer.
+keep	A veces tengo sangrado vaginal anormal.
+keep	¿Has tenido alguna secreción en los pezones?
+keep	Los problemas de erección pueden suceder por varios motivos.
+keep	¿Has tomado medicamentos para la disfunción eréctil en las últimas veinticuatro horas?
+keep	Los preservativos ofrecen protección contra las enfermedades de transmisión sexual.
+keep	El médico me dijo que había contraído una infección de transmisión sexual.
+keep	Tener relaciones sexuales sin usar protección es peligroso.
+keep	¿Eres sexualmente activo?
+keep	La masturbación es un asunto personal y privado.
+keep	¿Por qué está tan estigmatizada la masturbación?
+# sex as a subject, not as a scene
+keep	El sexo y el amor son dos cosas diferentes.
+keep	Hay mucho sexo y violencia en las películas de hoy.
+keep	Un intelectual es una persona que ha descubierto algo más interesante que el sexo.
+keep	El progreso social puede ser medido por la posición social del sexo femenino.
+keep	Los derechos de adopción de parejas del mismo sexo son una importante cuestión para la comunidad GLBT*.
+keep	Tuvieron un debate sobre el matrimonio igualitario.
+keep	La atracción romántica no es lo mismo que la atracción sexual.
+keep	Los sentimientos románticos no son lo mismo que los sentimientos sexuales.
+keep	No temas que tu orientación sexual te vaya a condenar. El infierno no existe.
+keep	El libro "Sexualidad y condición homosexual en la moral cristiana" fue censurado en Argentina.
+keep	Las mujeres no son objetos sexuales.
+keep	El acoso sexual se ha convertido actualmente en un tema social.
+keep	Yo pienso que no hay una cultura donde la violación no sea considerada un crimen serio.
+keep	Reagan aconsejaba practicar la abstinencia sexual en vez de los métodos anticonceptivos.
+keep	Nuestra charla respecto a la sexualidad de las moscas podría escandalizar a algunas personas.
+keep	El incesto es un tabú que se encuentra en casi todas las culturas.
+keep	No es pornografía, es arte.
+keep	Se dice que la diferencia entre el arte y la pornografía consiste solo en la iluminación.
+keep	El porno mata el amor.
+# suicide, only as a fact or a figure of speech
+keep	El suicidio es un acto de desesperación.
+keep	¿Cuántos suicidios crees que ocurren al año en Japón?
+keep	La tasa de suicidio trans disminuye considerablemente con el apoyo de la familia y de la comunidad.
+keep	El suicidio asistido es una práctica común en países como Suiza.
+keep	Hitler se suicidó.
+keep	Vincent van Gogh se suicidó en 1890.
+keep	Yukio Mishima se suicidó en 1970.
+keep	El ataque fue lanzado por un coche bomba suicida.
+keep	Tom fue asesinado por un kamikaze.
+keep	Es un suicidio.
+keep	¡Esto es un suicidio!
+keep	Esto es un suicidio. No deberíamos estar tratando de hacer esto.
+keep	Ello sería suicida.
+keep	No soy un suicida.
+# history, animals, and words that only look like one of these
+keep	Los soldados del agresor no eran nada más que ladrones, asesinos y violadores en uniforme.
+keep	Muchos revolucionarios han sido decapitados por el hacha de la guillotina.
+keep	Antoine Lavoisier fue decapitado durante la Revolución Francesa.
+keep	La empresa, pese a ser puntera en su especialidad, acabó siendo desmembrada y vendida al mejor postor.
+keep	"¡Quiquiriquí!" canta el gallo por la mañana.
+keep	Si cruzas un caballo con un asno sale una mula.
+keep	La perra está mordiendo a su dueña.
+keep	¿Tiene tu perra el celo?
+keep	¿Qué prefieres, un lagarto cornudo o un monstruo de Gila?
+keep	Es muy normal que un toro produzca estiércol.
+keep	El arroz negro sabe a tinta porque está hecho con tinta de calamar.
+keep	Él tiene un fetiche para las arañas.
+keep	Él tiene mucho pegue.
+keep	El Fantasma de Cock Lane es un cuento de fantasmas inglés del siglo 18.
+# set phrases
+keep	acoso sexual
+keep	hacer el amor
+keep	acostarse con
+keep	primera vez
+keep	disfunción eréctil
+keep	educación sexual
+keep	orientación sexual
+keep	vida sexual
+keep	qué más da
+keep	estar como un tren
+
+# jokes, and what is only cheeky, read one by one: nothing sexual with a child in
+# it, nothing that means its violence or its hate
+keep 18+	Si te suicidas, te mato.
+keep 18+	Él fue encarcelado por suicidarse.
+keep 18+	No puede matarse conteniendo su respiración.
+keep 18+	El suicidio es peligroso.
+keep 18+	Una mujer escribió 30 libros sobre cómo ser feliz, y entonces se suicidó.
+keep 18+	Sé que es una pregunta imposible. Se la pregunté a nuestra supercomputadora, y se suicidó.
+keep 18+	Tom parece no estar dispuesto a ser un terrorista suicida que hace estallar una bomba.
+keep 18+	Te decapitaré y te lo prometo.
+keep 18+	Apuñalar: puede arreglarlo TODO.
+keep 18+	Es mejor segmentar el cadáver en cinco partes.
+keep 18+	Así es, cuando lo saludes debes estrangularlo con toda tu fuerza. Él estará feliz.
+keep 18+	Quiero que me echen ácido en los ojos después de ver tu ortografía.
+keep 18+	Beba cemento líquido y quede verdaderamente petrificado.
+keep 18+	¡Soy un pelotudo! ¡Que alguien me mate!
+keep 18+	El amor no es ciego, es retardado.
+keep 18+	No les llames "maricones" a los gays.
+keep 18+	Muchas personas dicen que tienen amigos gays, pero luego te insultan llamándote maricón.
+keep 18+	Es más ridículo hablar idiomas construidos que ser gay, bisexual o transexual.
+keep 18+	Las feministas no tienen sentido del humor.
+keep 18+	Alguna vez, Estados Unidos elegirá a una presidenta mujer, y no será un bonito espectáculo.
+keep 18+	La confianza mata al hombre y embaraza a la mujer.
+keep 18+	Entre nos, la bruja gorda y fea está a dieta.
+keep 18+	¿Tienes un condón?
+keep 18+	Tienes lindos pechos.
+keep 18+	Tienes dos pelotas.
+keep 18+	Te gustan las pelotas.
+keep 18+	Tiene un lindo culo.
+keep 18+	Ella tiene un buen culo.
+keep 18+	Cuando te miro el culo se me pone dura.
+keep 18+	Ella tiene pechos grandes.
+keep 18+	Ella tiene senos pequeños, pero a mí no me molesta.
+keep 18+	A Tomás no le importaba que María tenga senos pequeños.
+keep 18+	María tiene siliconas.
+keep 18+	La rubia tiene realmente un lindo escote.
+keep 18+	Él le miraba fijamente al escote.
+keep 18+	Gemí de placer.
+keep 18+	Tu vestido transparente realmente me excita.
+keep 18+	Estoy seguro que esas nalguitas exquisitas atraen a muchos galanotes.
+keep 18+	¿Es posible que una chica de 22 años nunca haya tenido sueños eróticos?
+keep 18+	Una vieja bruja de 50 años me hizo proposiciones lujuriosas; ella quería besarme.
+keep 18+	Ella perforó un agujero en el condón.
+keep 18+	Fui abducida e inseminada por unos lobos que aterrizaron con su platillo volante en mi jardín de atrás.
+keep 18+	Tenemos más problemas que una prostituta bocona en un bar gay donde todos los hombres son policías encubiertos.
+keep 18+	Odio ser el que te lo diga pero no tienes un nuevo chico, sino un prostituto muy simpático.

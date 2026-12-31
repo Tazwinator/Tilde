@@ -4,8 +4,10 @@
 # sorted by id. Lines are never removed; a lemma that leaves the list keeps
 # its line, and gets its id back if it returns.
 # Renaming a headword (same word): before the build that added the new lemma
-# ships, put the new lemma on the old line, delete the line the build added,
-# and rebuild.
+# ships, put the new lemma on the old line and the old one behind the id, as
+# in arrepentirse<TAB>2274<TAB>arrepentir, delete the line the build added,
+# and rebuild. A build stops when a published word has another id here, or
+# none, and nothing says that it was renamed.
 de	1
 que	2
 ser	3

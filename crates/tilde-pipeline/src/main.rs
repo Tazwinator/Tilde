@@ -1,8 +1,8 @@
 //! Builds the offline content database (src-tauri/resources/content.db) from
 //! open data. See `sources.rs` for the datasets and their licenses.
 //!
-//! Usage: cargo run --release -p tilde-pipeline [--out path] [--data-dir dir]
-//!        [--credits path] [--check | --refresh]
+//! Usage: cargo run --release -p tilde-pipeline -- [--out path]
+//!        [--data-dir dir] [--credits path] [--check | --refresh]
 //! It builds from saved copies of the datasets, pinned in `sources.tsv` and
 //! kept in the data dir (default: `data/` at the repo root), where any that is
 //! missing is downloaded to.
@@ -15,6 +15,8 @@
 //! A build to the default path also records the ids of new lemmas in
 //! `curation/word_ids.tsv`; commit that file together with the database.
 //! With `--out` (a trial build) the registry is read but left alone.
+//! Either stops before it writes anything when a published word would get
+//! another id.
 
 mod db;
 mod definiciones;
@@ -25,6 +27,7 @@ mod lexicon;
 mod phrases;
 mod sentences;
 mod sources;
+mod unfit;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -47,45 +50,64 @@ Some glosses and definitions were written or reworded for Tilde. \
 This word database is shared under CC BY-SA 4.0 \
 (creativecommons.org/licenses/by-sa/4.0).";
 
+const USAGE: &str = "\
+usage: cargo run --release -p tilde-pipeline -- [options]
+
+Builds src-tauri/resources/content.db and records the ids of new words in
+curation/word_ids.tsv.
+
+  --out PATH       a trial build: write the database to PATH, and nothing else
+  --data-dir DIR   where the saved copies of the sources are (default: data/)
+  --credits PATH   also write how often each word occurs
+  --check          only say whether the sites have anything newer
+  --refresh        download what the sites have today (3.5 GB), pin it, build
+  --help           show this";
+
+#[derive(Debug, PartialEq)]
 struct Args {
     out: PathBuf,
     data: PathBuf,
-    /// Building somewhere other than the committed database.
+    /// Building somewhere other than the real database.
     trial: bool,
     credits: Option<PathBuf>,
     check: bool,
     refresh: bool,
+    help: bool,
 }
 
-fn parse_args() -> Args {
+/// An argument it doesn't know is an error: a mistyped `--out` must not start
+/// the real build.
+fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut out = root.join("src-tauri/resources/content.db");
-    let mut data = root.join("data");
-    let mut trial = false;
-    let mut credits = None;
-    let (mut check, mut refresh) = (false, false);
-    let mut it = std::env::args().skip(1);
-    while let Some(a) = it.next() {
-        match a.as_str() {
+    let mut parsed = Args {
+        out: root.join("src-tauri/resources/content.db"),
+        data: root.join("data"),
+        trial: false,
+        credits: None,
+        check: false,
+        refresh: false,
+        help: false,
+    };
+    let mut args = args.into_iter();
+    while let Some(arg) = args.next() {
+        let mut path = || match args.next() {
+            Some(path) if !path.is_empty() && !path.starts_with('-') => Ok(PathBuf::from(path)),
+            _ => Err(format!("{arg} needs a path")),
+        };
+        match arg.as_str() {
             "--out" => {
-                out = it.next().map(PathBuf::from).unwrap_or(out);
-                trial = true;
+                parsed.out = path()?;
+                parsed.trial = true;
             }
-            "--data-dir" => data = it.next().map(PathBuf::from).unwrap_or(data),
-            "--check" => check = true,
-            "--refresh" => refresh = true,
-            "--credits" => credits = it.next().map(PathBuf::from),
-            other => eprintln!("unknown arg {other}"),
+            "--data-dir" => parsed.data = path()?,
+            "--credits" => parsed.credits = Some(path()?),
+            "--check" => parsed.check = true,
+            "--refresh" => parsed.refresh = true,
+            "--help" | "-h" => parsed.help = true,
+            _ => return Err(format!("unknown argument {arg:?}")),
         }
     }
-    Args {
-        out,
-        data,
-        trial,
-        credits,
-        check,
-        refresh,
-    }
+    Ok(parsed)
 }
 
 /// The value, or the error on the way out: nothing here is worth going on
@@ -118,7 +140,13 @@ fn listed(text: &str) -> impl Iterator<Item = &str> {
 }
 
 fn main() {
-    let args = parse_args();
+    let args = parse_args(std::env::args().skip(1)).unwrap_or_else(|e| {
+        eprintln!("error: {e}\n\n{USAGE}");
+        std::process::exit(2);
+    });
+    if args.help {
+        return println!("{USAGE}");
+    }
     println!("== Tilde content pipeline ==");
     let pins_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("sources.tsv");
     if args.check {
@@ -131,10 +159,18 @@ fn main() {
 
     // read first: without the registry every word would get a new id
     let registry_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("curation/word_ids.tsv");
-    let mut registry = ids::Registry::load(&registry_path).unwrap_or_else(|e| {
-        eprintln!("error: {e}");
-        std::process::exit(1);
-    });
+    let mut registry = or_exit(ids::Registry::load(&registry_path));
+    // and held against the database players have, before anything is written
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources");
+    let published = or_exit(sources::published_database(
+        &resources.join("content.db.pin"),
+        &resources.join("content.db"),
+        &args.data,
+    ));
+    let before = or_exit(
+        db::read_words(&published).map_err(|e| format!("read {}: {e}", published.display())),
+    );
+    or_exit(registry.keeps_ids_of(&before));
 
     // hand-written glosses for words whose Wiktionary glosses read badly
     let overrides = lexicon::parse_overrides(include_str!("../curation/glosses.tsv"))
@@ -149,8 +185,10 @@ fn main() {
             eprintln!("error: curation/english_forms.tsv: {e}");
             std::process::exit(1);
         });
-    // sentences judged wrong or misleading, never to be an example
+    // sentences judged wrong or misleading, never to be an example, and the
+    // words that no example may have
     let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
+    let unfit = unfit::listed();
 
     println!("[1/5] sources");
     let pins = match args.refresh {
@@ -221,11 +259,12 @@ fn main() {
         .filter(|w| w.region.is_some())
         .map(|w| w.lemma.as_str())
         .collect();
-    let vulgar: Vec<&str> = words
-        .iter()
-        .filter(|w| w.register.is_some())
-        .map(|w| w.lemma.as_str())
-        .collect();
+    let of_register = |register: &str| -> Vec<&str> {
+        (words.iter())
+            .filter(|w| w.register == Some(register))
+            .map(|w| w.lemma.as_str())
+            .collect()
+    };
     println!(
         "  words: {}  verbs with tables: {verbs}  Spanish definitions: {defined}",
         words.len()
@@ -250,16 +289,11 @@ fn main() {
         latam.len(),
         latam.iter().take(30).copied().collect::<Vec<_>>().join(" ")
     );
-    println!(
-        "  vulgar ({}): {}",
-        vulgar.len(),
-        vulgar
-            .iter()
-            .take(30)
-            .copied()
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
+    // all of them: they are only taught in the 18+ sessions
+    for register in ["vulgar", "slur"] {
+        let marked = of_register(register);
+        println!("  {register} ({}): {}", marked.len(), marked.join(" "));
+    }
 
     println!("[5/5] example sentences and phrases");
     let mut pairs: Vec<sentences::Pair> = std::mem::take(&mut details.examples)
@@ -272,9 +306,25 @@ fn main() {
                 reference: word,
                 author: String::new(),
             },
+            adult: false,
         })
         .collect();
     pairs.extend(tatoeba);
+    let stale = sentences::not_found(&blocked, &pairs);
+    let spanish = pairs.iter().map(|p| p.es.as_str());
+    let idle = unfit.not_found(spanish.chain(details.phrases.iter().map(|p| p.text.as_str())));
+    println!(
+        "  blocklisted sentences found: {} of {}",
+        blocked.len() - stale.len(),
+        blocked.len()
+    );
+    // each is a line to take out of the file
+    for line in &stale {
+        println!("    in no source (curation/bad_sentences.txt): {line}");
+    }
+    for line in &idle {
+        println!("    in no source (curation/unfit.tsv, keep): {line}");
+    }
     let word_ids = registry.assign(words.iter().map(|w| w.lemma.as_str()));
     let linker = sentences::Linker::new(
         words
@@ -288,30 +338,40 @@ fn main() {
                 voseo: &w.voseo,
                 verb: w.pos == "verb",
                 untaught: w.register.is_some() || w.region.is_some(),
+                rude: w.register.is_some(),
             }),
         english,
     );
-    let picked = sentences::pick(&pairs, &linker, &blocked);
+    let (left_out, cost) = sentences::take_unfit(&mut pairs, &blocked, unfit, &linker);
+    let mut terms: Vec<(&String, &usize)> = cost.iter().collect();
+    terms.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!(
+        "  pairs left out for a word in curation/unfit.tsv: {}",
+        cost.values().sum::<usize>()
+    );
+    for row in terms.chunks(10) {
+        let row: Vec<String> = row.iter().map(|(term, n)| format!("{term} {n}")).collect();
+        println!("    {}", row.join(", "));
+    }
+    details.phrases.retain_mut(|p| {
+        let en = sentences::english_tokens(&p.gloss);
+        let rude = linker.rude(&sentences::tokens(&p.text), &en);
+        let verdict = unfit.judge(&p.text, &p.gloss, rude);
+        p.adult = verdict == unfit::Verdict::Adult || p.adult && !unfit.is_plain(&p.text);
+        !matches!(verdict, unfit::Verdict::Out(_))
+    });
+    let picked = sentences::pick(&pairs, &linker);
     let with_examples: HashSet<i64> = picked
         .iter()
         .flat_map(|p| p.links.iter().map(|l| l.word_id))
         .collect();
     println!(
-        "  {} of {} pairs picked; {} words have examples",
+        "  {} of {} pairs picked, {} of them for the 18+ sessions; {} words have examples",
         picked.len(),
         pairs.len(),
+        picked.iter().filter(|p| p.adult).count(),
         with_examples.len()
     );
-    let stale = sentences::not_found(&blocked, &pairs);
-    println!(
-        "  blocklisted sentences found: {} of {}",
-        blocked.len() - stale.len(),
-        blocked.len()
-    );
-    // each is a line to take out of the file
-    for line in &stale {
-        println!("    in no source (curation/bad_sentences.txt): {line}");
-    }
     let mut voseo: HashMap<String, usize> = HashMap::new();
     for pair in &pairs {
         if let Some(token) = linker.voseo(&sentences::tokens(&pair.es)) {
@@ -365,6 +425,7 @@ fn main() {
     let kept_phrases = phrases::pick(
         &details.phrases,
         &pairs,
+        &left_out,
         &words,
         &word_ids,
         &linker,
@@ -380,9 +441,13 @@ fn main() {
         synonyms.len()
     );
     println!(
-        "  phrases: {} of {}",
+        "  phrases: {} of {}; for the 18+ sessions: {}",
         kept_phrases.len(),
-        details.phrases.len()
+        details.phrases.len(),
+        (kept_phrases.iter().filter(|p| p.adult))
+            .map(|p| p.text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
     );
 
     let sha = |s: &sources::Source| pins.files[s.file].0.clone();
@@ -400,16 +465,6 @@ fn main() {
         ("sha256_wikcionario", sha(&sources::WIKCIONARIO)),
         ("sha256_tatoeba", sha(&sources::TATOEBA)),
     ];
-    // what the pinned database had, to report what this build changes
-    let committed =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
-    if !committed.exists() {
-        eprintln!(
-            "note: no src-tauri/resources/content.db to compare with, so there will be no \
-             report of what changed; run ./scripts/fetch-content-db.sh first to get one"
-        );
-    }
-    let before = db::read_words(&committed).unwrap_or_default();
     let content = db::Content {
         words: &words,
         ids: &word_ids,
@@ -418,6 +473,17 @@ fn main() {
         phrases: &kept_phrases,
         meta: &meta,
     };
+    // the registry first: a line for a word that no database has does no harm,
+    // a database with an id that isn't registered would
+    if args.trial {
+        println!("trial build: curation/word_ids.tsv left as it was");
+    } else {
+        or_exit(registry.save(&registry_path));
+        println!(
+            "updated {}; commit it with the database",
+            registry_path.display()
+        );
+    }
     or_exit(db::write(&args.out, &content));
     println!("wrote {}", args.out.display());
 
@@ -433,18 +499,6 @@ fn main() {
         })
         .collect();
     print!("{}", ids::report(&before, &after));
-    if args.trial {
-        println!("trial build: curation/word_ids.tsv left as it was");
-    } else {
-        registry.save(&registry_path).unwrap_or_else(|e| {
-            eprintln!("error: {e}");
-            std::process::exit(1);
-        });
-        println!(
-            "updated {}; commit it with the database",
-            registry_path.display()
-        );
-    }
 }
 
 /// Seconds since the Unix epoch (avoids a date-time dependency for one field).
@@ -453,4 +507,119 @@ fn chrono_like_now() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs().to_string())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Args, String> {
+        parse_args(args.iter().map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn only_a_command_without_mistakes_starts_a_build() {
+        let real = parse(&[]).unwrap();
+        assert!(!real.trial && real.out.ends_with("src-tauri/resources/content.db"));
+        let trial = parse(&["--out", "/tmp/c.db", "--data-dir", "/tmp/d", "--refresh"]).unwrap();
+        assert!(trial.trial && trial.refresh && !trial.check);
+        assert_eq!(trial.out, Path::new("/tmp/c.db"));
+        assert_eq!(trial.data, Path::new("/tmp/d"));
+        assert!(parse(&["--help"]).unwrap().help);
+        // each of these once built over the real database
+        for bad in [
+            &["--output", "/tmp/c.db"][..],
+            &["--out=/tmp/c.db"],
+            &["/tmp/c.db"],
+            &["--out"],
+            &["--out", "--refresh"],
+            &["--credits", ""],
+        ] {
+            assert!(parse(bad).is_err(), "accepted {bad:?}");
+        }
+    }
+
+    /// Holds the database itself against the lists: one built before a line
+    /// was added to them, or by a pipeline that no longer heeds them, isn't
+    /// fit to be pinned. Only this test needs scripts/fetch-content-db.sh.
+    #[test]
+    fn the_database_keeps_to_the_lists_of_what_is_fit_to_show() {
+        use unfit::Verdict;
+        let blocked = sentences::blocklist(include_str!("../curation/bad_sentences.txt"));
+        let blocked = |es: &str| blocked.contains(&sentences::sentence_key(es));
+        let unfit = unfit::listed();
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/content.db");
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let conn = rusqlite::Connection::open_with_flags(path, flags).unwrap();
+        type Row = (String, String, Option<String>, bool);
+        let rows = |sql: &str| -> Vec<Row> {
+            let mut query = conn.prepare(sql).unwrap();
+            let rows = query
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+                .unwrap();
+            rows.collect::<Result<_, _>>().unwrap()
+        };
+        let mut wrong: Vec<String> = Vec::new();
+
+        // a word is for the 18+ sessions when registers.tsv says so, and none
+        // that isn't has a rude meaning, unless it was judged plain
+        let registers = lexicon::curated_registers();
+        for (word, gloss, register, _) in
+            rows("SELECT lemma, IFNULL(gloss_en, ''), register, 0 FROM words")
+        {
+            let fine = match registers.get(word.as_str()) {
+                Some(curated) => register.as_deref() == *curated,
+                None => register.is_some() || !unfit::is_rude(&gloss),
+            };
+            if !fine {
+                wrong.push(format!("word: {word} = {gloss} ({register:?})"));
+            }
+        }
+
+        // a sentence is for them when its words say so, those of either language
+        let sentences = rows(
+            "SELECT es, en, register, EXISTS(
+               SELECT 1 FROM sentence_links JOIN words ON words.id = word_id
+               WHERE sentence_id = sentences.id AND words.register IS NOT NULL)
+             FROM sentences",
+        );
+        assert!(sentences.len() > 50_000, "only {}", sentences.len());
+        for (es, en, register, rude) in &sentences {
+            let fine = match unfit.judge(es, en, *rude) {
+                Verdict::Plain => register.is_none(),
+                Verdict::Adult => register.as_deref() == Some("vulgar"),
+                Verdict::Out(_) => false,
+            };
+            if !fine || blocked(es) {
+                wrong.push(format!("sentence: {es} = {en} ({register:?})"));
+            }
+        }
+
+        // and so is a phrase, or when Wiktionary says so. One that isn't has
+        // nothing about it that is
+        for (text, texts) in [
+            ("es", "es, gloss_en"),
+            ("example_es", "example_es, example_en"),
+        ] {
+            for (es, en, register, rude) in rows(&format!(
+                "SELECT {texts}, register, EXISTS(
+                   SELECT 1 FROM phrase_words JOIN words ON words.id = word_id
+                   WHERE phrase_id = phrases.id AND words.register IS NOT NULL)
+                 FROM phrases"
+            )) {
+                let verdict = unfit.judge(&es, &en, rude);
+                let fine = verdict == Verdict::Plain
+                    || verdict == Verdict::Adult && register.as_deref() == Some("vulgar");
+                if !fine || blocked(&es) {
+                    wrong.push(format!("phrase, {text}: {es} = {en} ({register:?})"));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} to mend and rebuild: {wrong:#?}",
+            wrong.len()
+        );
+    }
 }

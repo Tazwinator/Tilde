@@ -24,7 +24,7 @@ CREATE TABLE words(
   article TEXT,  -- the one it is learned with: 'el', 'la', 'el/la', 'los', 'las'
   ipa TEXT,      -- how it is said in Spain, '/ˈkasa/'
   region TEXT,   -- 'latam' when every sense is labelled as used outside Spain
-  register TEXT  -- 'vulgar' when what the word teaches is vulgar
+  register TEXT  -- a word for the 18+ sessions: 'vulgar', or 'slur' when it insults people for what they are
 );
 CREATE UNIQUE INDEX idx_words_rank ON words(rank);
 CREATE UNIQUE INDEX idx_words_lemma ON words(lemma COLLATE NOCASE);
@@ -52,7 +52,8 @@ CREATE TABLE sentences(
   en TEXT,
   source TEXT NOT NULL,     -- 'tatoeba' or 'wiktionary'
   reference TEXT NOT NULL,  -- its number on Tatoeba, or the Wiktionary entry
-  author TEXT);             -- who wrote it, where the source says
+  author TEXT,              -- who wrote it, where the source says
+  register TEXT);           -- 'vulgar' when only the 18+ sessions may show it
 CREATE TABLE sentence_links(
   sentence_id INTEGER NOT NULL REFERENCES sentences(id),
   word_id INTEGER NOT NULL REFERENCES words(id),
@@ -72,7 +73,8 @@ CREATE TABLE phrases(  -- 'echar de menos', commonest first
   key TEXT NOT NULL,  -- tilde_core::search_key(es)
   gloss_en TEXT NOT NULL,
   example_es TEXT,
-  example_en TEXT);
+  example_en TEXT,
+  register TEXT);     -- 'vulgar' when only the 18+ sessions may show it
 CREATE TABLE phrase_words(  -- the words a phrase is shown with
   word_id INTEGER NOT NULL REFERENCES words(id),
   phrase_id INTEGER NOT NULL REFERENCES phrases(id),
@@ -106,12 +108,8 @@ pub fn write(out: &Path, content: &Content) -> Result<(), String> {
     std::fs::rename(&tmp, out).map_err(|e| format!("rename to {}: {e}", out.display()))
 }
 
-/// The word list of an existing content database (empty if there's none at
-/// `path`), for the report of what a rebuild changes.
+/// The word list of an existing content database, to check a build against.
 pub fn read_words(path: &Path) -> rusqlite::Result<Vec<crate::ids::Listed>> {
-    if !path.exists() {
-        return Ok(Vec::new());
-    }
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut stmt =
         conn.prepare("SELECT lemma, id, rank, COALESCE(gloss_en, '') FROM words ORDER BY rank")?;
@@ -176,8 +174,8 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                 }
             }
             let mut sentence = tx.prepare(
-                "INSERT INTO sentences(es, en, source, reference, author)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO sentences(es, en, source, reference, author, register)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
             let mut link = tx.prepare(
                 "INSERT OR IGNORE INTO sentence_links(sentence_id, word_id, form, quality)
@@ -190,7 +188,8 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                     s.en,
                     s.credit.source,
                     s.credit.reference,
-                    author
+                    author,
+                    s.adult.then_some("vulgar")
                 ])?;
                 let sid = tx.last_insert_rowid();
                 for l in &s.links {
@@ -205,15 +204,24 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                 }
             }
             let mut phrase = tx.prepare(
-                "INSERT INTO phrases(id, es, key, gloss_en, example_es, example_en)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO phrases(id, es, key, gloss_en, example_es, example_en, register)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )?;
             let mut phrase_word =
                 tx.prepare("INSERT INTO phrase_words(word_id, phrase_id) VALUES (?1, ?2)")?;
             for (i, p) in content.phrases.iter().enumerate() {
                 let id = i as i64 + 1;
                 let key = search_key(&p.text);
-                phrase.execute(params![id, p.text, key, p.gloss, p.example.0, p.example.1])?;
+                let register = p.adult.then_some("vulgar");
+                phrase.execute(params![
+                    id,
+                    p.text,
+                    key,
+                    p.gloss,
+                    p.example.0,
+                    p.example.1,
+                    register
+                ])?;
                 for word_id in &p.word_ids {
                     phrase_word.execute(params![word_id, id])?;
                 }
@@ -274,12 +282,14 @@ mod tests {
                 en: "The dog sleeps.".into(),
                 links: vec![link(3, "perro", 0)],
                 credit: Credit::default(),
+                adult: false,
             },
             Picked {
                 es: "Perros en casa.".into(),
                 en: "Pets indoors.".into(),
                 links: vec![link(3, "perros", 1), link(7, "casa", 1)],
                 credit: Credit::default(),
+                adult: false,
             },
         ];
         let content = Content {
@@ -355,6 +365,7 @@ mod tests {
                 reference: "42".into(),
                 author: "ana".into(),
             },
+            adult: false,
         }];
         let synonym = |id| Synonym {
             id,
@@ -369,6 +380,7 @@ mod tests {
             ),
             uses: 3,
             word_ids: vec![7],
+            adult: false,
         }];
         let content = Content {
             words: &words,
@@ -400,6 +412,52 @@ mod tests {
             row("SELECT CONCAT_WS('|', key, gloss_en, word_id) AS x FROM phrases JOIN phrase_words ON phrase_id = id"),
             "mas claro que el agua|crystal clear|7"
         );
+        drop(conn);
+        let _ = std::fs::remove_file(&out);
+    }
+
+    #[test]
+    fn writes_what_only_the_adult_sessions_may_show() {
+        let out = scratch("register");
+        let (mut joder, mut furcia) = (lemma("joder"), lemma("furcia"));
+        (joder.register, furcia.register) = (Some("vulgar"), Some("slur"));
+        let words = [lemma("casa"), joder, furcia];
+        let sentence = |es: &str, adult| Picked {
+            es: es.into(),
+            en: String::new(),
+            links: Vec::new(),
+            credit: Credit::default(),
+            adult,
+        };
+        let phrase = |text: &str, adult| Kept {
+            text: text.into(),
+            gloss: String::new(),
+            example: (String::new(), String::new()),
+            uses: 3,
+            word_ids: Vec::new(),
+            adult,
+        };
+        let content = Content {
+            words: &words,
+            ids: &[1, 2, 3],
+            sentences: &[sentence("En casa.", false), sentence("¡Joder!", true)],
+            phrases: &[phrase("en casa", false), phrase("que te jodan", true)],
+            ..Content::default()
+        };
+        write(&out, &content).unwrap();
+        let conn = Connection::open(&out).unwrap();
+        let marked = |table: &str, text: &str| -> String {
+            let sql = format!(
+                "SELECT GROUP_CONCAT({text} || ' ' || IFNULL(register, '-'), '; ') FROM {table}"
+            );
+            conn.query_row(&sql, [], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(
+            marked("words", "lemma"),
+            "casa -; joder vulgar; furcia slur"
+        );
+        assert_eq!(marked("sentences", "es"), "En casa. -; ¡Joder! vulgar");
+        assert_eq!(marked("phrases", "es"), "en casa -; que te jodan vulgar");
         drop(conn);
         let _ = std::fs::remove_file(&out);
     }

@@ -2126,6 +2126,8 @@ fn committed_content_matches_the_word_id_registry() {
     let mut used = HashSet::new();
     for line in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let (lemma, id) = line.split_once('\t').unwrap_or_else(|| panic!("no tab in {line:?}"));
+        // a renamed word has its former lemma behind the id
+        let id = id.split('\t').next().unwrap_or(id);
         let id: i64 = id.parse().unwrap_or_else(|_| panic!("bad id in {line:?}"));
         assert!(registered.insert(lemma, id).is_none(), "{lemma} is registered twice");
         assert!(used.insert(id), "id {id} is registered twice");
