@@ -1,20 +1,26 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
-  import type { Round } from "$lib/contract";
+  import type { Pace, Round } from "$lib/contract";
   import { englishHere } from "$lib/english.svelte";
   import { grade, wroteWord } from "$lib/grading";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
+  import PaceButton from "$lib/components/PaceButton.svelte";
 
   type RoundT = Extract<Round, { type: "listen_type" }>;
 
   let {
     round,
+    pace,
+    onPace,
     onAnswered,
   }: {
     round: RoundT;
+    /** how fast Tilde speaks */
+    pace: Pace;
+    onPace: (pace: Pace) => void;
     onAnswered: OnAnswered;
   } = $props();
 
@@ -69,13 +75,18 @@
 <div class="mx-auto max-w-xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Escucha y escribe ✍️<En text="Listen and write" /></h1>
   <div class="mb-6 flex flex-col items-center gap-2 phone:mb-4">
-    <button
-      class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16"
-      aria-label="Reproducir audio de nuevo (Ctrl+Espacio)"
-      onclick={play}
-    >
-      🔊
-    </button>
+    <div class="flex items-center gap-4">
+      <!-- as wide as the 🐢, so that the 🔊 stays in the middle -->
+      <span class="w-11" aria-hidden="true"></span>
+      <button
+        class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16"
+        aria-label="Reproducir audio de nuevo (Ctrl+Espacio)"
+        onclick={play}
+      >
+        🔊
+      </button>
+      <PaceButton {pace} onSwitched={onPace} onHear={play} />
+    </div>
     <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez<En text="Ctrl+Space to hear it again" small /></p>
   </div>
   <form onsubmit={submit}>

@@ -69,7 +69,7 @@ fn play(player: &Player) -> Vec<Day> {
     let mut answered = 0;
     for number in 0..player.days {
         // six in the evening
-        let evening = day::in_days(u64::from(number > 0)) + 14.0 * 3600.0;
+        let evening = day::in_days(i64::from(number > 0)) + 14.0 * 3600.0;
         deck::AHEAD.set(deck::AHEAD.get() + evening - deck::now());
         let (due, ..) = user(&app, |conn| deck::counts(conn, state.content.lock().unwrap().word_ids()));
         let mut today = Day { waiting: due as usize, ..Day::default() };

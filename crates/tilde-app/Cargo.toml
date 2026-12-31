@@ -14,5 +14,5 @@ fsrs = "6"
 base64 = "0.22"
 sha1 = "0.10"
 zip = { workspace = true }
-chrono = "0.4"
+jiff = "1"
 hex = "0.4.3"

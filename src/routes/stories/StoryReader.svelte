@@ -6,7 +6,8 @@
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
-  import type { Bilingual, Story, StoryDone, WordHit } from "$lib/contract";
+  import PaceButton from "$lib/components/PaceButton.svelte";
+  import type { Bilingual, Pace, Story, StoryDone, WordHit } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { createReadAloud } from "$lib/readAloud";
@@ -21,6 +22,7 @@
 
   let story = $state<Story | null>(null);
   let definitionLang = $state("en");
+  let pace = $state<Pace>("normal");
   let done = $state<StoryDone | null>(null);
 
   // of the title, the instructions and the bar above them
@@ -70,6 +72,7 @@
     try {
       const [s, settings] = await Promise.all([api.story(id), api.getSettings()]);
       definitionLang = settings.definitionLang;
+      pace = settings.speechPace;
       story = s;
       reader = createReadAloud(
         s.paragraphs.flat().map((sentence) => spoken(sentence.es)),
@@ -212,13 +215,16 @@
         ← Historias<En text="Stories" plain small />
       </a>
       {#if story.audioAvailable}
-        <button
-          class="pressable rounded-2xl px-5 py-2 text-base font-extrabold
-            {heard === null ? 'bg-gradient-to-r from-tubo-500 to-grape-500 hover:brightness-110' : 'bg-white/15 hover:bg-white/25'}"
-          onclick={listen}
-        >
-          {heard === null ? "🔊 Escuchar" : "⏹ Parar"}<En text={heard === null ? "Listen" : "Stop"} plain small />
-        </button>
+        <div class="flex items-center gap-3">
+          <PaceButton {pace} onSwitched={(to) => (pace = to)} onHear={() => void reader?.renew()} />
+          <button
+            class="pressable rounded-2xl px-5 py-2 text-base font-extrabold
+              {heard === null ? 'bg-gradient-to-r from-tubo-500 to-grape-500 hover:brightness-110' : 'bg-white/15 hover:bg-white/25'}"
+            onclick={listen}
+          >
+            {heard === null ? "🔊 Escuchar" : "⏹ Parar"}<En text={heard === null ? "Listen" : "Stop"} plain small />
+          </button>
+        </div>
       {/if}
     </div>
 

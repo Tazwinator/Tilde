@@ -28,7 +28,7 @@ pieces to learn by heart. The sections below say what changed.
 | Word ids | A word keeps its id in every build (`curation/word_ids.tsv`), so a player's cards stay on their words when the word list changes |
 | What gets taught, and when | New words in order of frequency (by now with a few exceptions, below); no quizzing of words never shown; a placement quiz that runs once; "Ya me la sé"; one definition of "known" |
 | Rounds | One option builder for every multiple-choice round; cloze blanks the linked token and shows the translation; match and build rounds graded fairly |
-| English glosses, flags, junk | Rules for Peninsular senses, cognates, pointer senses; vulgar and Latin-American flags; names, English and stray forms out of the list |
+| English glosses, flags, junk | Rules for Peninsular senses, cognates, pointer senses; 18+ and Latin-American flags; names, English and stray forms out of the list |
 | Spanish definitions | Everyday sense first; the 3,000 commonest words reviewed by hand in `curation/definiciones.tsv` |
 | Example sentences | Linked to the word they show, with the token and whether the English shows the meaning; *vos* sentences dropped |
 | Play screens | One session controller (`sessionFlow.ts`), keyboard play, badges, summary |
@@ -63,6 +63,11 @@ are as they are.
 - **An undo keeps the XP and the time**, because a level reached with them
   has been shown already. It leaves the accuracy as if the round had never
   been asked: not a miss, and not a right answer either.
+- **A slower voice stays on; it is not one slow replay.** Who can't follow the
+  voice yet can't follow it in the next round either. It stays as slow as it
+  was made, wherever that was, until the player has had enough of it. There
+  are two slower paces, on one button: 50% is the easiest to follow, and 30%
+  is the step back up to how people speak.
 - **A sentence in another order isn't held against its word.** All the words
   were on the screen, and Spanish order is often free. It is still a miss
   for the session.
@@ -311,6 +316,17 @@ are as they are.
   not come first.
 - **The easiest examples come first**, by the rarest word in them, because
   a new word's card is met by someone who knows only the words before it.
+- **Rude words are taught, in the 18+ sessions.** Only adults use Tilde, so no
+  word is left out. Mild ones (*culo*, *teta*, *capullo*, *imbécil*) are in
+  the normal lessons; swearing, sex and slurs are marked.
+- **What an example may not say.** Death, crime, war, religion, drugs, being
+  gay, politics and swearing are all fine, some in the 18+ sessions only.
+  What goes is only horrific: rape, abuse, suicide, gore, hate. A dark or
+  offensive joke may stay, for the 18+ sessions. Two things may not, however
+  funny: sex with a child anywhere near it, and a call to violence against
+  people that means it. English may swear only where the Spanish does.
+  `curation/unfit.tsv` has the words that say so; its `keep` lines are
+  sentences somebody read.
 - **Left out of the database, and why:**
   - OpenSubtitles sentences: nobody can say under what licence they are.
   - Tatoeba's recordings: nearly all are for non-commercial use only. So is
@@ -388,9 +404,6 @@ word (espeak-ng: Piper's voice could not be downloaded there).
 - Typing "ESTÁ" in Explorar lists *esta* before *estar*.
 - In "Español primero", two definitions can both sound right when one is
   generic (*que* is "Nexo gramatical para unir una oración con otra").
-- The rude words were left out of the hand review of glosses and definitions,
-  so a few say too little (*joder* is "to annoy" first). Their notes in
-  `adults.txt` say what they are used for, until the next rebuild mends it.
 - Glosses past rank 5,000 were read quickly rather than one by one, and
   Spanish definitions past rank 3,000 only where the gloss was written by
   hand. Expect a few that miss the everyday word.
@@ -426,7 +439,11 @@ rebuild (python with `sqlite3`, on `src-tauri/resources/content.db`).
    `curation/exclude.txt`.
 4. **Glosses ending in "…".** The pipeline could not shorten them to a
    meaning; each wants a row in `curation/glosses.tsv`. There are none now.
-5. **The build report**, which lists what entered and left the list and
+5. **Sentences that are out of place.** `curation/unfit.tsv` finds them by a
+   word; one without such a word has to be read. New sentences since the last
+   build are the ones to read, and above all the new ones for the 18+
+   sessions: `SELECT es, en FROM sentences WHERE register IS NOT NULL`.
+6. **The build report**, which lists what entered and left the list and
    which glosses changed among the 5,000 commonest.
 
 Which curation file fixes which kind of problem is the table at the end of

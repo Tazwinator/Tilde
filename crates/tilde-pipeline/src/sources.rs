@@ -165,6 +165,37 @@ pub fn fetch(source: &Source, pins: &Pins, data: &Path) -> Result<PathBuf, Strin
     Ok(path)
 }
 
+/// The word database that `pin` (src-tauri/resources/content.db.pin) names:
+/// the one players have, whose word ids a build must keep. `local` is it until
+/// the first build replaces it; from then on it is downloaded into `data`, so
+/// that no build is ever compared with an earlier try of its own.
+pub fn published_database(pin: &Path, local: &Path, data: &Path) -> Result<PathBuf, String> {
+    let text = std::fs::read_to_string(pin).map_err(|e| format!("read {}: {e}", pin.display()))?;
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+            .ok_or_else(|| format!("{} has no {key}", pin.display()))
+    };
+    let (release, sha) = (value("CONTENT_DB_RELEASE")?, value("CONTENT_DB_SHA256")?);
+    if local.exists() && sha256_file(local)? == sha {
+        return Ok(local.to_path_buf());
+    }
+    let path = data.join(format!("{release}.db"));
+    if !path.exists() {
+        let url = format!("{RELEASES}/{release}/content.db");
+        println!("  the published database, to compare with: GET {url}");
+        download(&url, &path)?;
+    }
+    match sha256_file(&path)? == sha {
+        true => Ok(path),
+        false => Err(format!(
+            "{} is not the database that {} names; delete it to download it again",
+            path.display(),
+            pin.display()
+        )),
+    }
+}
+
 /// Downloads every dataset as it is today, makes the snapshots and pins them.
 /// The downloads stay in `data/upstream`: a file already there is not fetched
 /// again, so a refresh that failed half-way can go on, and deleting the folder
@@ -486,6 +517,33 @@ mod tests {
         assert_eq!(pins.files.len(), ALL.len());
         // and what a refresh writes is what it reads
         assert_eq!(Pins::parse(&pins.to_tsv()).unwrap(), pins);
+    }
+
+    #[test]
+    fn a_build_is_compared_with_the_published_database_only() {
+        let dir = folder("published");
+        let (pin, local, data) = (dir.join("pin"), dir.join("content.db"), dir.join("data"));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(&local, "published").unwrap();
+        let sha = sha256_file(&local).unwrap();
+        let lines = format!("# a remark\nCONTENT_DB_RELEASE=v1\nCONTENT_DB_SHA256={sha}\n");
+        std::fs::write(&pin, lines).unwrap();
+        assert_eq!(published_database(&pin, &local, &data), Ok(local.clone()));
+
+        // once a build has replaced it, the copy in the data folder is used
+        std::fs::write(&local, "a build").unwrap();
+        let copy = data.join("v1.db");
+        std::fs::write(&copy, "published").unwrap();
+        assert_eq!(published_database(&pin, &local, &data), Ok(copy.clone()));
+        std::fs::remove_file(&local).unwrap();
+        assert_eq!(published_database(&pin, &local, &data), Ok(copy.clone()));
+
+        // a damaged copy, or a pin that names none, is an error
+        std::fs::write(&copy, "half of it").unwrap();
+        assert!(published_database(&pin, &local, &data).is_err());
+        std::fs::write(&pin, "CONTENT_DB_RELEASE=v1\n").unwrap();
+        assert!(published_database(&pin, &local, &data).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

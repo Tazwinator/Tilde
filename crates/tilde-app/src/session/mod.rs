@@ -38,7 +38,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use teach::{Next, NextWords};
-use tilde_core::types::{MatchPair, Round, SessionKind, WordCard};
+use tilde_core::types::{MatchPair, Pace, Round, SessionKind, WordCard};
 
 pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool, adult: bool) -> tilde_core::types::WordHit {
     tilde_core::types::WordHit {
@@ -332,6 +332,7 @@ struct GenCtx<'a> {
     index: &'a ReadingIndex,
     user: &'a Connection,
     tts: &'a Tts,
+    pace: Pace,
     definition_lang: String,
     /// The session is for adults: it is about what is only for them, and
     /// about nothing else (see `crate::adults`).
@@ -367,6 +368,7 @@ impl<'a> GenCtx<'a> {
             index,
             user,
             tts,
+            pace: crate::pace(user),
             definition_lang: definition_lang.into(),
             adults,
             reader: reader(index, deck::card_ids(user), tenses::open(user)),
@@ -382,7 +384,7 @@ impl<'a> GenCtx<'a> {
     /// the background rather than made here: with Piper that's a process
     /// start per round, seconds per session, and the player would wait.
     fn audio(&self, text: &str) -> Option<String> {
-        let cached = self.tts.cached(text);
+        let cached = self.tts.cached(text, self.pace);
         if cached.is_none() && self.tts.available() {
             self.to_speak.borrow_mut().push(text.to_string());
         }

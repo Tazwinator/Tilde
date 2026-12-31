@@ -1,5 +1,5 @@
 //! Offline text-to-speech: Piper (preferred) with espeak-ng fallback.
-//! Synthesized audio is cached as wav files keyed by engine+voice+text.
+//! Synthesized audio is cached as wav files keyed by engine+voice+pace+text.
 
 use base64::Engine;
 use sha1::{Digest, Sha1};
@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use tilde_core::types::Pace;
 
 const VOICE: &str = "es_ES-davefx-medium";
 
@@ -39,6 +40,30 @@ pub fn is_temp_name(name: &str) -> bool {
             .strip_suffix(".tmp")
             .and_then(|ids| ids.split_once('-'))
             .is_some_and(|(pid, n)| digits(pid) && digits(n))
+}
+
+// The engine itself speaks slower: a finished clip played slower would sound
+// smeared.
+
+/// Piper's `--length-scale`. Measured: 1.05 is 6.5 syllables a second, about
+/// what people speak at, 1.7 is 4.6 and 2.6 is 3.2. Slower costs clarity: a
+/// speech recogniser got 89 of 100 sentences exactly right at 1.05, 45 to 47
+/// of 50 at 1.7 and 74 of 100 at 2.6.
+fn length_scale(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Normal => "1.05",
+        Pace::Slow => "1.7",
+        Pace::Slower => "2.6",
+    }
+}
+
+/// espeak-ng's `-s`. 80 is the slowest it goes.
+fn words_per_minute(pace: Pace) -> &'static str {
+    match pace {
+        Pace::Normal => "150",
+        Pace::Slow => "105",
+        Pace::Slower => "80",
+    }
 }
 
 struct Piper {
@@ -141,8 +166,8 @@ impl Tts {
     }
 
     /// Audio for `text` if it has already been synthesized by the current
-    /// engine; never starts an engine, so it's safe on a hot path.
-    pub fn cached(&self, text: &str) -> Option<String> {
+    /// engine at this pace; never starts an engine, so it's safe on a hot path.
+    pub fn cached(&self, text: &str, pace: Pace) -> Option<String> {
         let text = text.trim();
         let (engine, voice) = if self.working_piper().is_some() {
             ("piper", VOICE)
@@ -151,17 +176,17 @@ impl Tts {
         } else {
             return None;
         };
-        read_b64(&self.wav_path(engine, voice, text))
+        read_b64(&self.wav_path(engine, voice, text, pace))
     }
 
     /// Returns base64-encoded wav audio for `text`, using the cache when possible.
-    pub fn speak(&self, text: &str) -> Option<String> {
+    pub fn speak(&self, text: &str, pace: Pace) -> Option<String> {
         let text = text.trim();
         if text.is_empty() {
             return None;
         }
         if let Some(piper) = self.working_piper() {
-            let spoken = self.cached_or_make("piper", VOICE, text, |out| {
+            let spoken = self.cached_or_make("piper", VOICE, text, pace, |out| {
                 let mut cmd = Command::new(&piper.bin);
                 cmd.arg("-m")
                     .arg(&piper.model)
@@ -169,7 +194,7 @@ impl Tts {
                     .arg(&piper.config)
                     .arg("-f")
                     .arg(out)
-                    .args(["--length-scale", "1.05"]);
+                    .args(["--length-scale", length_scale(pace)]);
                 run(cmd, text, self.timeout)
             });
             if spoken.is_some() {
@@ -182,29 +207,35 @@ impl Tts {
             }
         }
         let espeak = self.espeak.as_ref()?;
-        self.cached_or_make("espeak-ng", "es", text, |out| {
+        self.cached_or_make("espeak-ng", "es", text, pace, |out| {
             // the text goes in on stdin: as an argument, text starting with
             // "-" would be read as an option. It ends with a newline: without
             // one, espeak-ng 1.51 says nothing for a word of one letter ("a",
             // "y", "o"), and a listening round on it is silent.
             let mut cmd = Command::new(espeak);
-            cmd.args(["-v", "es", "-s", "150", "--stdin", "-w"]).arg(out);
+            cmd.args(["-v", "es", "-s", words_per_minute(pace), "--stdin", "-w"]).arg(out);
             run(cmd, &format!("{text}\n"), self.timeout)
         })
     }
 
-    fn wav_path(&self, engine: &str, voice: &str, text: &str) -> PathBuf {
+    fn wav_path(&self, engine: &str, voice: &str, text: &str, pace: Pace) -> PathBuf {
         let mut hasher = Sha1::new();
         hasher.update(engine.as_bytes());
         hasher.update(voice.as_bytes());
         hasher.update(text.as_bytes());
+        // The clips made before there was a choice are at the normal pace, and
+        // keep their names. A NUL is in no text, so the two can't be mixed up;
+        // and once a pace is changed in here, its clips are made again.
+        if pace != Pace::Normal {
+            hasher.update(format!("\0{}", length_scale(pace)));
+        }
         self.cache_dir.join(format!("{}.wav", hex::encode(hasher.finalize())))
     }
 
-    /// The cached wav for (engine, voice, text), synthesizing it with
+    /// The cached wav for (engine, voice, text, pace), synthesizing it with
     /// `synth(path)` on a miss.
-    fn cached_or_make(&self, engine: &str, voice: &str, text: &str, synth: impl FnOnce(&Path) -> bool) -> Option<String> {
-        let wav = self.wav_path(engine, voice, text);
+    fn cached_or_make(&self, engine: &str, voice: &str, text: &str, pace: Pace, synth: impl FnOnce(&Path) -> bool) -> Option<String> {
+        let wav = self.wav_path(engine, voice, text, pace);
         // a silent wav cached before the fix above is made again
         if std::fs::read(&wav).is_ok_and(|bytes| is_silent_wav(&bytes)) {
             let _ = std::fs::remove_file(&wav);
@@ -283,22 +314,25 @@ fn which_espeak() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// A script to stand in for a speech engine. A shell writes it, not this
+/// process: what another test starts at that moment would hold the open file
+/// for an instant too, and a file somebody is writing can't be run.
+#[cfg(all(test, unix))]
+pub(crate) fn script(path: &Path, body: &str) -> PathBuf {
+    let write = r#"printf '#!/bin/sh\n%s\n' "$2" > "$1" && chmod 755 "$1""#;
+    assert!(Command::new("/bin/sh").args(["-c", write, "sh"]).arg(path).arg(body).status().unwrap().success());
+    path.to_path_buf()
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("tilde_tts_{}_{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
-    }
-
-    fn script(path: &Path, body: &str) -> PathBuf {
-        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path.to_path_buf()
     }
 
     /// A stand-in espeak-ng that "speaks" by copying stdin to the -w file.
@@ -342,7 +376,7 @@ cat > "$out""#,
         // espeak-ng says nothing for "a" unless a newline follows it
         let d = dir("one-letter");
         let tts = tts(&d, None, TIMEOUT);
-        assert_eq!(decoded(tts.speak("a")), "a");
+        assert_eq!(decoded(tts.speak("a", Pace::Normal)), "a");
     }
 
     #[test]
@@ -351,15 +385,15 @@ cat > "$out""#,
         let mut tts = tts(&d, None, TIMEOUT);
         // what espeak-ng 1.51 made of "a" with no newline: a header and 9 ms
         let silent = [b"RIFF".as_slice(), &[0; 436]].concat();
-        let wav = tts.wav_path("espeak-ng", "es", "a");
+        let wav = tts.wav_path("espeak-ng", "es", "a", Pace::Normal);
         std::fs::write(&wav, &silent).unwrap();
-        assert_eq!(tts.cached("a"), None);
+        assert_eq!(tts.cached("a", Pace::Normal), None);
         // asked for, it is made again
-        assert_eq!(decoded(tts.speak("a")), "a");
+        assert_eq!(decoded(tts.speak("a", Pace::Normal)), "a");
         // and an engine that still makes nothing of it leaves nothing behind
         tts.espeak = Some(script(&d.join("mute-espeak"), r#"printf 'RIFF%0436d' 0 > "$7""#));
         let _ = std::fs::remove_file(&wav);
-        assert_eq!(tts.speak("a"), None);
+        assert_eq!(tts.speak("a", Pace::Normal), None);
         assert!(!wav.exists());
     }
 
@@ -367,7 +401,42 @@ cat > "$out""#,
     fn text_that_looks_like_an_option_is_spoken_not_parsed() {
         let d = dir("argv");
         let tts = tts(&d, None, TIMEOUT);
-        assert_eq!(decoded(tts.speak("--version -v en hola")), "--version -v en hola");
+        assert_eq!(decoded(tts.speak("--version -v en hola", Pace::Normal)), "--version -v en hola");
+    }
+
+    #[test]
+    fn a_slower_pace_is_the_engines_own_and_has_clips_of_its_own() {
+        let d = dir("pace");
+        // stand-ins that "say" the options they were started with
+        let piper = r#"while [ "$1" != "-f" ]; do shift; done; cat > /dev/null; echo "$3 $4 $(printf %0999d 0)" > "$2""#;
+        let mut tts = tts(&d, Some(piper), TIMEOUT);
+        let said = |b64: Option<String>| decoded(b64).rsplit_once(' ').unwrap().0.to_string();
+        assert_eq!(said(tts.speak("hola", Pace::Normal)), "--length-scale 1.05");
+        assert_eq!(tts.cached("hola", Pace::Slow), None, "the clip there is isn't slow");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(tts.cached("hola", Pace::Slower), None, "nor is this one slow enough");
+        assert_eq!(said(tts.speak("hola", Pace::Slower)), "--length-scale 2.6");
+        // each is still there, whichever was made last
+        assert_eq!(said(tts.cached("hola", Pace::Normal)), "--length-scale 1.05");
+        assert_eq!(said(tts.cached("hola", Pace::Slow)), "--length-scale 1.7");
+        assert_eq!(said(tts.cached("hola", Pace::Slower)), "--length-scale 2.6");
+
+        tts.piper = None;
+        tts.espeak = Some(script(&d.join("espeak"), r#"cat > /dev/null; echo "$3 $4 $(printf %0999d 0)" > "$7""#));
+        assert_eq!(said(tts.speak("hola", Pace::Normal)), "-s 150");
+        assert_eq!(said(tts.speak("hola", Pace::Slow)), "-s 105");
+        assert_eq!(said(tts.speak("hola", Pace::Slower)), "-s 80");
+    }
+
+    #[test]
+    fn clips_made_before_there_was_a_choice_are_still_found() {
+        let d = dir("old-clips");
+        let tts = tts(&d, None, TIMEOUT);
+        // sha1 of "espeak-ng" + "es" + "hola"
+        let old = hex::encode(Sha1::digest(b"espeak-ngeshola"));
+        std::fs::write(d.join("cache").join(format!("{old}.wav")), "made last month\n").unwrap();
+        assert_eq!(decoded(tts.speak("hola", Pace::Normal)), "made last month");
+        assert_eq!(decoded(tts.speak("hola", Pace::Slow)), "hola");
     }
 
     #[test]
@@ -377,7 +446,7 @@ cat > "$out""#,
         let tts = tts(&d, Some(&format!("echo x >> '{}'\nexit 1", calls.display())), TIMEOUT);
         assert_eq!(tts.engine(), "piper");
         for word in ["uno", "dos", "tres", "cuatro"] {
-            assert_eq!(decoded(tts.speak(word)), word);
+            assert_eq!(decoded(tts.speak(word, Pace::Normal)), word);
         }
         let tried = std::fs::read_to_string(&calls).unwrap().lines().count();
         assert_eq!(tried as u32, PIPER_STRIKES, "kept retrying a broken piper");
@@ -389,7 +458,7 @@ cat > "$out""#,
         let d = dir("hung");
         let tts = tts(&d, Some("sleep 30"), Duration::from_millis(300));
         let started = Instant::now();
-        assert_eq!(decoded(tts.speak("hola")), "hola");
+        assert_eq!(decoded(tts.speak("hola", Pace::Normal)), "hola");
         assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
     }
 }

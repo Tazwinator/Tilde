@@ -6,9 +6,7 @@ yanked = "deny"
 # asks for. What those ask for is theirs to replace.
 unmaintained = "workspace"
 unsound = "workspace"
-# Each with the reason why it doesn't touch Tilde. If the reason stops being
-# true, the line has to go.
-ignore = [
-  { id = "RUSTSEC-2026-0459", reason = "SQLite reading a -wal file made by somebody else. A backup that is restored has only user.db in it, so there never is one. Fixed in rusqlite 0.41, a new SQLite under everybody's progress, which wants a change of its own" },
-  { id = "RUSTSEC-2026-0543", reason = "chrono has no known hole, but nobody looks after it any more" },
-]
+# To let one through, with the reason why it doesn't touch Tilde. If that stops
+# being true, the line has to go:
+#   { id = "RUSTSEC-2026-0000", reason = "…" },
+ignore = []

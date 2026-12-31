@@ -676,6 +676,9 @@ export interface StatsData {
   gameMix: SeriesPoint[];
 }
 
+/** how fast Tilde speaks: at 100, 70 or 50% of its normal pace */
+export type Pace = "normal" | "slow" | "slower";
+
 export interface Settings {
   definitionLang: string; // "en" | "es"
   sessionLength: string; // "quick" | "standard" | "deep"
@@ -684,6 +687,8 @@ export interface Settings {
   speakingEnabled: boolean;
   /** whether Home brings up a mission now and then */
   missionsEnabled: boolean;
+  /** how fast Tilde speaks, everywhere */
+  speechPace: Pace;
   targetLang: string;
 }
 

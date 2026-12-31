@@ -3,5 +3,5 @@
 # scripts/fetch-content-db.sh downloads it and checks it against the sha256.
 # scripts/publish-content-db.sh rewrites this file after a rebuild; commit it
 # together with curation/word_ids.tsv.
-CONTENT_DB_RELEASE=content-db-b37d8e2c6de4
-CONTENT_DB_SHA256=b37d8e2c6de4024cd92924f2e9b02b96aa8666ecff87784578ef5b2bb1572c32
+CONTENT_DB_RELEASE=content-db-d8efb03e736f
+CONTENT_DB_SHA256=d8efb03e736f22759e14c5fe8416f1be0bb5a799d6c34722c216ab96c917bcd9

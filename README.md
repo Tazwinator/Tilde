@@ -88,8 +88,9 @@ on two evidence-based ideas:
   conjugation tables. A search finds a word by any of its forms, typed with
   or without accents, and a phrase by its words.
 - **Offline text-to-speech** — a real Castilian neural voice (Piper), with
-  every word and sentence speakable. Without Piper, or if it stops working,
-  Tilde uses `espeak-ng` when it's installed.
+  every word and sentence speakable, and two slower paces (🐢) for when it
+  goes too fast. Without Piper, or if it stops working, Tilde uses `espeak-ng`
+  when it's installed.
 - **Hear yourself next to it** — say a sentence aloud, then hear Tilde and
   yourself, one after the other. No marks, and nothing is recorded to disk. In
   a browser only, and over HTTPS.
@@ -166,11 +167,12 @@ one file for each kind: English glosses and parts of speech
 that are or are not words of their own (`lemmas.txt`, `inflections.txt`),
 which spelling to teach (`spellings.tsv`), words whose count is really
 another word's (`uncounted.txt`), names and other junk to keep out
-(`exclude.txt`), genders (`genders.tsv`), the vulgar and regional flags
-(`vulgar.txt`, `not_regional.txt`), sentences, phrases and synonyms to leave
-out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`) and English forms for telling which word an example
-shows (`english_forms.tsv`). Each file starts with a comment that says how
-to write a line.
+(`exclude.txt`), genders (`genders.tsv`), the 18+ and regional flags
+(`registers.tsv`, `not_regional.txt`), sentences, phrases and synonyms to leave
+out (`bad_sentences.txt`, `bad_phrases.txt`, `bad_synonyms.tsv`), words that
+make a sentence one for the 18+ sessions or for none (`unfit.tsv`) and English
+forms for telling which word an example shows (`english_forms.tsv`). Each file starts with a comment that says
+how to write a line.
 
 Tests: `cargo test --workspace` and `npm test`; `npm run check` checks the
 Svelte and TypeScript types. `npm run test:browser` plays Tilde in a real
@@ -227,7 +229,7 @@ column, but nothing reads it yet, and most of the rest is built around
 Spanish:
 
 - the pipeline maps Wiktionary's Spanish conjugation tables onto the app's
-  tenses, and flags Latin-American and vulgar senses;
+  tenses, and flags Latin-American and rude words;
 - the subtitle tokenizer, its stopword list and the answer checking (ñ as
   its own letter, accent slips) are Spanish-specific;
 - the interface is written in Spanish, and the voice is Castilian.
