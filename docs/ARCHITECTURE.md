@@ -1325,6 +1325,7 @@ every couple of weeks.
 | An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
 | A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
 | The server was updated while a page was open | The page loads itself again as soon as the player goes to another one or starts a session: an old page doesn't know the rounds a newer server sends |
+| The speech recogniser fails | The player is told that it wasn't their fault, and can say it again; after two failures in a row Tilde no longer listens, until it starts again |
 | ntfy doesn't answer | The log says so, and nothing waits for it |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |

@@ -5,10 +5,11 @@
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import Understood from "$lib/components/Understood.svelte";
-  import type { Bilingual, SaidWord } from "$lib/contract";
+  import type { Bilingual } from "$lib/contract";
   import { activates, optionFromKey, typingInto } from "$lib/keys";
   import { openMic, readRecording, readVoice, type Clip } from "$lib/mic";
   import { createRecorder, initialRecorderView, type MicProblem, type RecorderView } from "$lib/recorder";
+  import type { Listened } from "$lib/said";
   import { bars } from "$lib/voice";
 
   // Say a text aloud, then hear Tilde and yourself, one after the other, and
@@ -90,17 +91,17 @@
     () => {},
   );
 
-  /** what was understood of the latest recording; null while Tilde listens to it, undefined if it can't */
-  let words = $state.raw<SaidWord[] | null | undefined>(undefined);
+  /** what was understood of the latest recording; undefined if Tilde can't listen at all */
+  let words = $state.raw<Listened | undefined>(undefined);
   let recordings = 0;
 
   async function listenTo(own: Clip): Promise<void> {
     const mine = ++recordings;
-    words = listens ? null : undefined;
+    words = listens ? "listening" : undefined;
     if (!listens) return;
     const heard = await api.listenTo(text, own.base64).catch(() => null);
     // they may have said it again meanwhile
-    if (mine === recordings) words = heard ?? undefined;
+    if (mine === recordings) words = heard ?? "failed";
   }
 
   const view = $state<RecorderView<Clip>>(initialRecorderView());
@@ -263,7 +264,7 @@
         </button>
       </div>
 
-      {#if words === undefined}
+      {#if words === undefined || words === "failed"}
         <div class="mt-4"><English text={NO_MARKS} class="text-base text-white/60" /></div>
       {/if}
 

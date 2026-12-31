@@ -7,6 +7,9 @@
  */
 import type { Bilingual, SaidWord } from "./contract";
 
+/** The words of a sentence said aloud, or why there are none to show. */
+export type Listened = readonly SaidWord[] | "listening" | "failed";
+
 /** `few`: too little to be worth showing word by word. */
 export type Caught = "all" | "most" | "few";
 
@@ -29,6 +32,11 @@ export const CAUGHT: Record<Caught, Bilingual> = {
 };
 
 export const LISTENING: Bilingual = { es: "Estoy escuchando lo que has dicho…", en: "I'm listening to what you said…" };
+
+export const NOT_HEARD: Bilingual = {
+  es: "Esta vez no he podido escucharte. El fallo es mío, no tuyo.",
+  en: "I couldn't listen to you this time. That's my mistake, not yours.",
+};
 
 /** What to say about a word that wasn't understood, once the player asks. */
 export function inItsPlace(word: SaidWord): Bilingual {
