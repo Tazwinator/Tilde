@@ -135,12 +135,14 @@
 
     <EnglishPart>
       <!-- Play cards -->
-      <section aria-label="Sesiones de juego">
+      <section aria-label="Sesiones de juego" class="@container">
         <div class="mb-4 flex items-start gap-3">
           <h2 class="min-w-0 flex-1 text-2xl font-extrabold">Elige tu aventura<En text="Choose your adventure" /></h2>
           <EnglishButton />
         </div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <!-- side by side where there is room beside the menu, which is not a
+          matter of how wide the window is -->
+        <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
           {#each CARDS as c (c.kind)}
             {@const inIt = brings(c.kind, profile)}
             <button
@@ -177,7 +179,7 @@
           {/if}
 
           <button
-            class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4 {canSpeak ? '' : 'sm:col-span-2'}"
+            class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4 {canSpeak ? '' : '@xl:col-span-2'}"
             onclick={() => {
               sfx.click();
               goto("/sidecar");
