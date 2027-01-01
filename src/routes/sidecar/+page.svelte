@@ -7,6 +7,7 @@
   import { sfx } from "$lib/sfx";
   import { grade, wroteWord, type Verdict } from "$lib/grading";
   import { fitWord, textSize } from "$lib/defs";
+  import { plural } from "$lib/format";
   import { optionFromKey, typingInto } from "$lib/keys";
   import { reportError } from "$lib/errors.svelte";
   import { onPhone } from "$lib/screen";
@@ -16,6 +17,8 @@
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import { ownEnglish } from "$lib/english.svelte";
   import Held from "$lib/components/Held.svelte";
+  import Unsent from "$lib/components/Unsent.svelte";
+  import { outbox } from "$lib/unsent.svelte";
 
   // The same session flow as the play page (sessionFlow.ts), with a screen
   // made for the corner of the eye. `view` is written by the flow: always
@@ -25,12 +28,8 @@
     view,
     {
       // no getSettings: the kind is fixed and nothing here shows a definition
-      api: {
-        startSession: (kind) => api.startSession(kind),
-        submitRound: (sessionId, roundId, result) => api.submitRound(sessionId, roundId, result),
-        undoRound: (sessionId, roundId, reason) => api.undoRound(sessionId, roundId, reason),
-        finishSession: (sessionId) => api.finishSession(sessionId),
-      },
+      api: { startSession: (kind) => api.startSession(kind), finishSession: (sessionId) => api.finishSession(sessionId) },
+      outbox,
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
         clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -184,21 +183,35 @@
 <div
   class="flex min-h-dvh flex-col bg-black/95 px-8 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+var(--bottom))] text-white/90 phone:gap-4 phone:pl-[max(1rem,env(safe-area-inset-left))] phone:pr-[max(1rem,env(safe-area-inset-right))]"
 >
+  <Unsent class="mb-4" />
   {#if view.phase === "loading"}
     <p class="m-auto animate-pulse text-2xl text-white/40">cargando…</p>
-  {:else if view.phase === "empty" || view.phase === "error"}
+  {:else if view.phase === "empty" || view.phase === "error" || view.phase === "saving"}
     <div class="m-auto max-w-lg text-center">
       <div class="mb-4"><EnglishButton /></div>
       <p class="text-2xl font-bold">
         {#if view.phase === "empty"}
           Aún no tienes palabras para repasar aquí.<En text="You have no words to review here yet." />
+        {:else if view.phase === "saving"}
+          Guardando tu sesión… Si sales, Tilde lo sigue intentando.
+          <En text="Saving your session… If you leave, Tilde goes on trying." />
         {:else if view.session}
-          No se ha podido cerrar la sesión. Tus respuestas ya estaban guardadas.
-          <En text="The session could not be closed. Your answers were saved already." />
+          Esta sesión se ha cortado: Tilde se ha reiniciado o has cambiado de progreso.
+          <En text="This session was cut off: Tilde has restarted, or you have changed your progress." />
         {:else}
           No se ha podido preparar la sesión.<En text="The session could not be made." />
         {/if}
       </p>
+      {#if view.phase === "error" && view.session}
+        <p class="mt-2 text-xl text-white/70">
+          {#if view.lost === 0}
+            Todo lo que has respondido está guardado.<En text="Everything you answered is saved." />
+          {:else}
+            Sin guardar: {plural(view.lost, "respuesta", "respuestas")}. Las demás están guardadas.
+            <En text={`Not saved: ${plural(view.lost, "answer", "answers")}. The others are.`} />
+          {/if}
+        </p>
+      {/if}
       <!-- this mode only quizzes words the player has met: it introduces none -->
       {#if view.phase === "empty"}
         <p class="mt-2 text-xl text-white/70">Juega una sesión normal y vuelve.<En text="Play a normal session and come back." /></p>

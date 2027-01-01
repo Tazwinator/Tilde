@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 
@@ -13,9 +13,13 @@ export const made = () => {
 
 export interface Tilde {
   url: string;
+  /** Where its progress is. */
+  dir: string;
   /** Calls a command as a screen does. */
   call<T>(command: string, args?: object): Promise<T>;
   stop(): Promise<void>;
+  /** After a stop: the same progress at the same address. */
+  start(): Promise<void>;
 }
 
 function freePort(): Promise<number> {
@@ -32,31 +36,39 @@ function freePort(): Promise<number> {
 export async function startTilde(dataDir: string): Promise<Tilde> {
   const address = `127.0.0.1:${await freePort()}`;
   const url = `http://${address}`;
-  let said = "";
-  const server = spawn(join(ROOT, "target/debug/tilde-server"), {
-    env: {
-      // the stand-in voice, and not the one this machine may have
-      PATH: `${made().voice}:${process.env.PATH}`,
-      HOME: dataDir,
-      TZ: process.env.TZ ?? "",
-      TILDE_ADDR: address,
-      TILDE_DATA_DIR: dataDir,
-      TILDE_CONTENT_DB: join(ROOT, "src-tauri/resources/content.db"),
-      TILDE_WEB_DIR: join(ROOT, "build"),
-    },
-    stdio: ["ignore", "ignore", "pipe"],
-  });
-  server.stderr.on("data", (text) => (said += text));
-  server.on("error", (e) => (said += `${e} (cargo build -p tilde-server)`));
-  const ended = new Promise<void>((resolve) => server.on("close", () => resolve()));
+  let server: ChildProcess;
+  let ended: Promise<void>;
+  async function start() {
+    let said = "";
+    const starting = spawn(join(ROOT, "target/debug/tilde-server"), {
+      env: {
+        // the stand-in voice, and not the one this machine may have
+        PATH: `${made().voice}:${process.env.PATH}`,
+        HOME: dataDir,
+        TZ: process.env.TZ ?? "",
+        TILDE_ADDR: address,
+        TILDE_DATA_DIR: dataDir,
+        TILDE_CONTENT_DB: join(ROOT, "src-tauri/resources/content.db"),
+        TILDE_WEB_DIR: join(ROOT, "build"),
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    starting.stderr.on("data", (text) => (said += text));
+    starting.on("error", (e) => (said += `${e} (cargo build -p tilde-server)`));
+    server = starting;
+    ended = new Promise((resolve) => starting.on("close", () => resolve()));
 
-  const healthy = async () => (await fetch(`${url}/healthz`).catch(() => null))?.ok ?? false;
-  for (let tries = 0; !(await healthy()); tries++) {
-    if (tries === 200 || server.exitCode !== null) throw new Error(`tilde-server didn't start: ${said}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const healthy = async () => (await fetch(`${url}/healthz`).catch(() => null))?.ok ?? false;
+    for (let tries = 0; !(await healthy()); tries++) {
+      if (tries === 200 || starting.exitCode !== null) throw new Error(`tilde-server didn't start: ${said}`);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   }
+  await start();
   return {
     url,
+    dir: dataDir,
+    start,
     async call<T>(command: string, args: object = {}) {
       const answer = await fetch(`${url}/api/${command}`, {
         method: "POST",

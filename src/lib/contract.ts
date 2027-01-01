@@ -722,18 +722,45 @@ export interface BackupInfo {
   kind: BackupKind;
   createdAt: number; // unix seconds
   sizeBytes: number;
+  /** the computer whose progress it holds. Until January 2027 a backup didn't
+   * say, and in a folder that others may use it is "unknown". */
+  from: "this" | "other" | "unknown";
+  /** what the other computer is called, if the backup says */
+  computer: string | null;
+  /** how many words are in it, if it says */
+  words: number | null;
+  /** a copy of damaged progress, kept before a restore: it can't be restored */
+  damaged: boolean;
 }
 
 /** A backup that could not be written, for Settings to show. */
 export interface BackupProblem {
   message: string;
   at: number; // unix seconds
+  /** only the chosen folder wouldn't take it: the backup is in Tilde's own */
+  elsewhere: boolean;
 }
 
 export interface BackupFolder {
   dir: string;
   isDefault: boolean;
-  backups: BackupInfo[]; // newest first
+  backups: BackupInfo[]; // newest first, those in Tilde's own folder too
   /** set while the latest automatic backup into this folder has failed */
   lastError: BackupProblem | null;
+  /** why Tilde can't get at the folder that was chosen, if it can't */
+  unreachable: string | null;
+}
+
+/** Something happened to the progress file while Tilde was closed. */
+export interface Notice {
+  /** what Tilde found in place of the progress */
+  what: "damaged" | "missing";
+  at: number; // unix seconds
+  /** where the damaged file is kept */
+  aside: string | null;
+  /** when the backup was made that took its place (unix seconds). null if none
+   * did, and the player starts with nothing. */
+  recovered: number | null;
+  /** there are backups to choose from in Settings */
+  others: boolean;
 }

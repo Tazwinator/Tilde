@@ -171,12 +171,17 @@
     if (word) Object.assign(word, change);
   }
 
+  // What the first try told. Told again word for word, Tilde knows that it is
+  // the same reading, if it had heard it already (http.ts).
+  let reading: { correct: number; ms: number } | null = null;
+
   async function finish(correct: number) {
     hush();
     picked = null;
     watch.pause();
+    if (reading?.correct !== correct) reading = { correct, ms: watch.ms() };
     try {
-      done = await api.finishStory(id, correct, watch.ms());
+      done = await api.finishStory(id, correct, reading.ms);
       window.scrollTo(0, 0);
     } catch (e) {
       watch.run();

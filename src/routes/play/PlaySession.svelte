@@ -8,6 +8,7 @@
   import { confetti } from "$lib/confetti";
   import { pillShape } from "$lib/defs";
   import { ownEnglish } from "$lib/english.svelte";
+  import { errorInEnglish } from "$lib/errors";
   import { reportError } from "$lib/errors.svelte";
   import { accuracyRing, plural, sessionMinutes } from "$lib/format";
   import { micWelcome } from "$lib/mic";
@@ -16,6 +17,7 @@
   import { sfx } from "$lib/sfx";
   import { lessonResult } from "$lib/lessons";
   import { checkResult, TENSE_TEXTS } from "$lib/tenses";
+  import { outbox, unsent } from "$lib/unsent.svelte";
   import type { Bilingual, RoundFeedback, SessionKind, SessionSummary } from "$lib/contract";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
@@ -111,6 +113,7 @@
   const flow = createFlow(
     view,
     {
+      outbox,
       api: { ...api, startSession: start ?? (async (kind) => api.startSession(kind, await micWelcome())) },
       clock: {
         setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -237,8 +240,12 @@
     flow.setPaused(false);
   }
 
+  /** "Salir" was pressed: the round is over, and the last of it is being saved. */
+  let leaving = $state(false);
+
   async function exitSession() {
     showExit = false;
+    leaving = true;
     await flow.exit();
     void goto(home.href);
   }
@@ -267,17 +274,53 @@
       <p class="mt-3 text-xl font-bold text-white/60">Preparando la mesa…</p>
     </div>
   </div>
+{:else if view.phase === "saving"}
+  <!-- It turns into the summary by itself. What keeps it is said above the
+    page, if answers are missing; here it is said if only the end is. -->
+  <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
+    <p class="anim-float text-5xl" aria-hidden="true">📮</p>
+    <h1 class="text-3xl font-extrabold">Guardando tu sesión…<En text="Saving your session…" /></h1>
+    <p class="text-lg text-white/60">
+      {#if unsent.trouble !== null && unsent.answers === 0}
+        {unsent.trouble}<En text={errorInEnglish(unsent.trouble) ?? unsent.trouble} />
+      {/if}
+      En cuanto llegue todo, verás aquí cómo te ha ido. Si sales, Tilde lo sigue intentando.
+      <En text="As soon as all of it gets there, you will see here how you did. If you leave, Tilde goes on trying." />
+    </p>
+    <EnglishButton />
+    <div class="mt-2 flex w-full gap-3">
+      <button
+        class="pressable flex-1 rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3 text-lg font-extrabold hover:brightness-110"
+        onclick={() => {
+          sfx.click();
+          outbox.retry();
+        }}
+      >
+        🔁 Reintentar<En text="Try again" plain small />
+      </button>
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
+        {home.label}<En text={home.en} plain small />
+      </button>
+    </div>
+  </div>
 {:else if view.phase === "error"}
-  <!-- the error toast says what failed; this is the way on -->
   <div class="card mx-auto flex max-w-xl flex-col items-center gap-4 p-10 text-center phone:p-6">
     <p class="text-5xl" aria-hidden="true">😕</p>
     {#if view.session}
-      <h1 class="text-3xl font-extrabold">No se ha podido cerrar la sesión<En text="The session could not be closed" /></h1>
+      <h1 class="text-3xl font-extrabold">Esta sesión se ha cortado<En text="This session was cut off" /></h1>
       <p class="text-lg text-white/60">
-        Tus respuestas ya estaban guardadas. Puedes empezar otra cuando quieras.
-        <En text="Your answers were saved already. You can start another one whenever you like." />
+        Tilde se ha reiniciado, o has cambiado de progreso.<En text="Tilde has restarted, or you have changed your progress." />
+        {#if view.lost === 0}
+          Todo lo que has respondido está guardado.<En text="Everything you answered is saved." />
+        {:else if view.lost === 1}
+          Tu última respuesta no se ha podido guardar. Las demás sí.<En text="Your last answer could not be saved. The others are." />
+        {:else}
+          Tus últimas {view.lost} respuestas no se han podido guardar. Las demás sí.
+          <En text={`Your last ${view.lost} answers could not be saved. The others are.`} />
+        {/if}
       </p>
     {:else}
+      <!-- the error toast says what failed; this is the way on -->
       <h1 class="text-3xl font-extrabold">No se ha podido preparar la sesión<En text="The session could not be made" /></h1>
       <p class="text-lg text-white/60">Prueba otra vez. Tu progreso está a salvo.<En text="Try again. Your progress is safe." /></p>
     {/if}
@@ -318,6 +361,10 @@
       </button>
     </div>
   </div>
+{:else if leaving}
+  <p class="flex h-[70vh] items-center justify-center text-center text-xl font-bold text-white/60">
+    Guardando…<En text="Saving…" shown />
+  </p>
 {:else if view.phase === "playing" && view.session}
   <div class="relative mx-auto max-w-3xl">
     <!-- Top bar. A deep session has some forty rounds, more dots than the
@@ -416,8 +463,14 @@
       returnFocus={() => roundBox?.querySelector<HTMLElement>("input:not([disabled])") ?? roundBox}
     >
       <p class="text-lg text-white/70">
-        Tu progreso hasta ahora queda guardado. Aquí no se pierde nada: vuelve cuando quieras.
-        <En text="Your progress so far is saved. Nothing is lost here: come back whenever you like." />
+        {#if start}
+          Las palabras que has practicado quedan guardadas. Pero estas preguntas solo cuentan si las haces todas: la próxima vez
+          empiezan otra vez.
+          <En text="The words you practised are saved. But these questions only count if you do all of them: the next time they start again." />
+        {:else}
+          Tu progreso hasta ahora queda guardado. Aquí no se pierde nada: vuelve cuando quieras.
+          <En text="Your progress so far is saved. Nothing is lost here: come back whenever you like." />
+        {/if}
       </p>
       <div class="mt-6 flex gap-3">
         <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={closeExit}>

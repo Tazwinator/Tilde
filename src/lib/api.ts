@@ -10,6 +10,7 @@ import type {
   LessonText,
   LifeDone,
   Missions,
+  Notice,
   OwnAdded,
   OwnLookup,
   OwnWord,
@@ -47,6 +48,7 @@ import type {
 } from "./contract";
 import { httpInvoke } from "./http";
 import { startClip } from "./speaker";
+import { toBase64 } from "./voice";
 
 // Thin typed wrapper over the commands in crates/tilde-app/src/lib.rs.
 // Inside the desktop app they are Tauri commands; in a browser the same
@@ -58,19 +60,26 @@ import { startClip } from "./speaker";
  * pickers, "show in folder"). */
 export const inBrowser = !isTauri();
 
-// The slowest command is speech: two engines with a 10 s limit each.
+// The slowest of the everyday commands is speech: two engines with a 10 s
+// limit each.
 const TIMEOUT_MS = 30_000;
+/** For a whole backup or a film's subtitles: a big one, over a phone's
+ * connection, onto a slow disk. Whoever gives up on those too soon is told
+ * that it failed, and it is done all the same. */
+const LONG_MS = 10 * 60_000;
+/** For what is sent again by itself when no answer comes (outbox.ts). */
+const SENDING_MS = 10_000;
 
 /** `invoke`, but a call that never answers (a command that crashed) fails
  * after a while instead of leaving a spinner up forever. */
-async function invoke<T>(cmd: string, args?: InvokeArgs): Promise<T> {
+async function invoke<T>(cmd: string, args?: InvokeArgs, timeoutMs = TIMEOUT_MS): Promise<T> {
+  if (inBrowser) return httpInvoke<T>(cmd, args, timeoutMs);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`Tilde no ha respondido (${cmd}).`)), TIMEOUT_MS);
+    timer = setTimeout(() => reject(new Error(`Tilde no ha respondido (${cmd}).`)), timeoutMs);
   });
-  const call = inBrowser ? httpInvoke<T>(cmd, args) : tauriInvoke<T>(cmd, args);
   try {
-    return await Promise.race([call, timeout]);
+    return await Promise.race([tauriInvoke<T>(cmd, args), timeout]);
   } finally {
     clearTimeout(timer);
   }
@@ -88,16 +97,16 @@ export const api = {
   },
 
   async submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback> {
-    return invoke<RoundFeedback>("round_submit", { sessionId, roundId, result });
+    return invoke<RoundFeedback>("round_submit", { sessionId, roundId, result }, SENDING_MS);
   },
 
   /** Takes back the miss just shown; the reason can follow in a second call. */
   async undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback> {
-    return invoke<RoundFeedback>("round_undo", { sessionId, roundId, reason });
+    return invoke<RoundFeedback>("round_undo", { sessionId, roundId, reason }, SENDING_MS);
   },
 
   async finishSession(sessionId: number): Promise<SessionSummary> {
-    return invoke<SessionSummary>("session_finish", { sessionId });
+    return invoke<SessionSummary>("session_finish", { sessionId }, SENDING_MS);
   },
 
   /** What the player can do by now, as far as their answers show it. */
@@ -350,7 +359,7 @@ export const api = {
   },
 
   async importSrt(title: string, text: string): Promise<ImportReport> {
-    return invoke<ImportReport>("srt_import", { title, text });
+    return invoke<ImportReport>("srt_import", { title, text }, LONG_MS);
   },
 
   /** A page of mined sentences, newest first: the first page, or the one
@@ -385,15 +394,17 @@ export const api = {
 
   /** `null` goes back to the default folder. */
   async setBackupFolder(dir: string | null): Promise<BackupFolder> {
-    return invoke<BackupFolder>("backup_folder_set", { dir });
+    return invoke<BackupFolder>("backup_folder_set", { dir }, LONG_MS);
   },
 
   async exportBackup(): Promise<string> {
-    return invoke<string>("backup_export");
+    return invoke<string>("backup_export", undefined, LONG_MS);
   },
 
-  async importBackup(bytes: Uint8Array): Promise<void> {
-    return invoke<void>("backup_import", { bytes: Array.from(bytes) });
+  /** Restores a backup from a file of the player's. */
+  async importBackup(file: Blob): Promise<void> {
+    const data = toBase64(new Uint8Array(await file.arrayBuffer()));
+    return invoke<void>("backup_import", { data }, LONG_MS);
   },
 
   /** In a browser: where to download a backup listed by backupFolder() or
@@ -404,10 +415,20 @@ export const api = {
 
   /** Restores a backup listed by backupFolder(). */
   async restoreBackup(path: string): Promise<void> {
-    return invoke<void>("backup_restore", { path });
+    return invoke<void>("backup_restore", { path }, LONG_MS);
   },
 
   async resetProgress(): Promise<void> {
-    return invoke<void>("progress_reset");
+    return invoke<void>("progress_reset", undefined, LONG_MS);
+  },
+
+  /** What happened to the progress while Tilde was closed, until the player
+   * has read it. */
+  async notice(): Promise<Notice | null> {
+    return invoke<Notice | null>("notice_get");
+  },
+
+  async noticeSeen(): Promise<void> {
+    return invoke<void>("notice_seen");
   },
 };

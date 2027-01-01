@@ -14,7 +14,10 @@
   import { dismissToast, toasts } from "$lib/celebrate.svelte";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
-  import { errorInEnglish } from "$lib/errors";
+  import RecoveryNotice from "$lib/components/RecoveryNotice.svelte";
+  import Unsent from "$lib/components/Unsent.svelte";
+  import { errorInEnglish, LOST_ANSWERS } from "$lib/errors";
+  import { outbox, unsent } from "$lib/unsent.svelte";
 
   let { children }: { children: Snippet } = $props();
 
@@ -28,6 +31,11 @@
     const onRejection = (e: PromiseRejectionEvent) => reportError(e.reason);
     window.addEventListener("unhandledrejection", onRejection);
     return () => window.removeEventListener("unhandledrejection", onRejection);
+  });
+
+  // what was answered last time and never arrived
+  onMount(async () => {
+    if (await outbox.sendLeftovers()) reportError(LOST_ANSWERS);
   });
 
   // Sound follows the saved setting and nothing else. Every start comes
@@ -91,6 +99,11 @@
   let errorEnglish = $state(false);
   $effect(() => {
     if (failure.message === null) errorEnglish = false;
+  });
+  // Without a connection a round's voice fails too, and the next one's. The
+  // strip about the answers says so already, and isn't in anybody's way.
+  $effect(() => {
+    if (unsent.answers > 0 && failure.message === unsent.trouble) failure.message = null;
   });
 
   let moreOpen = $state(false);
@@ -275,6 +288,7 @@
       widest row (a long session's progress dots) instead of letting that
       row shrink, and the window would scroll sideways -->
     <main class="ml-[var(--nav-w)] min-w-0 flex-1">
+      <div class="mx-auto max-w-4xl px-10 phone:px-4"><Unsent class="mt-[calc(1rem+env(safe-area-inset-top,0px))]" /></div>
       {#key page.url.pathname}
         <!-- No out-transition: it kept the old page in the document, stacked
           on the new one, for as long as it ran. -->
@@ -315,6 +329,8 @@
     </button>
   {/each}
 </div>
+
+<RecoveryNotice />
 
 {#if failure.message}
   <div

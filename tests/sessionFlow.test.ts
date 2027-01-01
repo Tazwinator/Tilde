@@ -4,6 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { comboMilestone, createFlow, initialView, KNOWN_ALREADY, mergeBadges, playRevealMs, resolveKind, PLAY_REVEAL_MS, SPOKEN_ANSWER_REVEAL_MS } from "../src/lib/sessionFlow.ts";
+import { createOutbox, PATIENCE_MS, PAUSES_MS } from "../src/lib/outbox.ts";
+import { CANNOT_UNDO, LOST_ANSWERS, SESSION_GONE } from "../src/lib/errors.ts";
 
 function fakeClock() {
   let now = 0;
@@ -95,12 +97,19 @@ function setup({ requested = "quick", fixedKind, reveal = 700, withSettings = tr
     queue.push(d);
     return d.promise;
   };
-  const api = {
-    startSession: (kind) => call(open.start, ["startSession", kind]),
-    submitRound: (sid, rid, result) => call(open.submit, ["submitRound", sid, rid, result]),
-    undoRound: (sid, rid, reason) => call(open.undo, ["undoRound", sid, rid, reason]),
-    finishSession: (sid) => call(open.finish, ["finishSession", sid]),
-  };
+  const finishSession = (sid) => call(open.finish, ["finishSession", sid]);
+  const api = { startSession: (kind) => call(open.start, ["startSession", kind]), finishSession };
+  // it has a clock of its own, so that a test can count the flow's timers
+  const wire = fakeClock();
+  const outbox = createOutbox({
+    api: {
+      submitRound: (sid, rid, result) => call(open.submit, ["submitRound", sid, rid, result]),
+      undoRound: (sid, rid, reason) => call(open.undo, ["undoRound", sid, rid, reason]),
+      finishSession,
+    },
+    clock: wire,
+    store: { read: () => [], write() {} },
+  });
   if (withSettings) api.getSettings = () => call(open.settings, ["getSettings"]);
 
   const seen = { celebrated: [], errors: [], feedbacks: [], combosBefore: [], dones: [] };
@@ -109,6 +118,7 @@ function setup({ requested = "quick", fixedKind, reveal = 700, withSettings = tr
     view,
     {
       api,
+      outbox,
       clock,
       celebrate: (badges) => seen.celebrated.push(badges.map((b) => b.id)),
       reportError: (e) => seen.errors.push(e),
@@ -123,7 +133,7 @@ function setup({ requested = "quick", fixedKind, reveal = 700, withSettings = tr
     { requested, fixedKind },
   );
   const calls = (name) => log.filter((c) => c[0] === name);
-  return { clock, log, open, view, flow, seen, calls };
+  return { clock, wire, outbox, log, open, view, flow, seen, calls };
 }
 
 /** A flow that is showing round 0 of an n-round session. */
@@ -456,7 +466,7 @@ test("✕ right after an answer waits for its grade before finishing", async () 
   assert.equal(t.clock.waiting(), 0);
 });
 
-test("a finish that fails on the way out is reported, and the exit still completes", async () => {
+test("a finish that fails on the way out holds nobody up, and is tried again until it is there", async () => {
   const t = await playing(3);
   let exited = false;
   void t.flow.exit().then(() => (exited = true));
@@ -464,7 +474,30 @@ test("a finish that fails on the way out is reported, and the exit still complet
   t.open.finish[0].reject(new Error("no finish"));
   await settle();
   assert.equal(exited, true);
-  assert.equal(t.seen.errors.length, 1);
+  assert.equal(t.seen.errors.length, 0, "nothing is lost, so nothing is wrong");
+  t.wire.tick(PAUSES_MS[0]);
+  assert.equal(t.calls("finishSession").length, 2);
+  t.open.finish[1].resolve(summaryOf({ newBadges: [badge("ten-sessions")] }));
+  await settle();
+  assert.deepEqual(t.seen.celebrated, [["ten-sessions"]]);
+});
+
+test("Salir doesn't wait for a Tilde that says nothing", async () => {
+  const t = await playing(3);
+  void t.flow.answer(true);
+  let exited = false;
+  void t.flow.exit().then(() => (exited = true));
+  await settle();
+  t.wire.tick(PATIENCE_MS - 1);
+  await settle();
+  assert.equal(exited, false);
+  t.wire.tick(1);
+  await settle();
+  assert.equal(exited, true);
+  // the answer and the finish still get there
+  t.open.submit[0].resolve(feedback());
+  await settle();
+  assert.deepEqual(t.calls("finishSession"), [["finishSession", 7]]);
 });
 
 test("Salir while the last round's finish is on its way doesn't finish the session twice", async () => {
@@ -639,23 +672,95 @@ test("answers before the session is on screen are ignored", async () => {
   assert.equal(t.calls("submitRound").length, 0);
 });
 
-test("a failed submit doesn't leave the player stuck", async () => {
+test("an answer that doesn't arrive is sent again, and the player goes on meanwhile", async () => {
   const t = await playing(3);
   void t.flow.answer(true);
-  t.open.submit[0].reject(new Error("no grade"));
+  t.open.submit[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.seen.errors.length, 1);
   assert.equal(t.view.idx, 0);
   t.clock.tick(700);
   assert.equal(t.view.idx, 1);
   assert.equal(t.view.answering, false);
-  // no grade, so no praise and no score
+  // no grade yet, so no praise and no score; and no error, for nothing is lost
   assert.equal(t.view.flash, null);
   assert.equal(t.view.xp, 0);
+  assert.equal(t.seen.errors.length, 0);
+
+  // the next round can be answered, and nobody waits for what can't be quick
+  void t.flow.answer(false);
+  await settle();
+  assert.equal(t.view.held, true);
+  assert.deepEqual(t.calls("submitRound").map((c) => c[2]), [100, 100], "in order: the first one again");
+
+  // it is back, and so is the score; the party for a round that is gone is not
+  t.open.submit[1].resolve(feedback({ combo: 1, newBadges: [badge("words-50")] }));
+  await settle();
+  t.open.submit[2].resolve(feedback({ xpGained: 1, combo: 0 }));
+  await settle();
+  assert.deepEqual(t.calls("submitRound").map((c) => c[2]), [100, 100, 101]);
+  assert.deepEqual(t.calls("submitRound")[1], t.calls("submitRound")[0], "word for word what it was");
+  assert.deepEqual([t.view.xp, t.view.combo], [11, 0]);
+  assert.deepEqual(t.seen.celebrated, [["words-50"]]);
   assert.equal(t.seen.feedbacks.length, 0);
-  // and the next round can be answered
+  assert.equal(t.view.idx, 1);
+});
+
+test("an answer that hangs holds the player up for five seconds, once", async () => {
+  const t = await playing(4);
+  void t.flow.answer(true);
+  t.clock.tick(PATIENCE_MS);
+  t.wire.tick(PATIENCE_MS - 1);
+  await settle();
+  assert.equal(t.view.idx, 0);
+  t.wire.tick(1);
+  await settle();
+  assert.equal(t.view.idx, 1);
+  void t.flow.answer(true);
+  await settle();
+  t.clock.tick(700);
+  assert.equal(t.view.idx, 2);
+  assert.equal(t.calls("submitRound").length, 1, "the second waits for its turn");
+});
+
+test("a session that is gone ends at once, and says what was lost with it", async () => {
+  const t = await playing(4);
   await answerNow(t);
-  assert.equal(t.calls("submitRound").length, 2);
+  t.clock.tick(700);
+  // one waits already, the next is being given
+  void t.flow.answer(true);
+  t.open.submit[1].reject(new Error("no connection"));
+  await settle();
+  t.clock.tick(700);
+  void t.flow.answer(false);
+  t.open.submit[2].reject(SESSION_GONE);
+  await settle();
+  assert.equal(t.view.phase, "error");
+  assert.notEqual(t.view.session, null, "for the error screen to tell it from one that never started");
+  assert.equal(t.view.lost, 2);
+  assert.equal(t.seen.errors.length, 0, "the screen itself says it");
+  // nothing more is sent, now or later
+  t.clock.tick(60000);
+  t.wire.tick(60000);
+  t.flow.continue();
+  t.flow.leave();
+  await settle();
+  assert.equal(t.calls("submitRound").length, 3);
+  assert.equal(t.calls("finishSession").length, 0);
+  assert.equal(t.view.phase, "error");
+});
+
+test("what is lost after leaving is said, once", async () => {
+  const t = await playing(4);
+  void t.flow.answer(true);
+  t.open.submit[0].reject(new Error("no connection"));
+  await settle();
+  t.clock.tick(700);
+  void t.flow.answer(true);
+  t.flow.leave();
+  await settle();
+  t.open.submit[1].reject(SESSION_GONE);
+  await settle();
+  assert.deepEqual(t.seen.errors, [LOST_ANSWERS]);
 });
 
 test("the last answer finishes the session and shows the summary", async () => {
@@ -681,17 +786,56 @@ test("the last answer finishes the session and shows the summary", async () => {
   assert.equal(t.calls("finishSession").length, 1);
 });
 
-test("a failed finish shows the error state", async () => {
+test("a finish that fails says so, and the summary comes when it gets there", async () => {
   const t = await playing(1);
   await answerNow(t);
   t.clock.tick(700);
-  t.open.finish[0].reject(new Error("no summary"));
+  t.open.finish[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.view.phase, "error");
-  assert.equal(t.seen.errors.length, 1);
+  assert.equal(t.view.phase, "saving");
+  assert.equal(t.seen.errors.length, 0);
   assert.equal(t.seen.dones.length, 0);
-  // the session it played is still there for the error screen to tell apart
-  assert.notEqual(t.view.session, null);
+  t.wire.tick(PAUSES_MS[0]);
+  t.open.finish[1].resolve(summaryOf());
+  await settle();
+  assert.equal(t.view.phase, "done");
+  assert.equal(t.seen.dones.length, 1);
+});
+
+test("the summary waits for the answers that are still on their way", async () => {
+  const t = await playing(2, { reveal: 0 });
+  for (let i = 0; i < 2; i++) {
+    void t.flow.answer(true);
+    t.open.submit[i].reject(new Error("no connection"));
+    await settle();
+  }
+  assert.equal(t.view.phase, "saving");
+  assert.equal(t.calls("finishSession").length, 0);
+  // "Reintentar"
+  t.outbox.retry();
+  t.open.submit[2].resolve(feedback());
+  await settle();
+  t.open.submit[3].resolve(feedback({ combo: 2 }));
+  await settle();
+  assert.deepEqual(t.calls("submitRound").map((c) => c[2]), [100, 100, 100, 101]);
+  t.open.finish[0].resolve(summaryOf());
+  await settle();
+  assert.equal(t.view.phase, "done");
+  assert.equal(t.view.xp, 20);
+});
+
+test("a session that is gone before its finish ends on the error screen, with nothing lost", async () => {
+  for (const first of [() => SESSION_GONE, () => new Error("no connection")]) {
+    const t = await finishing();
+    t.open.finish[0].reject(first());
+    await settle();
+    t.wire.tick(PAUSES_MS[0]);
+    t.open.finish[1]?.reject(SESSION_GONE);
+    await settle();
+    assert.equal(t.view.phase, "error");
+    assert.equal(t.view.lost, 0);
+    assert.equal(t.seen.errors.length, 0);
+  }
 });
 
 test("a sound or confetti that throws doesn't strand the session", async () => {
@@ -699,6 +843,7 @@ test("a sound or confetti that throws doesn't strand the session", async () => {
   // the same flow, but its page callbacks all blow up
   const view = initialView();
   const errors = [];
+  const at = (answer) => ({ done: Promise.resolve(answer), delayed: new Promise(() => {}) });
   const boom = () => {
     throw new Error("no audio device");
   };
@@ -708,8 +853,10 @@ test("a sound or confetti that throws doesn't strand the session", async () => {
       api: {
         getSettings: () => Promise.resolve({ definitionLang: "en", sessionLength: "standard" }),
         startSession: () => Promise.resolve(sessionOf(1)),
-        submitRound: () => Promise.resolve(feedback({ newBadges: [badge("combo-10")] })),
-        finishSession: () => Promise.resolve(summaryOf()),
+      },
+      outbox: {
+        answer: () => at(feedback({ newBadges: [badge("combo-10")] })),
+        finish: () => at(summaryOf()),
       },
       clock: t.clock,
       celebrate: boom,
@@ -929,18 +1076,40 @@ test("a page torn down with its summary still behind the dialog announces the ba
   assert.equal(t.calls("finishSession").length, 1);
 });
 
-test("a finish that fails under the exit dialog shows the error state when it closes", async () => {
+test("a finish that fails under the exit dialog says so when it closes", async () => {
   const t = await finishing();
   t.flow.setPaused(true);
-  t.open.finish[0].reject(new Error("no summary"));
+  t.open.finish[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.seen.errors.length, 1, "said at once: the error toast sits above the dialog");
+  assert.equal(t.view.phase, "playing");
+  t.flow.setPaused(false);
+  assert.equal(t.view.phase, "saving");
+  assert.equal(t.seen.dones.length, 0);
+  assert.equal(t.view.summary, null);
+
+  // and if it got there in the meantime, that is what there is to see
+  const u = await finishing();
+  u.flow.setPaused(true);
+  u.open.finish[0].reject(new Error("no connection"));
+  await settle();
+  u.outbox.retry();
+  u.open.finish[1].resolve(summaryOf());
+  await settle();
+  assert.equal(u.view.phase, "playing");
+  u.flow.setPaused(false);
+  assert.equal(u.view.phase, "done");
+});
+
+test("a session that goes while the exit dialog is open ends when it closes", async () => {
+  const t = await playing(3);
+  void t.flow.answer(false);
+  t.flow.setPaused(true);
+  t.open.submit[0].reject(SESSION_GONE);
+  await settle();
   assert.equal(t.view.phase, "playing");
   t.flow.setPaused(false);
   assert.equal(t.view.phase, "error");
-  assert.equal(t.seen.errors.length, 1);
-  assert.equal(t.seen.dones.length, 0);
-  assert.equal(t.view.summary, null);
+  assert.equal(t.view.lost, 1);
 });
 
 // ---------- a miss waits ----------
@@ -985,12 +1154,11 @@ test("a held last round finishes on Enter", async () => {
   assert.equal(t.calls("finishSession").length, 1);
 });
 
-test("a miss whose grade failed still waits for Enter", async () => {
+test("a miss that hasn't arrived still waits for Enter", async () => {
   const t = await playing(2, { reveal: 650 });
   void t.flow.answer(false);
-  t.open.submit[0].reject(new Error("no grade"));
+  t.open.submit[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.seen.errors.length, 1);
   assert.equal(t.view.held, true);
   t.flow.continue();
   assert.equal(t.view.idx, 1);
@@ -1094,32 +1262,59 @@ test("the reason is asked for once, after the undo", async () => {
   assert.equal(t.view.held, true);
 });
 
-test("an undo that fails can be tried again, and doesn't stand in the way", async () => {
+test("an undo that doesn't arrive is sent again, before anything that comes after it", async () => {
   const t = await missedOne();
   void t.flow.undo();
-  t.open.undo[0].reject(new Error("no disk"));
+  t.open.undo[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.seen.errors.length, 1);
+  assert.equal(t.view.undoing, false);
+  assert.equal(t.view.undo, "done", "it is taken back, whenever Tilde hears of it");
+  assert.deepEqual(t.view.results, ["right", "undone"]);
+  assert.equal(t.seen.errors.length, 0);
+  t.flow.continue();
+  assert.equal(t.view.idx, 2);
+  void t.flow.answer(true);
+  await settle();
+  assert.equal(t.calls("undoRound").length, 2);
+  assert.equal(t.calls("submitRound").length, 2);
+  t.open.undo[1].resolve(feedback({ combo: 4 }));
+  await settle();
+  assert.equal(t.view.combo, 4);
+  assert.equal(t.calls("submitRound").length, 3);
+});
+
+test("an undo that Tilde refuses says why, and doesn't stand in the way", async () => {
+  const t = await missedOne();
+  void t.flow.undo();
+  t.open.undo[0].reject(CANNOT_UNDO);
+  await settle();
+  assert.deepEqual(t.seen.errors, [CANNOT_UNDO]);
   assert.equal(t.view.undo, "offered");
   assert.equal(t.view.combo, 0);
   assert.deepEqual(t.view.results, ["right", "miss"]);
-  void t.flow.undo();
-  assert.equal(t.calls("undoRound").length, 2);
-  t.open.undo[1].reject(new Error("no disk"));
-  await settle();
   t.flow.continue();
   assert.equal(t.view.idx, 2);
+  // and the next answer goes its way
+  void t.flow.answer(true);
+  assert.equal(t.calls("submitRound").length, 3);
 });
 
-test("a miss whose grade failed has nothing to take back", async () => {
+test("a miss that hasn't arrived can be taken back too, and both get there in order", async () => {
   const t = await playing(2);
   void t.flow.answer(false);
-  t.open.submit[0].reject(new Error("no grade"));
+  t.open.submit[0].reject(new Error("no connection"));
   await settle();
-  assert.equal(t.view.held, true);
-  assert.equal(t.view.undo, "none");
-  void t.flow.undo();
+  assert.equal(t.view.undo, "offered");
+  void t.flow.undo("not_heard");
+  await settle();
+  assert.equal(t.view.undo, "done");
   assert.equal(t.calls("undoRound").length, 0);
+  t.open.submit[1].resolve(feedback({ combo: 0 }));
+  await settle();
+  assert.deepEqual(t.calls("undoRound"), [["undoRound", 7, 100, "not_heard"]]);
+  t.open.undo[0].resolve(feedback({ combo: 3 }));
+  await settle();
+  assert.equal(t.view.combo, 3);
 });
 
 test("a match round with one slip stays right when that slip is taken back", async () => {

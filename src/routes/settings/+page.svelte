@@ -9,6 +9,7 @@
   import { describeDisputed, disputedAsText } from "$lib/disputed";
   import { reportError } from "$lib/errors.svelte";
   import { errorInEnglish } from "$lib/errors";
+  import { plural } from "$lib/format";
   import { canRecord } from "$lib/mic";
   import { PACES } from "$lib/pace";
   import { setSfxEnabled } from "$lib/sfx";
@@ -42,10 +43,20 @@
   let copiedFlash = $state(false);
   let backupPath = $state<string | null>(null);
   let savedFlash = $state(false);
-  let restoreFrom = $state<{ label: Bilingual; run: () => Promise<void> } | null>(null);
+  /** `from`: the backup, if it is one from the list */
+  let restoreFrom = $state<{ label: Bilingual; from: BackupInfo | null; run: () => Promise<void> } | null>(null);
   let showReset = $state(false);
   let showReset2 = $state(false);
   let overlay = $state<Bilingual | null>(null);
+  // "Borrar todo" comes up where "Sí, confirmo" was: a double tap on that
+  // must not go through both.
+  let resetReady = $state(false);
+  $effect(() => {
+    resetReady = false;
+    if (!showReset2) return;
+    const timer = setTimeout(() => (resetReady = true), 1000);
+    return () => clearTimeout(timer);
+  });
   let fileInput: HTMLInputElement | undefined = $state();
 
   const shownBackups = $derived(folder ? (showAllBackups ? folder.backups : folder.backups.slice(0, 5)) : []);
@@ -55,8 +66,9 @@
       settings = await api.getSettings();
       tts = await api.ttsInfo();
       credits = await api.contentCredits();
-      folder = await api.backupFolder();
       disputed = await api.disputedList();
+      // last: it may be on a drive that takes its time, or isn't there
+      folder = await api.backupFolder();
     })();
   });
 
@@ -154,34 +166,35 @@
     if (!file) return;
     restoreFrom = {
       label: { es: file.name, en: file.name },
-      run: async () => api.importBackup(new Uint8Array(await file.arrayBuffer())),
+      from: null,
+      run: () => api.importBackup(file),
     };
   }
 
-  async function doRestore() {
-    const pending = restoreFrom;
-    restoreFrom = null;
-    if (!pending) return;
+  /** Puts another progress in place of this one, with the screen covered
+   * meanwhile: whatever was done on it would be done to neither. */
+  async function replace(busy: Bilingual, done: Bilingual, run: () => Promise<void>) {
+    overlay = busy;
     try {
-      await pending.run();
+      await run();
     } catch (e) {
+      overlay = null;
       reportError(e);
       return;
     }
-    overlay = { es: "Progreso restaurado ✓", en: "Progress restored" };
+    overlay = done;
     setTimeout(() => (location.href = "/"), 1400);
   }
 
-  async function doReset() {
+  function doRestore() {
+    const chosen = restoreFrom;
+    restoreFrom = null;
+    if (chosen) void replace({ es: "Restaurando…", en: "Restoring…" }, { es: "Progreso restaurado ✓", en: "Progress restored" }, chosen.run);
+  }
+
+  function doReset() {
     showReset2 = false;
-    try {
-      await api.resetProgress();
-    } catch (e) {
-      reportError(e);
-      return;
-    }
-    overlay = { es: "Empezando de cero… 🌱", en: "Starting from zero…" };
-    setTimeout(() => (location.href = "/"), 1600);
+    void replace({ es: "Guardando una copia…", en: "Making a backup…" }, { es: "Empezando de cero… 🌱", en: "Starting from zero…" }, () => api.resetProgress());
   }
 
   function flip(key: Switch) {
@@ -339,10 +352,11 @@
     <!-- Backup -->
     <Section title={{ es: "💾 Copias de seguridad", en: "Backups" }}>
       <p class="mt-1 text-base text-white/60">
-        Tilde guarda una copia sola al terminar cada sesión (se quedan las 10 últimas) y otra antes de restaurar, de
-        reiniciar o de que una versión nueva cambie tu progreso.
+        Tilde guarda una copia sola al terminar cada sesión. Se quedan las 10 últimas, una de cada día de la última semana
+        y una de cada semana de los dos últimos meses. También guarda una antes de restaurar, de reiniciar o de que una
+        versión nueva cambie tu progreso.
         <En
-          text="Tilde makes a backup by itself at the end of every session (the last 10 are kept), and another before restoring, before starting over and before a new version changes your progress."
+          text="Tilde makes a backup by itself at the end of every session. It keeps the last 10, one for each day of the last week and one for each week of the last two months. It also makes one before restoring, before starting over and before a new version changes your progress."
         />
       </p>
 
@@ -350,6 +364,12 @@
         <div class="mt-4 rounded-2xl bg-white/5 p-4">
           <p class="text-sm font-bold uppercase tracking-wide text-white/40">Carpeta<En text="Folder" small /></p>
           <p class="mt-1 break-all font-mono text-base">{folder.dir}</p>
+          {#if folder.unreachable}
+            <p class="mt-2 break-words rounded-2xl bg-coral-500/15 p-3 text-base font-bold text-coral-500" role="alert">
+              ⚠️ {folder.unreachable} Mientras tanto, las copias se guardan en la carpeta de Tilde.
+              <En text={`${errorInEnglish(folder.unreachable) ?? folder.unreachable} Meanwhile the backups go to Tilde's own folder.`} plain />
+            </p>
+          {/if}
           {#if inBrowser}
             <p class="mt-2 text-sm text-white/50">
               Está en el servidor de Tilde. Para tener una copia en otro sitio, descárgala aquí abajo.
@@ -357,8 +377,12 @@
             </p>
           {:else}
             <p class="mt-2 text-sm text-white/50">
-              ¿Tu progreso en todos tus equipos? Elige una carpeta sincronizada (Syncthing, Nextcloud, Dropbox…).
-              <En text="Your progress on all your computers? Choose a folder that is synced (Syncthing, Nextcloud, Dropbox…)." small />
+              ¿Una copia también fuera de este ordenador? Elige una carpeta sincronizada (Syncthing, Nextcloud, Dropbox…). Si la
+              usas en varios ordenadores, aquí verás las copias de todos. Pero cada uno tiene su progreso: no se juntan.
+              <En
+                text="A backup outside this computer too? Choose a folder that is synced (Syncthing, Nextcloud, Dropbox…). If you use it on several computers, you will see the backups of all of them here. But each has its own progress: they aren't put together."
+                small
+              />
             </p>
             <div class="mt-3 flex flex-wrap gap-2">
               <button class="pressable rounded-xl bg-white/10 px-4 py-2 font-bold hover:bg-white/20" onclick={chooseFolder}>
@@ -384,7 +408,7 @@
         <button class="pressable rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20" onclick={exportBackup}>
           ⬆️ Exportar ahora<En text="Make a backup now" plain small />
         </button>
-        <input bind:this={fileInput} type="file" accept=".zip" class="hidden" aria-label="Archivo de copia de seguridad" onchange={onRestoreFile} />
+        <input bind:this={fileInput} type="file" accept=".zip,.db" class="hidden" aria-label="Archivo de copia de seguridad" onchange={onRestoreFile} />
         <button class="pressable rounded-2xl bg-white/10 px-6 py-3 text-lg font-bold hover:bg-white/20" onclick={() => fileInput?.click()}>
           ⬇️ Restaurar desde archivo…<En text="Go back to one from a file…" plain small />
         </button>
@@ -395,8 +419,12 @@
 
       {#if folder?.lastError}
         <p class="mt-4 break-words rounded-2xl bg-coral-500/15 p-3 text-base font-bold text-coral-500" role="alert">
-          ⚠️ La última copia automática no se pudo guardar ({whenAt(folder.lastError.at)}): {folder.lastError.message}
-          <En text={`The last automatic backup could not be saved: ${errorInEnglish(folder.lastError.message) ?? folder.lastError.message}`} plain />
+          ⚠️ {folder.lastError.elsewhere ? "La última copia automática está en la carpeta de Tilde, porque en la tuya no se pudo guardar" : "La última copia automática no se pudo guardar"}
+          ({whenAt(folder.lastError.at)}): {folder.lastError.message}
+          <En
+            text={`${folder.lastError.elsewhere ? "The last automatic backup is in Tilde's own folder, because it could not be saved in yours" : "The last automatic backup could not be saved"}: ${errorInEnglish(folder.lastError.message) ?? folder.lastError.message}`}
+            plain
+          />
         </p>
       {/if}
 
@@ -407,6 +435,21 @@
             <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-white/5 px-4 py-2.5">
               <span class="font-bold">{when(b)}</span>
               <span class="rounded-full bg-white/10 px-2.5 py-0.5 text-sm text-white/60">{kindOf(b).es}<En text={kindOf(b).en} plain small /></span>
+              {#if b.words !== null}
+                <span class="text-sm text-white/50">{plural(b.words, "palabra", "palabras")}<En text={plural(b.words, "word", "words")} small /></span>
+              {/if}
+              {#if b.from === "other"}
+                <span class="break-all rounded-full bg-mango-500/15 px-2.5 py-0.5 text-sm font-bold text-mango-500">
+                  🖥️ {b.computer ?? "otro ordenador"}<En text={b.computer ? "another computer's" : "another computer"} plain small />
+                </span>
+              {:else if b.from === "unknown"}
+                <span class="rounded-full bg-mango-500/15 px-2.5 py-0.5 text-sm font-bold text-mango-500">
+                  🖥️ no dice de qué ordenador<En text="it doesn't say from which computer" plain small />
+                </span>
+              {/if}
+              {#if b.damaged}
+                <span class="rounded-full bg-coral-500/15 px-2.5 py-0.5 text-sm font-bold text-coral-500">dañada<En text="damaged" plain small /></span>
+              {/if}
               <span class="ml-auto flex gap-3">
                 {#if inBrowser}
                   <a
@@ -417,12 +460,19 @@
                     Descargar<En text="Download" plain small />
                   </a>
                 {/if}
-                <button
-                  class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5"
-                  onclick={() => (restoreFrom = { label: { es: `${kindOf(b).es} · ${when(b)}`, en: `${kindOf(b).en} · ${when(b)}` }, run: () => api.restoreBackup(b.path) })}
-                >
-                  Restaurar<En text="Restore" plain small />
-                </button>
+                {#if !b.damaged}
+                  <button
+                    class="pressable rounded-xl px-3 py-1.5 font-bold text-grape-400 hover:bg-white/10 phone:py-2.5"
+                    onclick={() =>
+                      (restoreFrom = {
+                        label: { es: `${kindOf(b).es} · ${when(b)}`, en: `${kindOf(b).en} · ${when(b)}` },
+                        from: b,
+                        run: () => api.restoreBackup(b.path),
+                      })}
+                  >
+                    Restaurar<En text="Restore" plain small />
+                  </button>
+                {/if}
               </span>
             </li>
           {/each}
@@ -533,6 +583,16 @@
     Se reemplazará tu progreso actual por el de <strong>{restoreFrom?.label.es}</strong>. Antes guardaremos una copia de lo que tienes ahora, por si acaso.
     <En text={`Your progress as it is now will be replaced by the one in: ${restoreFrom?.label.en}. A backup of what you have now is saved first, just in case.`} />
   </p>
+  {#if restoreFrom?.from?.from === "other"}
+    <p class="mt-3 text-lg font-bold text-mango-500">
+      Es el progreso de otro ordenador{restoreFrom.from.computer ? ` (${restoreFrom.from.computer})` : ""}. Sustituye al de aquí: no se suman.
+      <En text="It is another computer's progress. It replaces the one here: they aren't added up." plain />
+    </p>
+  {:else if restoreFrom?.from?.from === "unknown"}
+    <p class="mt-3 text-lg font-bold text-mango-500">
+      Esta copia no dice de qué ordenador es. Mira bien la fecha.<En text="This backup doesn't say which computer it is from. Have a good look at the date." plain />
+    </p>
+  {/if}
   <div class="mt-6 flex gap-3">
     <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (restoreFrom = null)}>
       Cancelar<En text="Cancel" plain small />
@@ -576,7 +636,11 @@
     <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-bold hover:bg-white/20" onclick={() => (showReset2 = false)}>
       ¡Cancelar!<En text="Cancel!" plain small />
     </button>
-    <button class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white hover:brightness-110" onclick={doReset}>
+    <button
+      class="pressable flex-1 rounded-2xl bg-coral-500 py-3 text-lg font-extrabold text-white transition-opacity hover:brightness-110 disabled:opacity-40"
+      disabled={!resetReady}
+      onclick={doReset}
+    >
       Borrar todo<En text="Delete everything" plain small />
     </button>
   </div>
@@ -584,6 +648,6 @@
 
 {#if overlay}
   <div class="fixed inset-0 z-[9500] flex items-center justify-center bg-night-900/90">
-    <p class="anim-pop text-center text-3xl font-extrabold text-white/80">{overlay.es}<En text={overlay.en} shown /></p>
+    <p class="anim-pop text-center text-3xl font-extrabold text-white/80" role="status">{overlay.es}<En text={overlay.en} shown /></p>
   </div>
 {/if}
