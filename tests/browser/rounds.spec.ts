@@ -1,6 +1,6 @@
 import type { Kind, By } from "./player.ts";
 import { asks, deal, flaws, player, showEnglish } from "./player.ts";
-import { expect, stillBroken, test } from "./test.ts";
+import { expect, test } from "./test.ts";
 
 // Every kind of question there is. TypeScript complains here and in player.ts
 // if one is added to the contract and the robot can't play it.

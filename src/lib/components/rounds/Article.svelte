@@ -38,7 +38,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (chosen !== null) return;
-    const option = optionFromKey(e.key, ARTICLES.length);
+    const option = optionFromKey(e, ARTICLES.length);
     if (option !== null) pick(ARTICLES[option]);
   }
 </script>

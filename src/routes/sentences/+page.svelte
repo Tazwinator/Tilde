@@ -3,6 +3,7 @@
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { decodeText } from "$lib/decode";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
@@ -86,12 +87,14 @@
   }
 </script>
 
+<PageTitle is="Frases" />
+
 <div class="flex flex-col gap-6">
   <EnglishPart>
     <header>
       <a href="/words" class="pressable mb-3 inline-block rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20">← Mis palabras<En text="My words" plain small /></a>
       <div class="flex items-start gap-3">
-        <h1 class="min-w-0 flex-1 text-4xl font-extrabold">Frases 💬<En text="Sentences" /></h1>
+        <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Frases 💬<En text="Sentences" /></h1>
         <span class="mt-1.5"><EnglishButton /></span>
       </div>
       <p class="mt-1 text-lg text-white/60">
@@ -128,33 +131,33 @@
       </button>
 
       {#if report}
-        <div class="anim-pop mx-auto mt-6 max-w-lg rounded-3xl bg-white/5 p-5 text-left [overflow-wrap:anywhere] phone:p-4">
+        <div class="anim-pop mx-auto mt-6 max-w-lg rounded-3xl bg-white/5 p-5 text-left phone:p-4">
           {#if report.sentencesAdded > 0}
-            <p class="text-xl font-extrabold text-lime-500">¡Importado: {report.fileTitle}!<En text="Imported!" /></p>
+            <p class="text-xl font-extrabold text-lime-500 [overflow-wrap:anywhere]">¡Importado: {report.fileTitle}!<En text="Imported!" /></p>
           {:else if report.sentencesFound === 0}
-            <p class="text-xl font-extrabold text-white/70">No hemos encontrado frases en «{report.fileTitle}»<En text="No sentences were found in it" /></p>
+            <p class="text-xl font-extrabold text-white/70 [overflow-wrap:anywhere]">No hemos encontrado frases en «{report.fileTitle}»<En text="No sentences were found in it" /></p>
             <p class="mt-1 text-base text-white/60">¿Es un archivo de subtítulos (.srt, .vtt) o de texto?<En text="Is it a file of subtitles (.srt, .vtt), or a text?" /></p>
           {:else if report.sentencesRecognised === 0}
             <!-- sentences, but none in words Tilde knows: some other kind of file, or another language -->
-            <p class="text-xl font-extrabold text-white/70">«{report.fileTitle}» no parece español<En text="This doesn't look like Spanish" /></p>
+            <p class="text-xl font-extrabold text-white/70 [overflow-wrap:anywhere]">«{report.fileTitle}» no parece español<En text="This doesn't look like Spanish" /></p>
             <p class="mt-1 text-base text-white/60">Tilde lee subtítulos (.srt, .vtt) y textos (.txt) en español.<En text="Tilde reads subtitles (.srt, .vtt) and texts (.txt) in Spanish." /></p>
           {:else}
-            <p class="text-xl font-extrabold text-white/70">Nada nuevo en «{report.fileTitle}»<En text="Nothing new in it" /></p>
+            <p class="text-xl font-extrabold text-white/70 [overflow-wrap:anywhere]">Nada nuevo en «{report.fileTitle}»<En text="Nothing new in it" /></p>
             <p class="mt-1 text-base text-white/60">Ya tenías todas las frases que reconocimos.<En text="You had all the sentences that Tilde recognised already." /></p>
           {/if}
           {#if report.sentencesRecognised > 0}
             <div class="mt-3 grid grid-cols-3 gap-3 text-center phone:gap-2">
               <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
-                <p class="text-2xl font-black">{report.sentencesFound}</p>
+                <p class="text-2xl font-black phone:text-xl">{report.sentencesFound}</p>
                 <p class="text-sm text-white/50">frases vistas<En text="sentences seen" small /></p>
               </div>
               <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
-                <p class="text-2xl font-black text-tubo-500">{report.sentencesAdded}</p>
+                <p class="text-2xl font-black text-tubo-500 phone:text-xl">{report.sentencesAdded}</p>
                 <p class="text-sm text-white/50">añadidas<En text="added" small /></p>
               </div>
               <div class="rounded-2xl bg-white/5 p-3 phone:px-1">
-                <p class="text-2xl font-black text-lime-500">{report.wordsMatched}</p>
-                <p class="text-sm text-white/50">palabras reconocidas<En text="words recognised" small /></p>
+                <p class="text-2xl font-black text-lime-500 phone:text-xl">{report.wordsMatched}</p>
+                <p class="text-sm text-white/50">palabras<En text="words recognised" small /></p>
               </div>
             </div>
           {/if}

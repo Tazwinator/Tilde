@@ -84,43 +84,41 @@
 
 <div class="mx-auto max-w-2xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Empareja cada palabra<En text="Match each word with its meaning" /></h1>
-  <div class="grid grid-cols-2 gap-x-5 gap-y-3 phone:gap-x-2">
-    <div class="flex min-w-0 flex-col gap-3">
-      {#each left as t, i (t.wordId)}
-        <button
-          class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
-            {matched.includes(t.wordId)
-            ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
-            : selectedEs === t.wordId
-              ? 'border-grape-400 bg-grape-500/30'
-              : 'border-white/10 bg-white/5 hover:bg-white/10'}"
-          disabled={matched.includes(t.wordId)}
-          onclick={() => clickEs(t)}
-        >
-          <span class="fit-word" style={fitWord(t.text)}>
-            <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(i)}</span>{t.text}
-          </span>
-        </button>
-      {/each}
-    </div>
-    <div class="flex min-w-0 flex-col gap-3">
-      {#each right as t, i (t.wordId)}
-        <button
-          class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
-            {matched.includes(t.wordId)
-            ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
-            : wrongShake === t.wordId
-              ? 'anim-shake border-coral-500 bg-coral-500/25'
-              : 'border-white/10 bg-white/5 hover:bg-white/10'}"
-          disabled={matched.includes(t.wordId)}
-          onclick={() => clickEn(t)}
-        >
-          <span class="fit-word" style={fitWord(t.text)}>
-            <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(left.length + i)}</span>{t.text}
-          </span>
-        </button>
-      {/each}
-    </div>
+  <!-- one grid, column by column: the two tiles of a row are as tall as each
+    other, however long a text is -->
+  <div class="grid auto-cols-fr grid-flow-col gap-x-5 gap-y-3 phone:gap-x-2" style="grid-template-rows: repeat({left.length}, auto)">
+    {#each left as t, i (t.wordId)}
+      <button
+        class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
+          {matched.includes(t.wordId)
+          ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
+          : selectedEs === t.wordId
+            ? 'border-grape-400 bg-grape-500/30'
+            : 'border-white/10 bg-white/5 hover:bg-white/10'}"
+        disabled={matched.includes(t.wordId)}
+        onclick={() => clickEs(t)}
+      >
+        <span class="fit-word" style={fitWord(t.text)}>
+          <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(i)}</span>{t.text}
+        </span>
+      </button>
+    {/each}
+    {#each right as t, i (t.wordId)}
+      <button
+        class="@container min-h-16 rounded-2xl border-2 px-4 py-3 phone:px-2.5 {textSize(t.text, 'text-xl')} font-bold transition-all
+          {matched.includes(t.wordId)
+          ? 'border-lime-500/60 bg-lime-500/20 text-lime-500'
+          : wrongShake === t.wordId
+            ? 'anim-shake border-coral-500 bg-coral-500/25'
+            : 'border-white/10 bg-white/5 hover:bg-white/10'}"
+        disabled={matched.includes(t.wordId)}
+        onclick={() => clickEn(t)}
+      >
+        <span class="fit-word" style={fitWord(t.text)}>
+          <span class="key-hint mr-2 text-sm font-black text-white/40" aria-hidden="true">{tileKey(left.length + i)}</span>{t.text}
+        </span>
+      </button>
+    {/each}
   </div>
   {#if selectedEs !== null}
     <!-- "significado", not "traducción": in "Español primero" the right

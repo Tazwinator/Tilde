@@ -130,7 +130,7 @@
         </li>
       {/if}
       <li>
-        <a href="/progress" class="pressable inline-block px-2 py-1 text-grape-400 hover:underline" onclick={() => sfx.click()}>
+        <a href="/progress" class="pressable inline-block px-2 py-1 text-grape-400 hover:underline touch:-my-2 touch:py-3" onclick={() => sfx.click()}>
           {mine.length > named.length ? `y ${mine.length - named.length} más →` : "Verlo todo →"}
           <En text={mine.length > named.length ? `and ${mine.length - named.length} more` : "See it all"} small />
         </a>
@@ -158,7 +158,7 @@
     <span class="whitespace-nowrap">{profile.xp} XP</span>
     <span class="whitespace-nowrap" title="Minutos totales">⏱ {profile.minutesTotal} min</span>
     {#if progress.gifts > 0}
-      <a href="/progress#gifts" class="pressable whitespace-nowrap font-bold text-mango-500 hover:underline" onclick={() => sfx.click()}>
+      <a href="/progress#gifts" class="pressable inline-block whitespace-nowrap font-bold text-mango-500 hover:underline touch:-my-2.5 touch:py-3" onclick={() => sfx.click()}>
         🎁 {plural(progress.gifts, "regalo", "regalos")} →<En text={plural(progress.gifts, "gift", "gifts")} small />
       </a>
     {:else if progress.nextGift !== null}

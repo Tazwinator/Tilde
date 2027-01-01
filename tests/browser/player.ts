@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary } from "../../src/lib/contract.ts";
 import { norm } from "../../src/lib/grading.ts";
 import { tileKey } from "../../src/lib/keys.ts";
+import { LETTERS, marked } from "../../src/lib/letters.ts";
 import type { Tilde } from "./server.ts";
 
 export type Kind = Round["type"];
@@ -55,6 +56,9 @@ export async function deal(page: Page, tilde: Tilde, kinds: Kind[]): Promise<Dea
 /** How a round is answered: right, or wrong (a card that only shows something is put aside with its other button). */
 type Answers = { [K in Kind]: (round: Of<K>, right: boolean) => Promise<void> };
 
+/** The letters that an English keyboard lacks, each with the one it has: "ñ" with "n". */
+const PLAIN = new Map([..."naeiouNAEIOU"].map((plain) => [marked(plain)!, plain]));
+
 /** Somebody who plays by mouse, by touch or by keyboard alone. */
 export function player(page: Page, by: By) {
   const button = (name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
@@ -74,12 +78,23 @@ export function player(page: Page, by: By) {
     const i = right ? round.answerIndex : (round.answerIndex + 1) % round.options.length;
     return pressOr(String(i + 1), button(round.options[i]));
   };
-  /** Types into the box, which has the focus as the round begins. */
+  /**
+   * Types into the box, which has the focus as the round begins. A Spanish
+   * letter comes from its button with a finger, and with the keys as on an
+   * English keyboard.
+   */
   const type = async (text: string) => {
-    await expect(page.locator("input[type=text]")).toBeFocused();
-    await page.keyboard.type(text);
+    const box = page.getByRole("textbox");
+    await expect(box).toBeFocused();
+    for (const letter of text) {
+      if (by === "touch" && LETTERS.some((l) => l === letter)) await button(letter).tap();
+      else await page.keyboard.type(by === "keys" && PLAIN.has(letter) ? `${PLAIN.get(letter)}'` : letter);
+    }
+    await expect(box).toHaveValue(text);
     await pressOr("Enter", button(/^Comprobar/));
   };
+  /** With a finger it is "No lo sé", and otherwise nonsense: both are a miss. */
+  const miss = () => (by === "touch" ? press(button(/^No lo sé/)) : type("zzz"));
   const next = (right: boolean) => (right ? pressOr("Enter", button(/^¡Lo tengo!/)) : press(button(/^Ya me la sé/)));
 
   /** Says something to a microphone that is listening. */
@@ -98,9 +113,9 @@ export function player(page: Page, by: By) {
     cloze: option,
     listen: option,
     article: (round, right) => option({ options: ["el", "la"], answerIndex: round.article === "el" ? 0 : 1 }, right),
-    write: (round, right) => type(right ? round.answer : "zzz"),
-    listen_type: (round, right) => type(right ? round.answer : "zzz"),
-    conjugation: (round, right) => type(right ? round.answer : "zzz"),
+    write: (round, right) => (right ? type(round.answer) : miss()),
+    listen_type: (round, right) => (right ? type(round.answer) : miss()),
+    conjugation: (round, right) => (right ? type(round.answer) : miss()),
     async match({ pairs }, right) {
       const pick = async (text: string, column: "first" | "last") => {
         // a word can mean itself ("no"): Spanish is on the left
@@ -195,7 +210,7 @@ export async function showEnglish(page: Page, by: By = "mouse") {
  * What is wrong with this screen at a glance, or with the dialog over it: it
  * scrolls sideways, a control sticks out of the window or lies behind
  * something else, something sticks out of the card or the button it is in, or
- * a text says "undefined".
+ * a text says "undefined". With a finger, also what is too small to be hit.
  */
 export async function flaws(page: Page): Promise<string[]> {
   await atRest(page);
@@ -204,8 +219,17 @@ export async function flaws(page: Page): Promise<string[]> {
     const on = document.querySelector('[role="dialog"]') ?? document;
     const out = wide > 0 ? [`the page is ${wide} px too wide`] : [];
     for (const control of on.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")) {
-      const { left, right, width } = control.getBoundingClientRect();
+      const { left, right, width, height } = control.getBoundingClientRect();
       if (width === 0 || !control.checkVisibility({ visibilityProperty: true })) continue;
+      if (matchMedia("(pointer: coarse)").matches && control.matches("button, a[href]") && getComputedStyle(control).display !== "inline") {
+        // `::after` may make what can be hit larger than what is seen
+        const around = getComputedStyle(control, "::after");
+        const more = (...sides: ("top" | "bottom" | "left" | "right")[]) =>
+          around.content === "none" ? 0 : sides.reduce((sum, side) => sum + Math.max(0, -parseFloat(around[side]) || 0), 0);
+        const size = [width + more("left", "right"), height + more("top", "bottom")];
+        // seven letters side by side on the smallest phone leave 37 px for each
+        if (size[0] < 36 || size[1] < 43) out.push(`"${control.textContent?.trim().slice(0, 40)}" is only ${size.map(Math.round).join(" by ")} px`);
+      }
       if (left < -1 || right > innerWidth + 1) out.push(`"${control.textContent?.trim().slice(0, 40)}" is at ${Math.round(left)} to ${Math.round(right)} of ${innerWidth} px`);
     }
     for (const box of document.querySelectorAll<HTMLElement>("main .card, main button, main a[href]")) {

@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
+  import Hear from "$lib/components/Hear.svelte";
   import type { Round } from "$lib/contract";
   import { articleNote, fitWord, phraseSize, textSize } from "$lib/defs";
   import { playRoundAudio } from "$lib/audio";
+  import { activates, optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
 
@@ -39,19 +41,25 @@
 
   function onKey(e: KeyboardEvent) {
     if (!flipped) {
-      if (e.code === "Space" || e.key === "Enter") {
+      if (activates(e)) {
         e.preventDefault();
-        flip();
+        void flip();
       }
       return;
     }
-    const n = parseInt(e.key, 10);
-    if (n >= 1 && n <= 4) grade(GRADES[n - 1].q);
+    const option = optionFromKey(e, GRADES.length);
+    if (option !== null) grade(GRADES[option].q);
   }
 
-  function flip() {
+  let grades = $state<HTMLDivElement>();
+
+  async function flip() {
+    if (flipped) return;
     flipped = true;
     sfx.pop();
+    // below the card, which is taller now: on a phone on its side that is off the screen
+    await tick();
+    grades?.scrollIntoView({ block: "nearest" });
   }
 
   onMount(() => {
@@ -62,10 +70,10 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
-  <h1 class="mb-6 text-center text-3xl font-extrabold short:mb-4 phone:mb-4 phone:text-2xl">Repaso flash 🔁<En text="Flash card" /></h1>
+  <h1 class="mb-6 text-center text-3xl font-extrabold short:mb-4 phone:mb-4 phone:text-2xl lying:mb-2">Repaso flash 🔁<En text="Flash card" /></h1>
 
   <button
-    class="@container card pressable block w-full p-10 text-center short:p-6 phone:p-5"
+    class="@container card pressable block w-full p-10 text-center short:p-6 phone:p-5 lying:py-3"
     onclick={flip}
     disabled={flipped}
     aria-label={flipped ? round.en : "Revelar significado"}
@@ -73,10 +81,7 @@
     {#if !flipped}
       <p class="text-sm font-bold uppercase tracking-widest text-white/40">Toca para revelar<En text="Tap to reveal" small /></p>
       <p class="anim-pop mt-4 font-black {round.phrase ? phraseSize(round.es) : 'text-6xl'}"><span class="fit-word" style={fitWord(round.es)}>{round.es}</span></p>
-      <p class="mt-4 text-lg text-white/40">
-        🔊 Escucha <span class="key-hint">· Espacio o Enter para girar</span>
-        <En text="Listen" /><span class="key-hint"><En text="Space or Enter to turn it over" /></span>
-      </p>
+      <p class="key-hint mt-4 text-lg text-white/40">Espacio o Enter para girar<En text="Space or Enter to turn it over" /></p>
     {:else}
       <!-- the article only now: which one it takes is worth recalling too -->
       <p class="anim-pop font-black text-balance text-grape-400 {round.phrase ? phraseSize(round.es) : 'text-5xl'}">
@@ -97,20 +102,23 @@
     {/if}
   </button>
 
+  <!-- beside the card and not on it: the card is a button itself -->
+  <p class="mt-3 text-center lying:mt-2"><Hear text={round.es} audio={round.audioBase64} /></p>
+
   {#if flipped && round.adultNote}
     <AdultNoteCard note={round.adultNote} class="anim-rise mt-4 short:mt-3" />
   {/if}
 
   {#if flipped}
-    <div class="anim-rise mt-6 short:mt-4">
-      <p class="mb-3 text-center text-base text-white/50">
+    <div bind:this={grades} class="anim-rise mt-6 scroll-mb-4 short:mt-4 lying:mt-2">
+      <p class="mb-3 text-center text-base text-white/50 lying:mb-2">
         Sé honesto: tu memoria decide cuándo volver a verla 🧠
         <En text="Be honest: your memory decides when you see it again" />
       </p>
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lying:gap-2">
         {#each GRADES as g, i (g.q)}
           <button
-            class="pressable rounded-2xl bg-gradient-to-br {g.style} px-3 py-4 text-lg font-extrabold shadow-lg transition-opacity hover:brightness-110
+            class="pressable rounded-2xl bg-gradient-to-br {g.style} px-3 py-4 text-lg font-extrabold shadow-lg lying:py-2 transition-opacity hover:brightness-110
               {graded !== null && graded !== g.q ? 'opacity-30' : ''}"
             disabled={graded !== null}
             onclick={() => grade(g.q)}

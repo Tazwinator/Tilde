@@ -182,7 +182,7 @@
       else both();
       return;
     }
-    const option = optionFromKey(e.key, rows.length + 1);
+    const option = optionFromKey(e, rows.length + 1);
     if (option === null) return;
     if (option < rows.length) play([rows[option].who]);
     else record();

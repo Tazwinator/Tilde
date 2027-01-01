@@ -4,7 +4,7 @@
   import type { Pace, Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { fitWord } from "$lib/defs";
-  import { optionFromKey } from "$lib/keys";
+  import { onControl, optionFromKey } from "$lib/keys";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
   import PaceButton from "$lib/components/PaceButton.svelte";
@@ -44,12 +44,13 @@
   function onKey(e: KeyboardEvent) {
     // once it is answered, Space is the way on after a miss, as everywhere
     if (chosen !== null) return;
-    if (e.code === "Space") {
+    if (e.code === "Space" && !onControl(e)) {
       e.preventDefault();
-      play();
+      // held down it would stammer
+      if (!e.repeat) play();
       return;
     }
-    const option = optionFromKey(e.key, round.options.length);
+    const option = optionFromKey(e, round.options.length);
     if (option !== null) pick(option);
   }
 </script>
@@ -70,6 +71,7 @@
     </button>
     <PaceButton {pace} onSwitched={onPace} onHear={play} />
   </div>
+  <p class="key-hint -mt-3 mb-5 text-center text-sm text-white/40" aria-hidden="true">Espacio para oírlo otra vez<En text="Space to hear it again" small /></p>
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}
       <button

@@ -17,6 +17,7 @@
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
   import Modal from "$lib/components/Modal.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import Section from "$lib/components/Section.svelte";
   import type { BackupFolder, BackupInfo, BackupKind, Bilingual, Disputed, Settings, TtsInfo } from "$lib/contract";
 
@@ -204,13 +205,15 @@
   }
 </script>
 
+<PageTitle is="Ajustes" />
+
 {#snippet toggle(key: Switch, label: string)}
   {@const on = settings?.[key] ?? false}
   <button
     role="switch"
     aria-checked={on}
     aria-label={label}
-    class="relative h-9 w-16 shrink-0 rounded-full transition-colors {on ? 'bg-lime-500' : 'bg-white/15'}"
+    class="relative h-9 min-h-0 w-16 shrink-0 rounded-full transition-colors after:absolute after:-inset-2 {on ? 'bg-lime-500' : 'bg-white/15'}"
     onclick={() => flip(key)}
   >
     <span class="absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all {on ? 'left-8' : 'left-1'}"></span>
@@ -220,7 +223,7 @@
 <div class="flex flex-col gap-6">
   <EnglishPart>
     <header class="flex items-start gap-3">
-      <h1 class="min-w-0 flex-1 text-4xl font-extrabold">Ajustes ⚙️<En text="Settings" /></h1>
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Ajustes ⚙️<En text="Settings" /></h1>
       <span class="mt-1.5"><EnglishButton /></span>
     </header>
   </EnglishPart>
@@ -572,8 +575,10 @@
   {/if}
 
   {#if savedFlash || copiedFlash}
-    <div class="anim-pop fixed bottom-[calc(2rem+var(--bottom))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-lime-500 px-8 py-3 text-xl font-black text-night-900 shadow-2xl" role="status">
-      {copiedFlash ? "¡Copiado! ✓" : "¡Guardado! ✓"}
+    <div class="pointer-events-none fixed right-0 bottom-[calc(2rem+var(--bottom))] left-[var(--nav-w)] z-50 flex justify-center px-4">
+      <div class="anim-pop rounded-full bg-lime-500 px-8 py-3 text-xl font-black text-night-900 shadow-2xl" role="status">
+        {copiedFlash ? "¡Copiado! ✓" : "¡Guardado! ✓"}
+      </div>
     </div>
   {/if}
 </div>

@@ -5,7 +5,7 @@
 use super::ladder::{Game, Rung};
 use super::rounds::game_round;
 use super::{shuffle, GenCtx, Rounds};
-use crate::content::ContentDb;
+use crate::content::{as_asked, gloss_parts, without_article, ContentDb, FORM_OF};
 use crate::{day, deck};
 use rusqlite::Connection;
 use std::cmp::Reverse;
@@ -75,9 +75,9 @@ fn answered_instead(user: &Connection, word: i64) -> Vec<String> {
 
 /// The words this one was taken for, and how often. What was answered is a
 /// word, one of its forms or its meaning, depending on the round, and other
-/// words may have that form or meaning too. But it was one of the options of a
-/// question about this word, so it is looked for among the words that those
-/// are made from.
+/// words may have that form or meaning too. Where there were options it was
+/// one of them, so it is looked for first among the words that those are made
+/// from. What was written can be any word at all: it is looked up as one.
 fn taken_for(content: &ContentDb, user: &Connection, word: &WordCard) -> Vec<(WordCard, usize)> {
     let answers = answered_instead(user, word.word_id);
     if answers.is_empty() {
@@ -91,14 +91,35 @@ fn taken_for(content: &ContentDb, user: &Connection, word: &WordCard) -> Vec<(Wo
         let other = offered
             .iter()
             .find(|w| says(Some(&w.lemma)) || says(w.gloss_en.as_deref()) || says(w.gloss_es.as_deref()))
-            .or_else(|| offered.iter().find(|w| content.forms_of(w.word_id).iter().any(|(form, _)| *form == answer)));
+            .or_else(|| offered.iter().find(|w| content.forms_of(w.word_id).iter().any(|(form, _)| *form == answer)))
+            .cloned()
+            .or_else(|| written(content, word, &answer));
         let Some(other) = other else { continue };
         match taken.iter_mut().find(|(w, _)| w.word_id == other.word_id) {
             Some((_, times)) => *times += 1,
-            None => taken.push((other.clone(), 1)),
+            None => taken.push((other, 1)),
         }
     }
     taken
+}
+
+/// The word that was written instead of this one: "cosa" for "casa". Not one
+/// that means the same, which was no mistake about its meaning, nor one for
+/// adults only, which has no place in this session.
+fn written(content: &ContentDb, word: &WordCard, answer: &str) -> Option<WordCard> {
+    let meanings = gloss_parts(word.gloss_en.as_deref());
+    let answer = as_asked(answer);
+    let answer = without_article(&answer).unwrap_or(&answer);
+    let found = content.search_by_tier(answer, 5).into_iter().filter(|(tier, _)| *tier <= FORM_OF).map(|(_, other)| other);
+    // a form of this word is this word, whatever else it may be ("vino")
+    let found: Vec<WordCard> = found.collect();
+    if found.iter().any(|other| other.word_id == word.word_id) {
+        return None;
+    }
+    found.into_iter().find(|other| {
+        let other_meanings = gloss_parts(other.gloss_en.as_deref());
+        content.word_ids().contains(&other.word_id) && !other_meanings.is_empty() && other_meanings.is_disjoint(&meanings)
+    })
 }
 
 /// The word that this one is mixed up with, if there is one: they were taken

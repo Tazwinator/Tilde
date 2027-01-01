@@ -118,7 +118,7 @@
     {#if all?.audioAvailable}
       <button
         type="button"
-        class="pressable shrink-0 rounded-full bg-white/10 px-3 py-1 text-base hover:bg-white/20"
+        class="pressable shrink-0 rounded-full bg-white/10 px-3 py-1 text-base hover:bg-white/20 touch:min-w-11"
         aria-label={`Escuchar «${text.es}»`}
         onclick={() => playRoundAudio(null, text.es)}
       >

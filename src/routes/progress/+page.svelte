@@ -7,6 +7,7 @@
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
   import GiftCard from "$lib/components/GiftCard.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, Gift, Progress, StuckWord, WordState } from "$lib/contract";
   import { countedOn, mineFirst, nearest, shelves } from "$lib/progress";
   import { sfx } from "$lib/sfx";
@@ -79,6 +80,8 @@
   onDestroy(stopAudio);
 </script>
 
+<PageTitle is="Lo que ya es tuyo" />
+
 {#snippet sectionTop(id: string, title: Bilingual, about: Bilingual)}
   <header class="flex items-start gap-4">
     <div class="min-w-0 flex-1">
@@ -133,7 +136,7 @@
                     {#each situation.sentences as sentence (sentence.es)}
                       <li class="flex items-start gap-3">
                         <button
-                          class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-base hover:bg-white/20"
+                          class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-base hover:bg-white/20 touch:h-11 touch:w-11"
                           aria-label="Escuchar «{sentence.es}»"
                           onclick={() => playRoundAudio(null, sentence.es)}
                         >

@@ -8,6 +8,7 @@
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import GiftCard from "$lib/components/GiftCard.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { confettiCenter } from "$lib/confetti";
   import type { Bilingual, LifeDone, Piece } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
@@ -114,6 +115,8 @@
   }
 </script>
 
+<PageTitle is={piece?.title.es ?? "Vida real"} />
+
 {#if piece && rehearsing}
   {#key run}
     <Rehearsal {piece} {audio} bind:help onLeave={() => void back()} onAgain={rehearse} />
@@ -156,7 +159,7 @@
           <li class="flex items-start gap-3 rounded-2xl px-2 py-1 transition-colors {heard === i ? 'bg-grape-500/40' : ''}">
             {#if audio}
               <button
-                class="pressable shrink-0 rounded-full bg-white/10 px-3 py-1 text-base hover:bg-white/20"
+                class="pressable shrink-0 rounded-full bg-white/10 px-3 py-1 text-base hover:bg-white/20 touch:min-w-11"
                 aria-label={`Escuchar «${line.say.es}»`}
                 onclick={() => {
                   hush();

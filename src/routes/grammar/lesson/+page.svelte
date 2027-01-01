@@ -7,6 +7,7 @@
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
   import Marked from "$lib/components/Marked.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { ownEnglish } from "$lib/english.svelte";
   import { sfx } from "$lib/sfx";
 
@@ -36,8 +37,10 @@
   }
 </script>
 
+<PageTitle is={lesson?.title.es ?? "Gramática"} />
+
 {#snippet way_back()}
-  <a href="/grammar" class="text-lg text-white/60 underline-offset-4 hover:text-white hover:underline" onclick={() => sfx.click()}>← Gramática<En text="Grammar" small /></a>
+  <a href="/grammar" class="inline-block text-lg text-white/60 underline-offset-4 hover:text-white hover:underline touch:-my-2 touch:py-2.5" onclick={() => sfx.click()}>← Gramática<En text="Grammar" small /></a>
 {/snippet}
 
 {#if lesson}

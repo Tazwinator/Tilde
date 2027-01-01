@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
+  import Hear from "$lib/components/Hear.svelte";
   import type { Round } from "$lib/contract";
   import { playRoundAudio } from "$lib/audio";
   import { phraseSize, textSize } from "$lib/defs";
@@ -47,17 +48,12 @@
   </p>
   <h1 class="anim-pop my-5 font-black tracking-tight text-balance [overflow-wrap:anywhere] short:my-3 {phraseSize(round.phrase.es)}">{round.phrase.es}</h1>
   <p class="font-bold text-grape-400 [overflow-wrap:anywhere] {textSize(round.phrase.en)}">{round.phrase.en}</p>
+  <p class="mt-3"><Hear text={round.phrase.es} audio={round.audioBase64} /></p>
 
   {#if round.exampleEs}
     <div class="mt-6 rounded-2xl bg-white/5 p-4 short:mt-4 phone:mt-4 phone:p-3">
       <div class="flex items-center justify-center gap-2">
-        <button
-          class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"
-          aria-label="Escuchar ejemplo"
-          onclick={() => playRoundAudio(null, round.exampleEs ?? undefined)}
-        >
-          🔊
-        </button>
+        <Hear text={round.exampleEs} ariaLabel="Escuchar ejemplo" />
         <p class="min-w-0 text-lg italic [overflow-wrap:anywhere]">"{round.exampleEs}"</p>
       </div>
       {#if round.exampleEn}

@@ -186,3 +186,38 @@ fn two_words_taken_for_each_other_are_shown_side_by_side() {
         }
     });
 }
+
+#[test]
+fn a_word_written_for_another_is_recognised_whatever_it_is() {
+    with_app(|app| {
+        let card = |lemma: &str| {
+            let content = app.state().content.lock().unwrap();
+            content.word(content.word_ids_by_lemma(lemma)[0]).unwrap()
+        };
+        // what stands next to a word whose misses were these
+        let next_to = |lemma: &str, given: &[&str]| {
+            user(app, |conn| conn.execute_batch("DELETE FROM reviews; DELETE FROM cards;")).unwrap();
+            for (i, given) in given.iter().enumerate() {
+                answers(app, &card(lemma), &[(i as i64 + 1, 1, Some(given))]);
+            }
+            let start = session_start(app.state(), SessionKind::TrickyWords);
+            let shown = cards(&start);
+            assert!(shown.iter().any(|(word, other)| *word == lemma || *other == Some(lemma)), "{lemma}: {shown:?}");
+            shown.iter().find_map(|(word, other)| other.map(|other| if *word == lemma { other } else { word }.to_string()))
+        };
+        // far from it in the list, or another kind of word, and as it was
+        // written: a form of it, with its article, or without its accent
+        for (asked, given, other) in [
+            ("hombre", ["hambre", "el hambre"], "hambre"),
+            ("cansado", ["casado", "casados"], "casado"),
+            ("caballo", ["cabello", "cabellos"], "cabello"),
+            ("carrera", ["carretera", "Carretera"], "carretera"),
+        ] {
+            assert_eq!(next_to(asked, &given).as_deref(), Some(other), "{asked}, {given:?}");
+        }
+        // no word at all, the word itself, and another that means the same
+        for (asked, given) in [("caballo", ["caballlo", "cabalo"]), ("caballo", ["caballos", "los caballos"]), ("empezar", ["comenzar", "comenzar"])] {
+            assert_eq!(next_to(asked, &given), None, "{asked}, {given:?}");
+        }
+    });
+}

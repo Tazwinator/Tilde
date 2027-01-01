@@ -2,6 +2,7 @@
   import { page } from "$app/state";
   import { loadNewest } from "$lib/newest";
   import PlaySession from "./PlaySession.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
 
   // Every session gets a PlaySession of its own. Another `?kind=` (the nav's
   // bare "Jugar" while a quick session is up) or "Otra" changes the key, and
@@ -19,6 +20,8 @@
     void loadNewest();
   }
 </script>
+
+<PageTitle is="Sesión" />
 
 {#key `${requested}|${tense}|${lesson}|${run}`}
   <PlaySession {requested} {tense} {lesson} onAgain={again} />

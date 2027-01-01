@@ -29,7 +29,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (chosen !== null) return;
-    const option = optionFromKey(e.key, round.options.length);
+    const option = optionFromKey(e, round.options.length);
     if (option !== null) pick(option);
   }
 </script>

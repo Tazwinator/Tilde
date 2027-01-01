@@ -253,9 +253,11 @@ for adults are not in it: they are in a set of their own (`adult_ids`).
 
 `content.rs` wraps the queries:
 
-- **Search** (`search`) folds the query with `tilde_core::search_key`
-  (lowercase, no accents, ñ as n) and looks for it in `lemma_key`, in
-  `forms` and `form_keys`, and in the English gloss. Results come in tiers:
+- **Search** (`search`) tidies the query (`as_asked`: punctuation and extra
+  spaces out, pasted accents made one with their letters), folds it with
+  `tilde_core::search_key` (lowercase, no accents, ñ as n) and looks for it in
+  `lemma_key`, in `forms` and `form_keys`, and in the English gloss. "la casa"
+  is looked for as it is, and then without its article. Results come in tiers:
   the word as typed, the word without its accents, a word the query is a
   form of, a word that starts with it, a gloss that has it as a whole word,
   then anything that merely contains it. Within a tier the commoner word
@@ -441,10 +443,13 @@ lost only with their session, when Tilde restarts before they arrive, and
 then the screen says how many.
 
 **Answer checking** for typed answers is in the UI (`src/lib/grading.ts`).
-"ñ" is always its own letter, and each round decides whether an answer that
-only misses accent marks counts. It does in dictation, and for a verb form
-unless the accent makes it another form of that verb: the round brings those
-along (`Conjugation.twins`, "hablo" for "habló"). `graded_as` in `session/rounds.rs` is the Rust
+An answer is right, wrong or a *slip*: right but for an accent, or for an "n"
+where an "ñ" belongs, as an English keyboard writes it. A slip counts as right,
+and the round stays up to show how the word is spelled. The one exception is a
+verb form that an accent or an "ñ" makes another form of that verb: the round
+brings those along (`Conjugation.twins`, "hablo" for "habló"), and they are
+wrong. An "ñ" typed for an "n" is wrong too: nobody types one by accident. An
+article before a word and a pronoun before a verb form are fine. `graded_as` in `session/rounds.rs` is the Rust
 twin of its `norm`, used to deal build tiles: a change to one is a change
 to both.
 
@@ -548,7 +553,8 @@ to both.
 - **Two words are mixed up** when they were taken for each other twice or
   more, whichever of them was asked. `reviews.given` says what was answered:
   a word, a form or a meaning, looked up among the wrong answers that a
-  question about the word offers. The two then share one card
+  question about the word offers, and then, since it may have been written,
+  in the whole dictionary. The two then share one card
   (`TrickyWord.mixed_up`).
 - **"Known"** has one definition, `deck::KNOWN`: the card is in review and
   FSRS expects the word to be remembered three weeks from now. Home, Explore
@@ -684,7 +690,7 @@ alone.
 - **A miss waits.** Whatever the round, the sidecar's too, it stays up after
   a miss until the player goes on, with the right answer on screen and "No
   ha sido culpa mía" beside "Seguir" (`components/Held.svelte`). So does a
-  right answer that only lacked an accent, to show it. Enter or Space goes
+  slip, to show how the word is spelled. Enter or Space goes
   on (in the sidecar Enter, as Space replays); the undo has no key, so that
   nobody presses it by accident.
 - **Match** rounds are groups of four words, no two of which share a
@@ -698,8 +704,12 @@ alone.
   how many follow, so that *coche* isn't marked wrong for *automóvil*. A word
   that this can't tell from another (*los* and *las*, "the") isn't asked for
   this way (`ContentDb::has_a_double`). There is a sentence with a gap if one
-  has the word as the dictionary does, and once only. A missing accent is
-  forgiven and shown, and *el perro* is fine for *perro*.
+  has the word as the dictionary does, and once only. A slip is
+  [forgiven and shown](#how-a-session-works), and *el perro* is fine for
+  *perro*.
+- **Whatever is typed has a way to say "I don't know"**: "No lo sé" is a miss
+  like any other, and nobody has to make something up, or find the keyboard's
+  way out, to get on. Build has it too. An empty box is never an answer.
 - **Build** tiles are never dealt in an order that is already graded as
   right (`build_tiles`). Other orders can be good Spanish too, so a miss
   says what Tilde expected and isn't held against the word.
@@ -1135,7 +1145,12 @@ Shared pieces in `src/lib/`:
 | `sessionFlow.ts` | One session from start to summary, with no framework in it: `createFlow` sends each answer at once, holds the reveal, waits after a miss, takes it back, moves on, pauses under the exit dialog and finishes the session exactly once. `/play` and `/sidecar` both run on it |
 | `celebrate.svelte.ts`, `badgeQueue.ts` | The badge toasts, which the layout shows on every page: at most three at a time, four seconds each, one sound for a batch |
 | `errors.svelte.ts`, `errors.ts` | The error toast in `+layout.svelte`, and the English of every message that can stand in it |
-| `keys.ts` | `typingInto()`, so window shortcuts leave text fields alone; `activates()`, for Enter or Space as a screen's main action; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds |
+| `keys.ts` | What a key press means. `typingInto()`, so window shortcuts leave text fields alone; `onControl()` and `activates()`, for Enter or Space as a screen's main action, unless a button has the focus; `optionFromKey()` and `choiceFromKey()`, for what a digit key picks; `tileKey()` and `tileFromKey()`, for the keys printed on the tiles of match and build rounds; `replaysDictation()`. None of them takes a key that is held down or a shortcut of the browser's |
+| `components/TypedAnswer.svelte` | The box that Spanish is typed into, for every round that has one: it takes as many lines as it needs, and has "Comprobar", "No lo sé" and the letters |
+| `letters.ts`, `components/Letters.svelte` | The buttons for ñ, á, é, í, ó, ú and ü under a box, and the apostrophe that does the same on a keyboard: `n'` is ñ |
+| `components/Hear.svelte` | The 🔊 of a round that isn't about listening |
+| `components/LeaveQuestion.svelte`, `back.ts` | Asks before Back or a link throws out what was begun (a quiz, a story's questions); and what a phone's Back closes first: see "Phones and tablets" below |
+| `components/PageTitle.svelte` | The name of a page in its tab, and for a screen reader. `tests/css.test.ts` fails on a page without one |
 | `components/Modal.svelte` | Dialogs. An open dialog takes all key presses and keeps focus inside |
 | `components/Held.svelte`, `held.ts` | What a round that waits says and asks: "Seguir", "No ha sido culpa mía", and what happened; after a question about grammar, also why its answer is right |
 | `english.svelte.ts`, `components/EnglishButton.svelte` | "EN": shows the English of its part of the screen, and puts it away again |
@@ -1164,7 +1179,7 @@ Shared pieces in `src/lib/`:
 | `confetti.ts` | The celebrations |
 | `format.ts` | Spanish wording: plurals, how common a word is, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
-| `screen.ts` | Whether this is a phone, for scripts |
+| `screen.ts` | The variants of `app.css` that a script has to know too: is it for fingers, and do a list and its card share one column |
 | `pace.ts` | The three speeds of the voice, their names, and which one a press on the 🐢 brings |
 | `newest.ts` | Loads the page again when the server has a newer Tilde than the page. The layout asks on every change of page, and `/play` before another session |
 | `motion.ts` | Transition durations that respect reduced motion |
@@ -1194,9 +1209,28 @@ Around the pages:
   the page, the feedback pill and the badge toasts all read. The bar beside
   the active link is one element that slides between the links, placed by
   measuring the link.
-- **Phones.** `phone:` is a Tailwind variant (`src/app.css`) for a window
-  under 768 px wide or 500 px high, and `side:` its opposite;
-  `lib/screen.ts` asks the same question from a script.
+- **Phones and tablets.** The variants are in `src/app.css`, and
+  `lib/screen.ts` asks the same of some from a script. Each answers one
+  question, so choose by what the style is for and not by "a phone":
+
+  | Variant | Is for |
+  | --- | --- |
+  | `phone:` and `side:` | Where the nav is: a bar at the bottom in a window under 768 px wide or 500 px high, beside the page in any other |
+  | `touch:` | Fingers, on a screen of any size: how large a button is, and whether a keyboard covers half the page |
+  | `stacked:` and `beside:` | Whether a list and its card share one column: under 1024 px wide, as on a tablet held upright, or on a phone |
+  | `lying:` | A phone on its side: low, and wide enough to put two things beside each other |
+
+  - **With a finger, what can be pressed is 44 px high** or more. `app.css`
+    does it for every `button`, and a link that looks like one needs
+    `touch:min-h-11` or the like. Something that has to look smaller, such as
+    "EN", gets the rest from an `::after`. The robot player measures them all.
+  - **Back closes what is open**, and only then leaves the page: a phone has no
+    Esc. A dialog, "Más" and a word's panel each tell `closesOnBack`
+    (`back.ts`). A session in which something was answered, the placement quiz
+    and a story's questions stop Back and the links of the nav with `hold`,
+    and ask first. (The side screen doesn't: it has no end to get to, and what
+    was answered there is saved.) They also take their own place in the history
+    (`replaceState`), so that Back never starts a second session.
   - The nav is a bar at the bottom there: the first four of `NAV` in
     `+layout.svelte`, and the rest under "Más". The bar has room for one word
     each (`inBar`). A session has no bar, only
@@ -1225,10 +1259,11 @@ Around the pages:
     worker: installing doesn't need one, and it would keep an old
     `index.html` after an update.
 - **Small windows.** The app opens at 1160×780 and allows 940×620. `short:`
-  is a Tailwind variant (`src/app.css`) for a window under 720 px high, and
-  `tight:` one for a box marked `data-tight`; a screen that has to fit
+  is a Tailwind variant (`src/app.css`) for a window under 45rem high, which
+  is 720 px, or more where the browser's letters are set larger. `tight:` is
+  one for a box marked `data-tight`; a screen that has to fit
   without scrolling packs tighter with them. The nav does too, so that nine
-  links fit; a tenth would not.
+  links fit; a tenth would not. With larger letters it scrolls.
 
 ### Interface text
 
@@ -1251,6 +1286,8 @@ something is written simply, and every text has its English one tap away.
   English in `errors.ts`.
 - **A session puts the English away with every question**, and never shows
   what would be the answer.
+- **The browser is told not to translate Tilde** (`app.html`), or it would give
+  the answers away.
 
 `tests/english.test.ts` reads the source of every screen, of `src/lib` and of
 the Rust side, and fails on a text, a hint in a box or an error without
@@ -1492,20 +1529,26 @@ About the robot player (`tests/browser/`):
   each kind; `player` knows how each is answered. TypeScript complains if a
   kind of round is missing there.
 - `sessions.spec.ts` plays one session of every kind to its end, as it comes.
+  TypeScript complains if a kind of session is missing there.
 - `speaking.spec.ts` says a sentence and looks at what was understood of it.
   The recogniser is too large to have there, so the page is told what it
   would have said.
-  TypeScript complains if a kind of session is missing there.
 - `screens.spec.ts` opens every screen in six sizes of window and looks for
   what sticks out, lies behind something else or says "undefined", with the
-  English put away and with all of it shown. It reads the screens from
-  `src/routes`, so a new one is looked at without a line being added.
+  English put away and with all of it shown. Four of the sizes are for fingers,
+  and there a button that is too small to be hit is a flaw too. It reads the
+  screens from `src/routes`, so a new one is looked at without a line being
+  added.
 - `lost.spec.ts` takes the connection away, loses Tilde's answers, restarts it
   in the middle of a session and damages the progress file. Every answer has
   to be counted once, or the screen has to say that it is lost. It also goes
   through the backups in Ajustes.
 - `first.spec.ts` is a new player's first five minutes, and the placement quiz
-  taken again. `keys.spec.ts` presses keys that are meant for something else.
+  taken again.
+- `keys.spec.ts` presses keys that are meant for something else, twice, or too
+  soon. `fingers.spec.ts` is what only somebody with a phone or a tablet runs
+  into: a keyboard over half the page, Back, and a screen held sideways. With
+  keys the robot writes an "ñ" as `n'`, and with a finger by its button.
 - Progress to play with is made by Tilde itself before the tests (`setup.ts`),
   so there is no file of it to keep up to date. The voice is a beep.
 - Each test has a Tilde of its own over a copy of that progress, so what one
@@ -1518,7 +1561,8 @@ December 2026: `#[should_panic(expected = "PLAY-03")]` in Rust,
 `stillBroken("PLAY-03", …)` in the browser. It passes while the problem is
 there, so the checks stay green, and fails when it is mended. Then the mark
 goes and the test stays. So look for the number before you mend something:
-`grep -rn "PLAY-03" crates tests`.
+`grep -rn "PLAY-03" crates tests`. None is left in the browser since January
+2027; `stillBroken` is there for the next one.
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
@@ -1565,6 +1609,8 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | --- | --- |
 | A new round type | Add a `Round` variant in `types.rs` and `contract.ts`, generate it in `session/rounds.rs` (its options from `options_for`), say which rung a word must be on for it (`Rung::games` in `session/ladder.rs`, and leave it out of `Rung::questions` if it has no right answer), what it grades in `Grades::of` (and in `grade_of` if that is not simply right or wrong), send what was answered as `given`, render it with a component in `lib/components/rounds/` from `play/PlaySession.svelte`, and give it a reveal time in `PLAY_REVEAL_MS` (`sessionFlow.ts`), a name in `GAME_LABELS` (`defs.ts`), a sentence in `disputed.ts` and a way to answer it in `tests/browser/player.ts` |
 | A new badge | `all_badges()` in `tilde-core`, and an `award_badge` call where its condition can change (with `?` when inside a transaction) |
+| A new box that Spanish is typed into | `TypedAnswer.svelte` for an answer; otherwise `Letters.svelte` under the box, with `autocapitalize="off"` and the like as there |
+| A new screen | Its folder in `src/routes/`, with a `<PageTitle>` and its English. The robot player finds it by itself. What opens over the page closes by `closesOnBack`, and a page that can lose something has a `LeaveQuestion` |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
 | A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |
 | A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |

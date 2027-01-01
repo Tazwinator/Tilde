@@ -117,6 +117,8 @@ export interface AnswerDetails {
   wordCorrect?: boolean | null;
   /** it was right, but there is something to read: stay up until continue() */
   hold?: boolean;
+  /** "No lo sé": a miss with nothing given */
+  dontKnow?: boolean;
 }
 
 export type OnAnswered = (correct: boolean, details?: AnswerDetails) => void;
@@ -159,6 +161,8 @@ export interface FlowView {
   undoing: boolean;
   /** what the player said had happened, once it is saved */
   reason: UndoReason | null;
+  /** the miss on screen is a "No lo sé" */
+  dontKnow: boolean;
   /** answers that will never be saved: the session was gone before they arrived */
   lost: number;
 }
@@ -182,6 +186,7 @@ export function initialView(): FlowView {
     undo: "none",
     undoing: false,
     reason: null,
+    dontKnow: false,
     lost: 0,
   };
 }
@@ -405,6 +410,7 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     // The right answer takes a while to read, and to see what went wrong.
     if (missed || details.hold) {
       view.undo = missed ? "offered" : "none";
+      view.dontKnow = details.dontKnow ?? false;
       view.held = true;
       return;
     }

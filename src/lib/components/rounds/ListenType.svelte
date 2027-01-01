@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
+  import TypedAnswer from "$lib/components/TypedAnswer.svelte";
   import type { Pace, Round } from "$lib/contract";
   import { englishHere } from "$lib/english.svelte";
-  import { grade, wroteWord } from "$lib/grading";
+  import { grade, wroteWord, type Verdict } from "$lib/grading";
+  import { replaysDictation } from "$lib/keys";
   import { playRoundAudio } from "$lib/audio";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
@@ -25,48 +27,41 @@
   } = $props();
 
   let typed = $state("");
-  let checked = $state<null | boolean>(null);
-  let accentSlip = $state(false);
-  let input = $state<HTMLInputElement>();
+  let verdict = $state<Verdict | null>(null);
+  let answer = $state<TypedAnswer>();
   const english = englishHere();
-
-  const lenientOk = $derived(checked !== null && checked);
 
   function play() {
     playRoundAudio(round.audioBase64, round.sentenceEs);
   }
 
-  // hear it and type, without reaching for the mouse first
-  onMount(() => {
-    input?.focus();
-    play();
-  });
+  onMount(play);
 
-  function submit(e: Event) {
-    e.preventDefault();
-    if (checked !== null || typed.trim() === "") return;
+  function check() {
     // hearing a sentence doesn't tell you its accents: count them, but show the spelling
-    const verdict = grade(typed, round.answer);
-    const ok = verdict !== "wrong";
-    accentSlip = verdict === "accents";
-    checked = ok;
-    if (ok) sfx.correct(0);
-    else sfx.wrong();
+    const how = grade(typed, round.answer);
+    verdict = how;
+    if (how === "wrong") sfx.wrong();
+    else sfx.correct(0);
     // Only an exact answer moves on by itself: a missing accent shows the
     // sentence, and that takes longer to read than the reveal lasts.
-    onAnswered(ok, {
+    onAnswered(how !== "wrong", {
       given: typed.trim(),
-      wordCorrect: ok || wroteWord(typed, round.form, round.answer),
-      hold: accentSlip,
+      wordCorrect: how !== "wrong" || wroteWord(typed, round.form, round.answer),
+      hold: how === "slip",
     });
   }
 
+  function dontKnow() {
+    verdict = "wrong";
+    sfx.click();
+    onAnswered(false, { dontKnow: true, wordCorrect: false });
+  }
+
   function onKey(e: KeyboardEvent) {
-    // plain Space is a space in the box, so replaying takes Ctrl
-    if (e.code === "Space" && e.ctrlKey) {
-      e.preventDefault();
-      play();
-    }
+    if (!replaysDictation(e)) return;
+    e.preventDefault();
+    play();
   }
 </script>
 
@@ -78,59 +73,40 @@
     <div class="flex items-center gap-4">
       <!-- as wide as the 🐢, so that the 🔊 stays in the middle -->
       <span class="w-11" aria-hidden="true"></span>
+      <!-- a click leaves the focus where it was, in the middle of a sentence too -->
       <button
         class="pressable flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-tubo-500 to-grape-500 text-3xl shadow-xl shadow-tubo-500/30 hover:brightness-110 phone:h-16 phone:w-16"
         aria-label="Reproducir audio de nuevo (Ctrl+Espacio)"
-        onclick={play}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={(e) => {
+          play();
+          // pressed with a key: back to the box. A click has left it there.
+          if (e.detail === 0) answer?.focus();
+        }}
       >
         🔊
       </button>
       <PaceButton {pace} onSwitched={onPace} onHear={play} />
     </div>
-    <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio para oírlo otra vez<En text="Ctrl+Space to hear it again" small /></p>
+    <p class="key-hint text-sm text-white/40" aria-hidden="true">Ctrl+Espacio o Ctrl+Enter para oírlo otra vez<En text="Ctrl+Space or Ctrl+Enter to hear it again" small /></p>
   </div>
-  <form onsubmit={submit}>
-    <!-- the box shakes, not the input: WebKit moves the text of an animated input down -->
-    <div class:anim-shake={checked === false}>
-      <input
-        bind:this={input}
-        type="text"
-        bind:value={typed}
-        disabled={checked !== null}
-        autocomplete="off"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        enterkeyhint="done"
-        class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors phone:px-3 phone:py-3.5 phone:text-xl
-          {checked === null
-          ? 'border-white/15 bg-white/5 focus:border-grape-400'
-          : lenientOk
-            ? 'border-lime-500 bg-lime-500/15'
-            : 'border-coral-500 bg-coral-500/15'}"
-        placeholder={english.shown ? "Type what you hear…" : "Escribe lo que oyes…"}
-        aria-label="Tu respuesta"
-      />
-    </div>
-    {#if checked === false}
-      <p class="mt-3 text-center text-lg text-white/70">
+  <TypedAnswer
+    bind:this={answer}
+    bind:typed
+    {verdict}
+    ariaLabel="Tu respuesta"
+    placeholder={english.shown ? "Type what you hear…" : "Escribe lo que oyes…"}
+    onCheck={check}
+    onDontKnow={dontKnow}
+  >
+    <p class="mt-3 text-center text-lg text-white/70">
+      {#if verdict === "wrong"}
         Era: <strong class="text-lime-500">{round.answer}</strong><En text={round.sentenceEn ?? "It was this."} />
-      </p>
-    {:else if accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">
-        ¡Bien! Con sus tildes: <strong class="text-lime-500">{round.answer}</strong>
-        <En text="Good! This is how it is written, with its accents." />
+      {:else if verdict === "slip"}
+        ¡Bien! Se escribe así: <strong class="text-lime-500">{round.answer}</strong>
+        <En text="Good! This is how it is written." />
         {#if round.sentenceEn}<En text={`It means: ${round.sentenceEn}`} />{/if}
-      </p>
-    {/if}
-    {#if checked === null}
-      <button
-        type="submit"
-        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
-        disabled={typed.trim() === ""}
-      >
-        Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
-      </button>
-    {/if}
-  </form>
+      {/if}
+    </p>
+  </TypedAnswer>
 </div>

@@ -4,6 +4,7 @@
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import Modal from "$lib/components/Modal.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, TopicDetail, WordHit } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { fitWord, glossText } from "$lib/defs";
@@ -116,6 +117,8 @@
 
   const has = (word: WordHit) => detail?.words.some((w) => w.wordId === word.wordId) ?? false;
 </script>
+
+<PageTitle is={detail?.topic.title.es ?? "Temas"} />
 
 {#snippet row(word: WordHit, belongs: boolean)}
   <li class="card flex items-center gap-2 py-2 pl-4 pr-2">

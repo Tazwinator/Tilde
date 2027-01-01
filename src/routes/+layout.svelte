@@ -2,10 +2,11 @@
   import "../app.css";
   import { fly } from "svelte/transition";
   import type { Snippet } from "svelte";
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import { api } from "$lib/api";
+  import { closesOnBack, stays } from "$lib/back";
   import { forgetLegacySoundFlag, setSfxEnabled, sfx } from "$lib/sfx";
   import { unlockSpeaker } from "$lib/speaker";
   import { motion } from "$lib/motion";
@@ -78,9 +79,9 @@
   const underMore = NAV.slice(IN_BAR);
 
   const isShellRoute = $derived(page.route?.id !== "/sidecar");
-  // No bar in a session: it would take a tenth of the screen, and a thumb
-  // that lands on it would end the session without asking. The ✕ asks.
-  const inSession = $derived(page.route?.id === "/play");
+  // No bar in a session, nor in the placement quiz: it would take a tenth of
+  // the screen, and a thumb that lands on it is on its way out.
+  const inSession = $derived(page.route?.id === "/play" || page.route?.id === "/placement");
   const activeIdx = $derived.by(() => {
     const p = page.url.pathname;
     if (p.startsWith("/play")) return 1;
@@ -91,7 +92,7 @@
   });
 
   const TAB =
-    "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 [@media(height<500px)]:flex-row [@media(height<500px)]:gap-1";
+    "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 lying:flex-row lying:gap-1";
 
   /** of the nav, which is on every page and goes by itself */
   let navEnglish = $state(false);
@@ -109,9 +110,14 @@
   let moreOpen = $state(false);
   let moreButton = $state<HTMLButtonElement>();
   afterNavigate(() => (moreOpen = false));
+  $effect(() => {
+    if (moreOpen) return closesOnBack(() => (moreOpen = false));
+  });
+  beforeNavigate((nav) => void stays(nav));
 
   function onKey(e: KeyboardEvent) {
     if (!moreOpen || e.key !== "Escape") return;
+    e.preventDefault();
     moreOpen = false;
     moreButton?.focus();
   }
@@ -150,7 +156,7 @@
 
 {#snippet tab(emoji: string, label: string, active: boolean)}
   <span
-    class="flex h-7 w-14 items-center justify-center rounded-full text-xl leading-none transition-colors [@media(height<500px)]:w-8 {active ? 'bg-white/15' : ''}"
+    class="flex h-7 w-14 items-center justify-center rounded-full text-xl leading-none transition-colors lying:w-8 {active ? 'bg-white/15' : ''}"
     aria-hidden="true">{emoji}</span
   >
   <span class="text-xs {active ? 'font-extrabold' : 'font-semibold'}">{label}</span>
@@ -162,14 +168,15 @@
 
 {#if isShellRoute}
   <div class="flex min-h-dvh">
-    <!-- `short:` packs it so that nine links fit the smallest window -->
+    <!-- `short:` packs it so that nine links fit the smallest window. With
+      letters larger than any window has room for, it scrolls. -->
     <nav
-      class="fixed bottom-0 left-0 top-0 z-40 flex w-[var(--nav-w)] flex-col gap-2 border-r border-white/10 bg-white/[0.03] px-4 py-5 backdrop-blur phone:hidden"
+      class="fixed bottom-0 left-0 top-0 z-40 flex w-[var(--nav-w)] flex-col gap-2 border-r border-white/10 bg-white/[0.03] overflow-y-auto px-4 py-5 backdrop-blur phone:hidden"
       aria-label="Navegación principal"
     >
       <a
         href="/"
-        class="pressable mb-6 flex items-center gap-2.5 px-2 short:mb-4"
+        class="pressable mb-6 flex items-center gap-2.5 px-2 short:mb-4 touch:-my-0.5 touch:py-0.5"
         onclick={() => sfx.click()}
         aria-label="Tilde · inicio"
       >
@@ -206,7 +213,7 @@
         {/each}
       </div>
 
-      <div class="mt-auto flex items-center justify-between gap-2 px-3 text-sm text-white/40">
+      <div class="mt-auto flex items-center justify-between gap-2 px-3 pt-2 text-sm text-white/40">
         <p>español · es-ES</p>
         <EnglishButton bind:shown={navEnglish} />
       </div>
@@ -214,9 +221,10 @@
 
     {#if !inSession}
       <!-- The same nav on a phone. Its height is `--bar-h` in app.css, which
-        is 0 while this isn't on the page. -->
+        is 0 while this isn't on the page. "Más" opens over the page, and so
+        over whatever a page keeps in sight (z-40 and less). -->
       <nav
-        class="bottom-bar fixed inset-x-0 z-40 flex border-t border-white/10 bg-night-800 side:hidden"
+        class="bottom-bar fixed inset-x-0 z-[45] flex border-t border-white/10 bg-night-800 side:hidden"
         aria-label="Navegación principal"
       >
         {#each inBar as item, i (item.href)}
@@ -251,7 +259,7 @@
             {@const active = IN_BAR + i === activeIdx}
             <a
               href={item.href}
-              class="pressable flex h-14 items-center gap-3 rounded-2xl px-4 text-lg [@media(height<500px)]:h-11 {active ? 'bg-white/10 font-bold text-white' : 'text-white/75'}"
+              class="pressable flex h-14 items-center gap-3 rounded-2xl px-4 text-lg lying:h-11 {active ? 'bg-white/10 font-bold text-white' : 'text-white/75'}"
               aria-current={active ? "page" : undefined}
               onclick={() => {
                 sfx.click();
@@ -277,7 +285,7 @@
         <button
           type="button"
           tabindex="-1"
-          class="fixed inset-0 z-30 cursor-default bg-black/50 side:hidden"
+          class="fixed inset-0 z-[44] cursor-default bg-black/50 side:hidden"
           aria-label="Cerrar"
           onclick={() => (moreOpen = false)}
         ></button>
@@ -333,31 +341,37 @@
 <RecoveryNotice />
 
 {#if failure.message}
+  <!-- On a phone at the top: the foot of the screen has the buttons, and
+    "Seguir" was under it. -->
   <div
-    class="anim-pop fixed bottom-[calc(1.5rem+var(--bottom))] left-1/2 z-[9800] flex w-[min(40rem,calc(100%-2rem))] -translate-x-1/2 items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl phone:flex-wrap phone:gap-2 phone:px-4"
-    role="alert"
+    class="pointer-events-none fixed bottom-[calc(1.5rem+var(--bottom))] right-0 z-[9800] flex justify-center px-4 phone:bottom-auto phone:top-[calc(0.5rem+env(safe-area-inset-top,0px))] {isShellRoute ? 'left-[var(--nav-w)]' : 'left-0'}"
   >
-    <div class="min-w-0 flex-1 phone:basis-full">
-      <p class="text-lg font-extrabold">Algo ha fallado 😕<En text="Something went wrong" shown={errorEnglish} plain /></p>
-      <p class="mt-0.5 break-words text-base text-white/90">
-        {failure.message}
-        <En text={errorInEnglish(failure.message)} shown={errorEnglish} plain />
-      </p>
-    </div>
-    <button class="pressable shrink-0 rounded-2xl bg-white/20 px-4 py-2 font-bold hover:bg-white/30" onclick={() => location.reload()}>
-      Recargar
-      <En text="Reload" shown={errorEnglish} plain small />
-    </button>
-    <button
-      class="shrink-0 rounded-full border border-white/40 px-2.5 py-1 text-sm font-extrabold tracking-wide {errorEnglish ? 'bg-white/30' : 'hover:bg-white/20'}"
-      aria-pressed={errorEnglish}
-      aria-label="En inglés"
-      onclick={() => (errorEnglish = !errorEnglish)}
+    <div
+      class="anim-pop pointer-events-auto flex w-full max-w-[40rem] items-start gap-4 rounded-3xl bg-coral-500 px-6 py-4 text-white shadow-2xl phone:flex-wrap phone:gap-2 phone:px-4"
+      role="alert"
     >
-      EN
-    </button>
-    <button class="shrink-0 px-1 py-2 text-xl font-black text-white/80 hover:text-white" aria-label="Cerrar" onclick={() => (failure.message = null)}>
-      ✕
-    </button>
+      <div class="min-w-0 flex-1 phone:basis-full">
+        <p class="text-lg font-extrabold">Algo ha fallado 😕<En text="Something went wrong" shown={errorEnglish} plain /></p>
+        <p class="mt-0.5 break-words text-base text-white/90">
+          {failure.message}
+          <En text={errorInEnglish(failure.message)} shown={errorEnglish} plain />
+        </p>
+      </div>
+      <button class="pressable shrink-0 rounded-2xl bg-white/20 px-4 py-2 font-bold hover:bg-white/30" onclick={() => location.reload()}>
+        Recargar
+        <En text="Reload" shown={errorEnglish} plain small />
+      </button>
+      <button
+        class="shrink-0 rounded-full border border-white/40 px-2.5 py-1 text-sm font-extrabold tracking-wide {errorEnglish ? 'bg-white/30' : 'hover:bg-white/20'}"
+        aria-pressed={errorEnglish}
+        aria-label="En inglés"
+        onclick={() => (errorEnglish = !errorEnglish)}
+      >
+        EN
+      </button>
+      <button class="shrink-0 px-1 py-2 text-xl font-black text-white/80 hover:text-white" aria-label="Cerrar" onclick={() => (failure.message = null)}>
+        ✕
+      </button>
+    </div>
   </div>
 {/if}

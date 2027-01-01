@@ -2,8 +2,8 @@ import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { Story } from "../../src/lib/contract.ts";
-import { flaws, showEnglish } from "./player.ts";
-import { expect, stillBroken, test } from "./test.ts";
+import { deal, flaws, player, showEnglish } from "./player.ts";
+import { expect, test } from "./test.ts";
 
 const ROUTES = join(import.meta.dirname, "../../src/routes");
 
@@ -23,7 +23,8 @@ const SCREENS = readdirSync(ROUTES, { recursive: true, encoding: "utf8" })
   .concat("/stories?id=eres-tu-hijo")
   .sort();
 
-const SIZES = ["1160x780", "940x620", "768x1024", "844x390", "390x844", "320x640"];
+/** and whether it is for fingers */
+const SIZES: Record<string, boolean> = { "1160x780": false, "940x620": false, "768x1024": true, "844x390": true, "390x844": true, "320x640": true };
 
 /** Waits for all that a screen loads. The side screen has no heading, and only a way out. */
 async function isThere(page: Page) {
@@ -31,18 +32,17 @@ async function isThere(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
-for (const size of SIZES) {
+for (const [size, touch] of Object.entries(SIZES)) {
   const [width, height] = size.split("x").map(Number);
-  const phone = Math.min(width, height) < 700;
   test.describe(size, () => {
-    test.use({ viewport: { width, height }, isMobile: phone, hasTouch: phone });
+    test.use({ viewport: { width, height }, isMobile: touch, hasTouch: touch });
 
     for (const path of SCREENS) {
       test(`${path} opens and fits`, async ({ page, grown }) => {
         await page.goto(grown.url + path);
         await isThere(page);
         expect(await flaws(page)).toEqual([]);
-        await showEnglish(page, phone ? "touch" : "mouse");
+        await showEnglish(page, touch ? "touch" : "mouse");
         expect(await flaws(page)).toEqual([]);
       });
     }
@@ -56,7 +56,7 @@ test("each screen has a title of its own", async ({ page, grown }) => {
     await isThere(page);
     titles.add(await page.title());
   }
-  await stillBroken("A11Y-03", async () => expect(titles.size).toBe(SCREENS.length));
+  expect([...titles]).toHaveLength(SCREENS.length);
 });
 
 test("the table of a verb fits a small phone", async ({ page, grown }) => {
@@ -66,7 +66,7 @@ test("the table of a verb fits a small phone", async ({ page, grown }) => {
   await page.getByRole("button", { name: /^conocer/ }).first().click();
   await expect(page.getByRole("heading", { name: "conocer" })).toBeVisible();
   await page.getByRole("button", { name: "condicional" }).click();
-  await stillBroken("LOOK-03", async () => expect(await flaws(page)).toEqual([]));
+  expect(await flaws(page)).toEqual([]);
 });
 
 test("a story can be read to its end", async ({ page, grown }) => {
@@ -80,7 +80,52 @@ test("a story can be read to its end", async ({ page, grown }) => {
     await page.getByRole("button", { name: options[answerIndex].es, exact: true }).click();
   }
   const finish = page.getByRole("button", { name: "Terminar" });
-  await stillBroken("SCR-05", () => expect(finish).toBeInViewport({ timeout: 1000 }));
+  await expect(finish).toBeInViewport({ ratio: 1 });
+  await expect(finish).toBeFocused();
   await finish.click();
   await expect(page.getByRole("button", { name: "Terminar" })).toHaveCount(0);
+});
+
+test("with the browser's letters set large, all of the nav can be reached", async ({ page, grown }) => {
+  await page.setViewportSize({ width: 1160, height: 780 });
+  const browser = await page.context().newCDPSession(page);
+  // what "Very large" is in Chromium's settings
+  await browser.send("Page.setFontSizes", { fontSizes: { standard: 24, fixed: 20 } });
+  await page.goto(grown.url);
+  await isThere(page);
+  const last = page.getByRole("navigation").getByRole("link", { name: "Ajustes" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  expect(await flaws(page)).toEqual([]);
+});
+
+test("a new search begins at the top of its list", async ({ page, grown }) => {
+  await page.setViewportSize({ width: 1160, height: 780 });
+  await page.goto(`${grown.url}/explore`);
+  // far down the first list
+  await page.locator("main button").nth(40).scrollIntoViewIfNeeded();
+  await page.getByRole("searchbox").fill("con");
+  const first = page.getByRole("button", { name: /^con\b/ }).first();
+  await expect(first).toBeInViewport({ ratio: 1 });
+});
+
+test("praise covers nothing of the next question", async ({ page, grown }) => {
+  for (const [width, height] of [[1160, 780], [940, 620], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    const { rounds } = await deal(page, grown, ["choice", "listen_type"]);
+    await page.goto(`${grown.url}/play?kind=standard`);
+    const robot = player(page, "mouse");
+    await robot.answer(rounds[0] as never, true);
+    const pill = page.locator('.anim-pop[role="status"]');
+    await expect(page.getByRole("textbox")).toBeVisible();
+    await expect(pill).toBeVisible();
+    await expect(async () => {
+      const at = (await pill.boundingBox({ timeout: 100 }))!;
+      for (const control of await page.locator(".round-box button, .round-box input, .round-box textarea").all()) {
+        const { x, y, width: w, height: h } = (await control.boundingBox())!;
+        const apart = at.x + at.width <= x || x + w <= at.x || at.y + at.height <= y || y + h <= at.y;
+        expect(apart, `${await control.textContent()} at ${width}x${height}`).toBe(true);
+      }
+    }).toPass({ timeout: 1000 });
+  }
 });

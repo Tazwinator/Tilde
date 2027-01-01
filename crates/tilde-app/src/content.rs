@@ -166,17 +166,31 @@ impl ContentDb {
     /// in full, so it comes before words that merely start the same way:
     /// "vas" is "ir" before it is "vaso". A negative `limit` is none, as in
     /// SQL.
+    ///
+    /// "la casa" and "the house" are looked for as they stand ("a lot" is a
+    /// meaning), and then without their article.
     pub fn search(&self, query: &str, limit: i64) -> Vec<WordCard> {
-        self.search_by_tier(query, limit).into_iter().map(|(_, word)| word).collect()
+        let asked = as_asked(query);
+        let mut found = self.search_by_tier(query, limit);
+        if let Some(rest) = without_article(&asked) {
+            found.retain(|(tier, _)| *tier <= MEANS_SO);
+            let whole: HashSet<i64> = found.iter().map(|(_, word)| word.word_id).collect();
+            found.extend(self.search_by_tier(rest, limit).into_iter().filter(|(_, word)| !whole.contains(&word.word_id)));
+            found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        }
+        found.into_iter().map(|(_, word)| word).collect()
     }
 
     /// `search`, with the tier each word was found in.
     pub(crate) fn search_by_tier(&self, query: &str, limit: i64) -> Vec<(u8, WordCard)> {
         let most = usize::try_from(limit).unwrap_or(usize::MAX);
-        let raw = query.trim().to_lowercase();
+        let raw = as_asked(query);
         let q = tilde_core::search_key(&raw);
         // the query folded like `q`, but keeping its "ñ", when it has one
         let enye = raw.contains('ñ').then(|| enye_key(&raw));
+        if q.is_empty() && !query.trim().is_empty() {
+            return Vec::new(); // "%" or "¿?" is no word, and no wish to browse
+        }
         if q.is_empty() {
             // nothing typed yet: the commonest words, to browse. Not the ones
             // for adults, which are here for whoever looks for them
@@ -554,7 +568,7 @@ impl ContentDb {
     /// as whole words, in Spanish or in English. A lone word finds none: the
     /// ones it is in are on its own card.
     pub fn search_phrases(&self, query: &str, limit: usize) -> Vec<Phrase> {
-        let q = tilde_core::search_key(query.trim());
+        let q = tilde_core::search_key(&as_asked(query));
         let wanted = key_words(&q);
         if wanted.len() < 2 {
             return Vec::new();
@@ -832,6 +846,26 @@ pub(crate) const STARTS_SO: u8 = 3;
 
 /// The tier of the words that mean what was typed, in English.
 pub(crate) const MEANS_SO: u8 = 4;
+
+/// What a search may begin with and not be about. ("a" is also a Spanish word,
+/// but "a casa" is about "casa" too.)
+const ARTICLES: [&str; 11] = ["el", "la", "los", "las", "un", "una", "unos", "unas", "the", "a", "an"];
+
+/// What follows the article that `asked` begins with, if it begins with one and
+/// something does.
+pub(crate) fn without_article(asked: &str) -> Option<&str> {
+    asked.split_once(' ').filter(|(article, _)| ARTICLES.contains(article)).map(|(_, rest)| rest)
+}
+
+/// A search as it is matched, however it was typed or pasted: lowercase, its
+/// accents part of their letters, straight apostrophes, one space between
+/// words, and no punctuation around them. "¿Casa?" is "casa", and "don’t"
+/// keeps its apostrophe, as the glosses do.
+pub(crate) fn as_asked(query: &str) -> String {
+    let text = tilde_core::srt::nfc(query).to_lowercase().replace(['’', '‘', 'ʼ'], "'");
+    let words = text.split_whitespace().map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()));
+    words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
 
 /// `tilde_core::search_key`, but keeping "ñ" a letter of its own: what a
 /// query typed with "ñ" is matched against.

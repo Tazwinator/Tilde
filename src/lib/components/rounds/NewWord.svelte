@@ -3,6 +3,7 @@
   import AdultNoteCard from "$lib/components/AdultNoteCard.svelte";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
+  import Hear from "$lib/components/Hear.svelte";
   import type { Round } from "$lib/contract";
   import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
   import { commonness } from "$lib/format";
@@ -60,9 +61,10 @@
       {#if round.word.article}<span class="text-white/45">{round.word.article}</span>{" "}{/if}{round.word.lemma}
     </span>
   </h1>
-  {#if round.word.ipa}
-    <p class="-mt-3 mb-3 text-lg text-white/45 short:-mt-2 short:mb-1">{round.word.ipa}</p>
-  {/if}
+  <div class="-mt-2 mb-3 flex items-center justify-center gap-3 short:-mt-1 short:mb-1">
+    {#if round.word.ipa}<p class="text-lg text-white/45">{round.word.ipa}</p>{/if}
+    <Hear text={round.word.lemma} audio={round.audioBase64} />
+  </div>
   {#if round.word.pos}
     <p class="mb-2 text-sm font-semibold uppercase text-white/40">
       {posLabel(round.word.pos, round.word.gender).es} · {howCommon.es}<En text={`${posLabel(round.word.pos, round.word.gender).en} · ${howCommon.en}`} small />
@@ -84,13 +86,7 @@
   {#if round.exampleEs}
     <div class="mt-6 rounded-2xl bg-white/5 p-4 phone:mt-4 phone:p-3 {round.adultNote ? 'short:mt-3 short:p-2.5' : ''}">
       <div class="flex items-center justify-center gap-2">
-        <button
-          class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"
-          aria-label="Escuchar ejemplo"
-          onclick={() => playRoundAudio(null, round.exampleEs ?? undefined)}
-        >
-          🔊
-        </button>
+        <Hear text={round.exampleEs} ariaLabel="Escuchar ejemplo" />
         <p class="min-w-0 text-lg italic [overflow-wrap:anywhere]">"{round.exampleEs}"</p>
       </div>
       {#if round.exampleEn}

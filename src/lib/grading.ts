@@ -1,10 +1,12 @@
 /**
- * Answer checking. "ñ" is always its own letter ("ano" is not "año"). Accent
- * marks can matter — in conjugation "habló" and "hablo" are different forms —
- * so each round decides what to do with an answer that only misses accents.
+ * Answer checking. Whoever has an English keyboard types "ano" for "año" and
+ * "arbol" for "árbol": that is a slip, which is shown and is no miss. Only in
+ * a verb form an accent can make it one: "habló" and "hablo" are different
+ * forms.
  */
 
-export type Verdict = "right" | "accents" | "wrong";
+/** `slip`: right, but for an accent, or an "n" that should be an "ñ". */
+export type Verdict = "right" | "slip" | "wrong";
 
 /**
  * Lowercase, punctuation removed (¿ ¡ « » “ ” … too), spaces collapsed. Keeps accents.
@@ -29,10 +31,20 @@ function withoutAccents(s: string): string {
     .normalize("NFC");
 }
 
+/**
+ * norm() of what was typed, with an "ñ" for every "n" that stands where the
+ * answer has one. Not the other way round: who types an "ñ" means it.
+ */
+function withEnyes(typed: string, answer: string): string {
+  const [letters, wanted] = [[...norm(typed)], [...norm(answer)]];
+  // of another length it is no slip, whatever its letters
+  if (letters.length !== wanted.length) return letters.join("");
+  return letters.map((letter, i) => (letter === "n" && wanted[i] === "ñ" ? "ñ" : letter)).join("");
+}
+
 export function grade(typed: string, answer: string): Verdict {
   if (norm(typed) === norm(answer)) return "right";
-  if (withoutAccents(typed) === withoutAccents(answer)) return "accents";
-  return "wrong";
+  return withoutAccents(withEnyes(typed, answer)) === withoutAccents(answer) ? "slip" : "wrong";
 }
 
 /**
@@ -48,21 +60,40 @@ export function gradeWord(typed: string, answer: string): Verdict {
 /**
  * Whether `form`, the word a dictation practises, is in what was typed, so
  * that a slip in some other word of the sentence isn't held against this one.
- * Accents don't count, as in the sentence as a whole. Null when the sentence
- * itself doesn't have it as a word of its own: then nobody can tell.
+ * A slip in the word itself doesn't count either, as in the sentence as a
+ * whole. Null when the sentence itself doesn't have it as a word of its own:
+ * then nobody can tell.
  */
 export function wroteWord(typed: string, form: string, sentence: string): boolean | null {
-  const has = (text: string) => withoutAccents(text).split(" ").includes(withoutAccents(form));
+  const has = (text: string) => norm(text).split(" ").some((word) => grade(word, form) !== "wrong");
   return has(sentence) ? has(typed) : null;
 }
 
 /**
- * grade() for a verb form. There an accent can make all the difference:
- * "hablo" is I speak, "habló" is they spoke. `twins` are the verb's other
- * forms that only the accents tell from the answer: one of those is wrong,
- * and any other slip with an accent is no more than that.
+ * What was typed for a verb form, without the person in front of it: "yo
+ * hablo" is "hablo", if it is "yo" that was asked for. `person` is as the
+ * round has it, "él/ella/usted".
  */
-export function gradeForm(typed: string, answer: string, twins: readonly string[]): Verdict {
-  const verdict = grade(typed, answer);
-  return verdict === "accents" && twins.some((twin) => norm(twin) === norm(typed)) ? "wrong" : verdict;
+function formOf(typed: string, answer: string, person: string): string {
+  if (grade(typed, answer) !== "wrong") return typed;
+  const [first, ...rest] = norm(typed).split(" ");
+  const own = person.split("/").flatMap((who) => (who.endsWith("otros") ? [who, who.replace(/os$/, "as")] : [who]));
+  return rest.length > 0 && own.some((who) => withoutAccents(who) === withoutAccents(first)) ? rest.join(" ") : typed;
+}
+
+/**
+ * The other form of the verb that was typed, when only an accent tells it
+ * from the answer: "hablo" is I speak, "habló" is they spoke. `twins` are all
+ * the forms that are as close to the answer as that. Null if it is none.
+ */
+export function otherForm(typed: string, answer: string, twins: readonly string[], person = ""): string | null {
+  // "enseno" for "enseñó" is "enseño", which is another form
+  const meant = withEnyes(formOf(typed, answer, person), answer);
+  return twins.find((twin) => norm(twin) === meant) ?? null;
+}
+
+/** grade() for a verb form. Another form is wrong; any other slip is no more than that. */
+export function gradeForm(typed: string, answer: string, twins: readonly string[], person = ""): Verdict {
+  const verdict = grade(formOf(typed, answer, person), answer);
+  return verdict === "slip" && otherForm(typed, answer, twins, person) !== null ? "wrong" : verdict;
 }
