@@ -65,6 +65,8 @@ static INFLECTIONS: List = List::new(include_str!("../curation/inflections.txt")
 static EXCLUDE: List = List::new(include_str!("../curation/exclude.txt"));
 static UNCOUNTED: List = List::new(include_str!("../curation/uncounted.txt"));
 static NOT_REGIONAL: List = List::new(include_str!("../curation/not_regional.txt"));
+static REGIONAL: List = List::new(include_str!("../curation/regional.txt"));
+static WANTED: List = List::new(include_str!("../curation/wanted.txt"));
 
 /// `curation/spellings.tsv`: a spelling Wiktionary files its entry under →
 /// the spelling people use, which is the one to teach.
@@ -84,6 +86,56 @@ fn spellings() -> &'static HashMap<&'static str, &'static str> {
     })
 }
 
+/// `curation/merged.tsv`: a word that was in the list and is part of another
+/// one now → that other one.
+fn merged() -> &'static HashMap<&'static str, &'static str> {
+    static MERGED: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    MERGED.get_or_init(|| {
+        let mut merged = HashMap::new();
+        for (old, new) in
+            crate::curation::pairs(include_str!("../curation/merged.tsv"), "merged.tsv")
+        {
+            assert!(
+                merged.insert(old, new).is_none(),
+                "merged.tsv lists {old} twice"
+            );
+        }
+        merged
+    })
+}
+
+/// The word that `word` became a part of, if it did.
+pub fn merged_into(word: &str) -> Option<&'static str> {
+    merged().get(word).copied()
+}
+
+/// `curation/homographs.tsv`: nouns that are written like a form of a commoner
+/// verb ("vela", "llama") → how many in a hundred of the times that the form
+/// is written it is the noun. The rest counts for the verb.
+fn homographs() -> &'static HashMap<&'static str, f64> {
+    static HOMOGRAPHS: OnceLock<HashMap<&'static str, f64>> = OnceLock::new();
+    HOMOGRAPHS.get_or_init(|| {
+        crate::curation::pairs(include_str!("../curation/homographs.tsv"), "homographs.tsv")
+            .map(|(word, percent)| {
+                let percent: f64 = percent
+                    .parse()
+                    .ok()
+                    .filter(|n| (1.0..=100.0).contains(n))
+                    .unwrap_or_else(|| panic!("homographs.tsv: 1 to 100 expected for {word}"));
+                (word, percent / 100.0)
+            })
+            .collect()
+    })
+}
+
+/// Whether a word is written like a form of a commoner one, and is mostly
+/// that: "era" is ser a hundred times for every time it is an age, and every
+/// "naranjas" counts as oranges, never as the "no way!" it can be too.
+pub fn mostly_another(word: &str) -> bool {
+    homographs().get(word).is_some_and(|share| *share < 0.5)
+        || (uncounted(word) && prefer_inflection(word))
+}
+
 /// The headword an entry is taught under: "vídeo" for "video".
 fn headword(word: &str) -> &str {
     spellings().get(word).copied().unwrap_or(word)
@@ -92,16 +144,16 @@ fn headword(word: &str) -> &str {
 /// Words with a hand-written gloss: words of their own, whatever Wiktionary
 /// makes of them ("sus" is only "plural of su" there).
 fn has_curated_gloss(word: &str) -> bool {
+    curated_glosses().contains(word)
+}
+
+fn curated_glosses() -> &'static HashSet<&'static str> {
     static GLOSSED: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    GLOSSED
-        .get_or_init(|| {
-            include_str!("../curation/glosses.tsv")
-                .lines()
-                .filter(|l| !l.starts_with('#'))
-                .filter_map(|l| Some(l.split_once('\t')?.0.trim()))
-                .collect()
-        })
-        .contains(word)
+    GLOSSED.get_or_init(|| {
+        crate::curation::rows(include_str!("../curation/glosses.tsv"))
+            .filter_map(|l| Some(l.split_once('\t')?.0.trim()))
+            .collect()
+    })
 }
 
 /// Words kept as their own entry although Wiktionary defines them as a form.
@@ -159,6 +211,55 @@ pub fn curated_registers() -> &'static HashMap<&'static str, Option<&'static str
 /// Words standard in Spain whose senses Wiktionary labels Latin-American.
 fn not_regional(word: &str) -> bool {
     NOT_REGIONAL.words().contains(word)
+}
+
+/// Words that nobody in Spain says, though Wiktionary doesn't say so.
+pub fn regional(word: &str) -> bool {
+    REGIONAL.words().contains(word)
+}
+
+/// Everyday words that are in the list however seldom the films have them.
+pub fn wanted(word: &str) -> bool {
+    WANTED.words().contains(word)
+}
+
+/// The words of `wanted` that got no place, for want of a meaning or because
+/// neither frequency list has them: such a build stops.
+pub fn none_missing(words: &[Lemma]) -> Result<(), String> {
+    let listed: HashSet<&str> = words.iter().map(|w| w.lemma.as_str()).collect();
+    let mut missing: Vec<&str> = (WANTED.words().iter().copied())
+        .filter(|w| !listed.contains(w))
+        .collect();
+    missing.sort_unstable();
+    match missing.is_empty() {
+        true => Ok(()),
+        false => Err(format!(
+            "words of curation/wanted.txt that got no place (a row in glosses.tsv gives one a \
+             meaning): {}",
+            missing.join(" ")
+        )),
+    }
+}
+
+/// The words that each file of `curation/` says something about, to report
+/// the rows that no word in the list heeds.
+pub fn curated_words() -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![
+        ("glosses.tsv", curated_glosses().iter().copied().collect()),
+        ("genders.tsv", curated_genders().keys().copied().collect()),
+        (
+            "registers.tsv",
+            curated_registers().keys().copied().collect(),
+        ),
+        ("homographs.tsv", homographs().keys().copied().collect()),
+        ("lemmas.txt", LEMMAS.words().iter().copied().collect()),
+        ("uncounted.txt", UNCOUNTED.words().iter().copied().collect()),
+        ("regional.txt", REGIONAL.words().iter().copied().collect()),
+        (
+            "not_regional.txt",
+            NOT_REGIONAL.words().iter().copied().collect(),
+        ),
+    ]
 }
 
 const ABBREVIATIONS: [(&str, &str); 9] = [
@@ -253,6 +354,8 @@ struct LiteEntry {
     lang_code: String,
     #[serde(default)]
     senses: Vec<RawSense>,
+    #[serde(default)]
+    head_templates: Vec<RawTemplate>,
 }
 
 #[derive(Deserialize)]
@@ -357,6 +460,9 @@ struct Sense<'a> {
     gloss: &'a str,
     regional: bool,
     spain: bool,
+    /// What the verb means with "se" only: "enamorarse" is to fall in love,
+    /// and "enamorar" is to make somebody do so.
+    pronominal: bool,
     marginal: bool,
     /// Marginal for being out of use, not for where or how it is said.
     dated: bool,
@@ -379,7 +485,24 @@ struct Sense<'a> {
     clipping: bool,
 }
 
-fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
+/// What the head of an entry says of a gender that isn't the usual one, as in
+/// "m,f<l:nonstandard,uncommon>". The extraction puts those labels on every
+/// sense of the word, as if "fin" itself were uncommon.
+fn usual_gender_only(heads: &[RawTemplate]) -> HashSet<String> {
+    let codes = heads
+        .iter()
+        .flat_map(|t| ["1", "g"].map(|arg| t.args.get(arg)))
+        .flatten()
+        .filter_map(|code| code.as_str());
+    let labels = codes.flat_map(|code| code.split('<').skip(1));
+    labels
+        .filter_map(|label| label.split('>').next()?.split_once(':'))
+        .flat_map(|(_, labels)| labels.split([',', ' ']))
+        .map(|label| label.trim().to_lowercase())
+        .collect()
+}
+
+fn sense<'a>(s: &'a RawSense, word: &str, of_a_gender: &HashSet<String>) -> Option<Sense<'a>> {
     let has = |t: &str| s.tags.iter().any(|x| x == t);
     if has("misspelling") {
         return None;
@@ -405,21 +528,36 @@ fn sense<'a>(s: &'a RawSense, word: &str) -> Option<Sense<'a>> {
         Kind::Lemma
     };
     // "patata" is tagged Spain and Philippines: used in Spain, so not regional
-    let regional = !has("Spain")
-        && !not_regional(word)
-        && s.tags.iter().any(|t| REGION_TAGS.contains(&t.as_str()));
+    let regional = regional(word)
+        || !has("Spain")
+            && !not_regional(word)
+            && s.tags.iter().any(|t| REGION_TAGS.contains(&t.as_str()));
     let vulgar = has("vulgar")
         || has("slur")
         || (has("offensive") && !has("mildly"))
         // most rude senses are only labelled as colloquial, or not at all
         || (!curated_registers().contains_key(word) && crate::unfit::is_rude(gloss));
-    let dated = s.tags.iter().any(|t| MARGINAL_TAGS.contains(&t.as_str()));
+    let dated = s
+        .tags
+        .iter()
+        .any(|t| MARGINAL_TAGS.contains(&t.as_str()) && !of_a_gender.contains(t));
     let lower = gloss.to_lowercase();
     Some(Sense {
         kind,
         gloss,
         regional,
-        spain: has("Spain"),
+        spain: has("Spain") && !regional,
+        // "to fall" is "intransitive, reflexive": caer as much as caerse
+        pronominal: (has("reflexive") || has("pronominal"))
+            && ![
+                "transitive",
+                "intransitive",
+                "ambitransitive",
+                "also",
+                "sometimes",
+            ]
+            .iter()
+            .any(|t| has(t)),
         marginal: regional || vulgar || dated,
         dated,
         vulgar,
@@ -509,6 +647,14 @@ impl Index {
             return;
         };
         let word = headword(&e.word);
+        if let Some(whole) = merged_into(word) {
+            // no word of its own any more, whatever the dictionary makes of it
+            let part = self.words.entry(word.to_string()).or_default();
+            if part.targets.is_empty() {
+                part.targets.push(whole.to_string());
+            }
+            return;
+        }
         if word != e.word {
             // "video" is how some write "vídeo", and nothing else
             let other = self.words.entry(e.word.clone()).or_default();
@@ -516,6 +662,7 @@ impl Index {
                 other.targets.push(word.to_string());
             }
         }
+        let usual = usual_gender_only(&e.head_templates);
         let info = self.words.entry(word.to_string()).or_default();
         let keep = keep_as_word(word);
         // "todos" and "vuestra" are only forms, unlike "me" ("accusative of
@@ -524,14 +671,14 @@ impl Index {
             && !keep
             && !has_curated_gloss(word)
             && !e.senses.iter().any(|raw| {
-                sense(raw, word)
+                sense(raw, word, &usual)
                     .is_some_and(|s| s.kind == Kind::Lemma || clean_derived(s.gloss).is_some())
             });
         if class == Class::Closed && !only_forms {
             info.closed = true;
         }
         for raw in &e.senses {
-            let Some(s) = sense(raw, word) else {
+            let Some(s) = sense(raw, word, &usual) else {
                 continue;
             };
             if class == Class::Lex {
@@ -608,12 +755,18 @@ impl Index {
 
     fn collect_targets(&self, w: &str, depth: u8, out: &mut Vec<String>) {
         let Some(info) = self.info(w) else { return };
-        let targets = match info.targets.is_empty() && !info.means_something() {
+        let spelling = |i: &WordInfo| i.targets.is_empty() && !i.means_something();
+        let targets = match spelling(info) {
             true => &info.spelling_of,
             false => &info.targets,
         };
-        for t in targets {
-            let lemma = self.info(t).is_some_and(|i| i.lex_lemma);
+        // "veces" is a form of vez, and of vezar, which is another way to
+        // write the rare avezar. What has a word of its own needs no such way
+        let straight = |t: &String| self.info(t).is_some_and(|i| !spelling(i));
+        let any_straight = targets.iter().any(straight);
+        for t in targets.iter().filter(|t| !any_straight || straight(t)) {
+            // "otras" and "tus" are forms of a function word
+            let lemma = self.info(t).is_some_and(|i| i.lex_lemma || i.closed);
             // A form listed in inflections.txt is no word of its own, so what
             // points at it belongs to what it inflects: "robada" → "robado"
             // → "robar". Otherwise "robado" would live on as a word through
@@ -638,6 +791,9 @@ impl Index {
         if !is_word(form) || FILLERS.contains(&form) || excluded(form) {
             return Vec::new();
         }
+        if let Some(whole) = merged_into(form) {
+            return vec![whole.to_string()];
+        }
         // not to an excluded lemma either: "duele" is doler, never "dolar".
         // Nor do "patricia" and "vegas" count for the rare patricio and vega.
         let targets: Vec<String> = self
@@ -658,6 +814,9 @@ impl Index {
             .collect();
         if !core.is_empty() {
             core
+        } else if regional(form) {
+            // "heladera" is a fridge in Argentina, not a woman selling ices
+            vec![form.to_string()]
         } else if self.teachable(form) && self.mainstream(form) && !prefer_inflection(form) {
             vec![form.to_string()]
         } else if !targets.is_empty() {
@@ -677,7 +836,24 @@ impl Index {
             // one that is a form of a commoner word, listed in inflections.txt
             // too, still counts for that word
             .filter(|(form, _)| !uncounted(form) || prefer_inflection(form))
-            .map(|(form, count)| (self.candidates(form), *count as f64))
+            .flat_map(|(form, count)| {
+                let count = *count as f64;
+                let Some(share) = homographs().get(form.as_str()) else {
+                    return vec![(self.candidates(form), count)];
+                };
+                let others = self.targets(form).into_iter().filter(|t| t != form);
+                let core: Vec<String> = (others.clone())
+                    .filter(|t| CORE_VERBS.contains(&t.as_str()))
+                    .collect();
+                let others = match core.is_empty() {
+                    true => others.collect(),
+                    false => core,
+                };
+                vec![
+                    (vec![form.clone()], count * share),
+                    (others, count * (1.0 - share)),
+                ]
+            })
             .filter(|(c, _)| !c.is_empty())
             .collect();
         let mut sure: HashMap<&str, f64> = HashMap::new();
@@ -695,7 +871,8 @@ impl Index {
                 *credit.entry(w.clone()).or_default() += count * weight(w) / total;
             }
         }
-        for w in UNCOUNTED.words().iter().filter(|w| self.info(w).is_some()) {
+        let kept = UNCOUNTED.words().iter().chain(WANTED.words());
+        for w in kept.filter(|w| self.info(w).is_some()) {
             credit.entry(w.to_string()).or_default();
         }
         let mut ranked: Vec<(String, f64)> = credit.into_iter().collect();
@@ -704,6 +881,9 @@ impl Index {
     }
 
     fn region(&self, w: &str) -> Option<&'static str> {
+        if regional(w) {
+            return Some("latam");
+        }
         let i = self.info(w)?;
         (!i.closed && i.lex_senses > 0 && i.lex_regional == i.lex_senses && !i.spain)
             .then_some("latam")
@@ -749,6 +929,10 @@ pub struct Lemma {
     pub lemma: String,
     pub pos: String,
     pub gloss: String,
+    /// The start of Wiktionary's first meaning, when it is too long for a card
+    /// and `gloss` has the ones after it instead: "merluza" was "drunkenness",
+    /// after "any of the fish in the genus Merluccius…".
+    pub passed_over: Option<String>,
     /// A Spanish definition, from the Spanish Wiktionary (see definiciones.rs).
     pub gloss_es: Option<String>,
     /// A noun's gender: "m", "f", or "mf" for one that takes either ("el
@@ -834,6 +1018,8 @@ pub struct Phrase {
     pub gloss: String,
     /// Only for the 18+ sessions: rude in every sense it has.
     pub adult: bool,
+    /// Its meaning is that of curation/phrases.tsv, so it has to be taught.
+    pub by_hand: bool,
 }
 
 /// What the second pass finds.
@@ -901,8 +1087,9 @@ pub fn details(
 
 /// The usage examples of the senses a learner in Spain would meet.
 fn collect_examples(e: &FullEntry, out: &mut Vec<(String, String, String)>) {
+    let usual = usual_gender_only(&e.head_templates);
     for raw in &e.senses {
-        if !sense(raw, &e.word).is_some_and(|s| !s.marginal && !s.informal) {
+        if !sense(raw, &e.word, &usual).is_some_and(|s| !s.marginal && !s.informal) {
             continue;
         }
         for x in raw.examples.iter().filter(|x| x.kind == "example") {
@@ -936,9 +1123,10 @@ fn phrase(e: &FullEntry) -> Option<Phrase> {
     if !KINDS.contains(&e.pos.as_str()) || !e.word.split(' ').all(is_word) {
         return None;
     }
+    let usual = usual_gender_only(&e.head_templates);
     let first_that = |fits: fn(&Sense) -> bool| {
         e.senses.iter().find_map(|raw| {
-            sense(raw, &e.word)
+            sense(raw, &e.word, &usual)
                 .filter(|s| s.kind == Kind::Lemma && fits(s) && !descriptive(s.gloss))
         })
     };
@@ -950,6 +1138,7 @@ fn phrase(e: &FullEntry) -> Option<Phrase> {
         pos: e.pos.clone(),
         gloss,
         adult: first.vulgar,
+        by_hand: false,
     })
 }
 
@@ -969,24 +1158,43 @@ fn gender_code(code: &str) -> Option<(&'static str, bool)> {
 }
 
 /// `curation/genders.tsv`: the gender to teach where Wiktionary's isn't it.
-fn curated_gender(word: &str) -> Option<(&'static str, bool)> {
-    static GENDERS: OnceLock<HashMap<&'static str, (&'static str, bool)>> = OnceLock::new();
-    GENDERS
-        .get_or_init(|| {
-            include_str!("../curation/genders.tsv")
-                .lines()
-                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-                .map(|l| {
-                    l.split_once('\t')
-                        .and_then(|(word, code)| Some((word, gender_code(code)?)))
-                        .unwrap_or_else(|| {
-                            panic!("genders.tsv: expected a noun and m, f or mf: {l:?}")
-                        })
-                })
-                .collect()
-        })
-        .get(word)
-        .copied()
+/// One in a third column is its article, where the rule for it is wrong, or
+/// "-" for a noun that goes without one.
+fn curated_gender(word: &str) -> Option<CuratedGender> {
+    curated_genders().get(word).copied()
+}
+
+/// Whether a noun is taught without an article: "enero", "través".
+pub fn without_article(word: &str) -> bool {
+    curated_gender(word).is_some_and(|c| c.article == Some("-"))
+}
+
+fn curated_genders() -> &'static HashMap<&'static str, CuratedGender> {
+    static GENDERS: OnceLock<HashMap<&'static str, CuratedGender>> = OnceLock::new();
+    GENDERS.get_or_init(|| {
+        let mut all = HashMap::new();
+        for row in crate::curation::rows(include_str!("../curation/genders.tsv")) {
+            let fields: Vec<&str> = row.split('\t').collect();
+            let (code, article) = match fields[..] {
+                [_, code] => (Some(code), None),
+                [_, code, article @ ("el" | "la" | "-")] => (Some(code), Some(article)),
+                _ => (None, None),
+            };
+            let gender = code.and_then(gender_code).unwrap_or_else(|| {
+                panic!("genders.tsv: expected a noun, m, f or mf, and maybe el, la or -: {row:?}")
+            });
+            let twice = all.insert(fields[0], CuratedGender { gender, article });
+            assert!(twice.is_none(), "genders.tsv lists {} twice", fields[0]);
+        }
+        all
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct CuratedGender {
+    gender: (&'static str, bool),
+    /// "-" when nobody says it with one: "enero".
+    article: Option<&'static str>,
 }
 
 /// "vacaciones" is taught as the plural it is, though the entry with its
@@ -1083,6 +1291,11 @@ fn build_lemma(
             join_glosses(glosses, entry.pos == "verb")
         }
     };
+    let passed_over = (primary.as_ref())
+        .filter(|_| curated.is_none() && !gloss.ends_with(CUT))
+        .and_then(|(_, glosses, _)| glosses.first())
+        .filter(|first| first.ends_with(CUT))
+        .cloned();
     let pos = curated
         .and_then(|o| o.pos.as_ref())
         .or(primary.as_ref().map(|(e, ..)| &e.pos))
@@ -1105,11 +1318,17 @@ fn build_lemma(
         .map(|(e, ..)| *e)
         .filter(|e| e.pos == pos)
         .or(entries.iter().find(|e| e.pos == pos));
-    let ipa = described
-        .and_then(ipa)
+    // of the entry it is taught by, unless that one is spelled another way:
+    // "vacaciones" isn't said like "vacación", nor "vídeo" like "video"
+    let own = || entries.iter().filter(|e| e.word == word);
+    let said = (described.filter(|e| e.word == word).and_then(ipa))
+        .or_else(|| own().find_map(ipa))
+        .or_else(|| described.and_then(ipa))
         .or_else(|| entries.iter().find_map(ipa));
+    let ipa = crate::say::pronunciation(word, said.as_deref());
+    let curated_gender = curated_gender(word).filter(|_| pos == "noun");
     let noun = (pos == "noun")
-        .then(|| curated_gender(word).or_else(|| described.and_then(gender)))
+        .then(|| (curated_gender.map(|c| c.gender)).or_else(|| described.and_then(gender)))
         .flatten()
         .map(|(gender, plural)| (gender, plural || taught_as_plural(word, entries)));
     let synonyms = described.map_or_else(Vec::new, |e| synonyms(e, word, &gloss));
@@ -1123,7 +1342,13 @@ fn build_lemma(
     // what the letter-name entries list: no forms of this word, even where
     // pass 1 took "míes" (the plural of the Greek mi) for a plural of "mi"
     let mut of_letter: HashSet<&str> = HashSet::new();
-    for e in entries {
+    // cells that the dictionary says the verb doesn't have: "yo" of llover
+    let mut none: HashSet<(&str, &str)> = HashSet::new();
+    // the table of the verb that the card is about comes first: "aterrar" is
+    // to terrify, which has "aterro", and to bring down, which has "atierro"
+    let about = |e: &&FullEntry| described.is_some_and(|d| std::ptr::eq(d, *e));
+    let in_order = (entries.iter().filter(about)).chain(entries.iter().filter(|e| !about(e)));
+    for e in in_order {
         // "es" is the plural of the letter e, not a form of "e" (and)
         if names_a_letter(e, word) {
             of_letter.extend(e.forms.iter().map(|f| f.form.as_str()));
@@ -1131,34 +1356,50 @@ fn build_lemma(
         }
         let is_verb = e.pos == "verb";
         for f in &e.forms {
-            if f.form.is_empty() || f.form == "-" || f.form.contains(' ') {
+            let from_table = f.source.as_deref() == Some("conjugation");
+            if f.form == "-" && is_verb && from_table && !table_done {
+                none.extend(conj_slot(&f.tags));
+            }
+            // "me quejo" is the cell of quejarse, and "quejo" its form
+            let bare = match is_verb && from_table && word.ends_with("rse") {
+                true => without_pronoun(&f.form),
+                false => f.form.as_str(),
+            };
+            if bare.is_empty() || bare == "-" || bare.contains(' ') {
                 continue;
             }
-            let from_table = f.source.as_deref() == Some("conjugation");
             if is_verb && from_table {
                 let has = |t: &str| f.tags.iter().any(|x| x == t);
                 if has("vos-form") {
-                    vos.insert(&f.form);
+                    vos.insert(bare);
                 } else if !TABLE_NOTES.iter().any(|t| has(t)) {
-                    not_vos.insert(&f.form);
+                    not_vos.insert(bare);
                 }
                 if table_done || !verb {
                     continue;
                 }
                 if let Some((tense, person)) = conj_slot(&f.tags) {
-                    if !conjugations
-                        .iter()
-                        .any(|c| c.tense == tense && c.person == person)
-                    {
+                    let taken =
+                        (conjugations.iter()).any(|c| c.tense == tense && c.person == person);
+                    if !taken && !none.contains(&(tense, person)) {
+                        let form = match curated_cell(word, tense, person) {
+                            Cell::Curated(form) => form.to_string(),
+                            Cell::None => continue,
+                            Cell::Usual => f.form.clone(),
+                        };
+                        let bare = match form == f.form {
+                            true => bare.to_string(),
+                            false => form.clone(),
+                        };
+                        forms.push((bare, format!("{tense}|{person}")));
                         conjugations.push(Conjugation {
                             tense,
                             person,
-                            form: f.form.clone(),
+                            form,
                         });
-                        forms.push((f.form.clone(), format!("{tense}|{person}")));
                     }
                 } else if f.tags.iter().any(|t| t == "participle") {
-                    forms.push((f.form.clone(), "participio".into()));
+                    forms.push((bare.to_string(), "participio".into()));
                 }
             } else if !is_verb && !from_table {
                 if let Some(tag) = inflection_tag(&f.tags) {
@@ -1193,9 +1434,12 @@ fn build_lemma(
         lemma: word.to_string(),
         pos,
         gloss,
+        passed_over,
         gloss_es: None,
         gender: noun.map(|(gender, _)| gender),
-        article: noun.map(|(gender, plural)| article(gender, plural, ipa.as_deref())),
+        article: (curated_gender.and_then(|c| c.article))
+            .or_else(|| noun.map(|(gender, plural)| article(gender, plural, ipa.as_deref())))
+            .filter(|article| *article != "-"),
         ipa,
         synonyms,
         region: index.region(word),
@@ -1206,14 +1450,66 @@ fn build_lemma(
     })
 }
 
+/// "me quejo" without its pronoun.
+fn without_pronoun(cell: &str) -> &str {
+    ["me ", "te ", "se ", "nos ", "os "]
+        .iter()
+        .find_map(|pronoun| cell.strip_prefix(pronoun))
+        .unwrap_or(cell)
+}
+
+/// What `curation/conjugations.tsv` says of a cell of a verb's table.
+#[derive(Debug, PartialEq)]
+enum Cell {
+    Usual,
+    /// Nobody uses it: haber has no command.
+    None,
+    Curated(&'static str),
+}
+
+/// Reads `verb<TAB>tense<TAB>person<TAB>form`: "-" for a cell to leave out,
+/// and "*" for every person of a tense.
+fn curated_cell(verb: &str, tense: &str, person: &str) -> Cell {
+    type Cells = HashMap<(&'static str, &'static str, &'static str), &'static str>;
+    static CELLS: OnceLock<Cells> = OnceLock::new();
+    let cells = CELLS.get_or_init(|| {
+        let mut cells = HashMap::new();
+        for line in crate::curation::rows(include_str!("../curation/conjugations.tsv")) {
+            let [verb, tense, person, form] = line.split('\t').collect::<Vec<_>>()[..] else {
+                panic!("conjugations.tsv: expected verb, tense, person and form: {line:?}");
+            };
+            assert!(
+                ["*", ""].contains(&person) || PERSONS.contains(&person),
+                "conjugations.tsv: no such person: {line:?}"
+            );
+            assert!(
+                cells.insert((verb, tense, person), form).is_none(),
+                "conjugations.tsv lists a cell twice: {line:?}"
+            );
+        }
+        cells
+    });
+    let listed = [person, "*"].into_iter();
+    match listed
+        .filter_map(|who| cells.get(&(verb, tense, who)))
+        .next()
+    {
+        None => Cell::Usual,
+        Some(&"-") => Cell::None,
+        Some(form) => Cell::Curated(form),
+    }
+}
+
 /// Other words for what the card says `word` means: those listed under a sense
 /// whose English is in the gloss. A synonym of another sense would mislead
 /// ("coche" is "automóvil" as a car, "carruaje" as a carriage).
 fn synonyms(e: &FullEntry, word: &str, gloss: &str) -> Vec<String> {
     let taught: Vec<&str> = gloss.split([';', ',']).map(str::trim).collect();
     let mut out: Vec<String> = Vec::new();
+    let usual = usual_gender_only(&e.head_templates);
     for raw in &e.senses {
-        let Some(s) = sense(raw, word).filter(|s| s.kind == Kind::Lemma && !s.marginal) else {
+        let Some(s) = sense(raw, word, &usual).filter(|s| s.kind == Kind::Lemma && !s.marginal)
+        else {
             continue;
         };
         let said = clean_gloss(s.gloss).unwrap_or_default();
@@ -1244,6 +1540,18 @@ pub struct Synonym {
     pub meaning: String,
 }
 
+/// `curation/bad_synonyms.tsv`: pairs of words not to be shown as synonyms,
+/// in either direction.
+pub fn not_synonyms(text: &'static str) -> Result<HashSet<(&'static str, &'static str)>, String> {
+    let mut pairs = HashSet::new();
+    for (a, b) in crate::curation::pairs(text, "bad_synonyms.tsv") {
+        if pairs.contains(&(b, a)) || !pairs.insert((a, b)) {
+            return Err(format!("bad_synonyms.tsv lists {a} and {b} twice"));
+        }
+    }
+    Ok(pairs)
+}
+
 /// The synonyms to show, by word id: those that are in the list themselves,
 /// may be taught, and mean first of all on their own card one of the things
 /// the word means on its. So "inflar" isn't offered for "pegar" (to hit),
@@ -1260,7 +1568,10 @@ pub fn synonyms_of(
         .enumerate()
         .map(|(i, w)| (w.lemma.as_str(), i))
         .collect();
-    let taught = |w: &Lemma| w.region.is_none() && w.register.is_none();
+    // old words and slips of the pen ("car", once "porque") help nobody. A
+    // word that is only hard to count ("timar", for its "timo") does
+    let hardly_a_word = |w: &Lemma| uncounted(&w.lemma) && !prefer_inflection(&w.lemma);
+    let taught = |w: &Lemma| w.region.is_none() && w.register.is_none() && !hardly_a_word(w);
     let is_blocked = |a: &str, b: &str| blocked.contains(&(a, b)) || blocked.contains(&(b, a));
     // (place in the gloss, place in the list) of each synonym
     let mut found: Vec<std::collections::BTreeSet<(usize, usize)>> =
@@ -1318,7 +1629,10 @@ const TABLE_NOTES: [&str; 3] = ["table-tags", "inflection-template", "class"];
 /// An entry all of whose senses name a letter or a note ("e", the letter):
 /// its plural is no form of the word that happens to be spelled like it.
 fn names_a_letter(e: &FullEntry, word: &str) -> bool {
-    let mut senses = e.senses.iter().filter_map(|s| sense(s, word)).peekable();
+    let usual = usual_gender_only(&e.head_templates);
+    let mut senses = (e.senses.iter())
+        .filter_map(|s| sense(s, word, &usual))
+        .peekable();
     senses.peek().is_some() && senses.all(|s| s.letter)
 }
 
@@ -1524,6 +1838,7 @@ fn used<'a>(
     {
         if n >= SAID && n >= TIMES * first {
             glosses[..=i].rotate_right(1);
+            plain_first(&mut glosses);
         }
     }
     // a meaning that none of many sentences has is a rarity ("avenida" for a
@@ -1543,10 +1858,11 @@ fn entry_glosses(
     function_word: bool,
 ) -> (Vec<String>, bool) {
     let closed = class_of(&e.pos) == Some(Class::Closed);
+    let usual = usual_gender_only(&e.head_templates);
     let senses: Vec<Sense> = e
         .senses
         .iter()
-        .filter_map(|s| sense(s, word))
+        .filter_map(|s| sense(s, word, &usual))
         .filter(|s| !s.letter && (allow_marginal || !s.marginal))
         .collect();
     // a noun or adjective with no sense of its own means what it points to:
@@ -1558,6 +1874,9 @@ fn entry_glosses(
             .any(|s| s.kind == Kind::Lemma && !s.clipping && clean_gloss(s.gloss).is_some());
     let mut out: Vec<String> = Vec::new();
     let mut informal: Vec<String> = Vec::new();
+    // "factory that makes shoes; shoe shop": what comes after is the same
+    // sense in other words, for when there is room left
+    let mut others: Vec<String> = Vec::new();
     let (mut out_vulgar, mut informal_vulgar) = (false, false);
     for s in &senses {
         let g = match s.kind {
@@ -1569,7 +1888,10 @@ fn entry_glosses(
             _ if pointer && !s.informal => clean_derived(s.gloss),
             _ => None,
         };
-        let Some(g) = g else { continue };
+        let Some(mut g) = g else { continue };
+        if s.pronominal && e.pos == "verb" && !word.ends_with("rse") {
+            g = with_se(&g, word);
+        }
         let same = |a: &str, b: &str| {
             a.trim_end_matches('!')
                 .eq_ignore_ascii_case(b.trim_end_matches('!'))
@@ -1593,12 +1915,58 @@ fn entry_glosses(
         } else {
             out.push(g);
             out_vulgar |= s.vulgar;
+            if s.kind == Kind::Lemma && !s.clipping {
+                let rest = s.gloss.split_once(';').map_or("", |(_, rest)| rest);
+                let few = |g: &String| {
+                    let words = g.trim_start_matches("to ").trim_start_matches("a ");
+                    words.split(' ').count() <= 2 && !descriptive(g)
+                };
+                others.extend(clean_gloss(rest).filter(few));
+            }
         }
     }
-    if out.is_empty() {
-        (informal, informal_vulgar)
-    } else {
-        (out, out_vulgar)
+    // only a word that has just one: the next sense of another says more
+    let room = out.len() == 1;
+    for g in others.into_iter().filter(|_| room).take(1) {
+        if !out.iter().any(|o| o.eq_ignore_ascii_case(&g)) && !g.eq_ignore_ascii_case(word) {
+            out.push(g);
+        }
+    }
+    let (mut out, vulgar) = match out.is_empty() {
+        true => (informal, informal_vulgar),
+        false => (out, out_vulgar),
+    };
+    plain_first(&mut out);
+    (out, vulgar)
+}
+
+/// What the verb means with "se" only, and that it takes one: "to fall in
+/// love (enamorarse)". In a word or two, since the verb is there too.
+fn with_se(gloss: &str, verb: &str) -> String {
+    const SHORT: usize = 24;
+    let first = gloss.split(", ").next().unwrap_or(gloss);
+    let gloss = match gloss.chars().count() {
+        0..=SHORT => gloss,
+        _ => first,
+    };
+    format!("{gloss} ({verb}se)")
+}
+
+/// The gloss without the "(enamorarse)" of `with_se`.
+fn without_se(gloss: &str) -> &str {
+    match gloss.rsplit_once(" (") {
+        Some((bare, note)) if note.ends_with("se)") => bare,
+        _ => gloss,
+    }
+}
+
+/// The card is about the verb as it stands there, so a meaning it has without
+/// "se" comes first, however much more often the other is meant: "levantar" is
+/// to lift, and then "to get up (levantarse)".
+fn plain_first(glosses: &mut [String]) {
+    let plain = (glosses.iter()).position(|g| without_se(g) == g.as_str());
+    if let Some(i) = plain {
+        glosses[..=i].rotate_right(1);
     }
 }
 
@@ -1641,7 +2009,7 @@ fn join_glosses(glosses: &[String], verb: bool) -> String {
         // and skip a sense with nothing new. Only for verbs is "to wait" the
         // same as "wait"; "to you" and "you" are different senses of "te".
         let key = |part: &str| {
-            let lower = part.to_lowercase();
+            let lower = without_se(part).to_lowercase();
             match lower.strip_prefix("to ") {
                 Some(bare) if verb => bare.to_string(),
                 _ => lower,
@@ -1657,7 +2025,22 @@ fn join_glosses(glosses: &[String], verb: bool) -> String {
             continue;
         }
         let sense = fresh.join(", ");
-        let n = sense.chars().count();
+        // "to be glad; to be happy (alegrarse)" needs saying once
+        if let Some(last) = chosen.last_mut() {
+            let note = |g: &str| g[without_se(g).len()..].to_string();
+            if !note(last).is_empty() && note(last) == note(&sense) {
+                let joined = format!("{}, {sense}", without_se(last));
+                let n = without_se(&sense).chars().count() + 2;
+                if len + n <= 48 {
+                    *last = joined;
+                    len += n;
+                }
+                seen.extend(fresh.iter().map(|p| key(p)));
+                continue;
+            }
+        }
+        // an answer button leaves out what is in brackets
+        let n = without_se(&sense).chars().count();
         if !chosen.is_empty() && len + 2 + n > 48 {
             break;
         }
@@ -1824,11 +2207,11 @@ mod tests {
     #[test]
     fn curated_forms_go_to_their_verb() {
         let idx = index(&[
-            r#"{"word":"pienso","pos":"noun","lang_code":"es","senses":[{"glosses":["animal feed"]}]}"#,
-            r#"{"word":"pienso","pos":"verb","lang_code":"es","senses":[{"glosses":["first-person singular present indicative of pensar"],"tags":["form-of"],"form_of":[{"word":"pensar"}]}]}"#,
-            r#"{"word":"pensar","pos":"verb","lang_code":"es","senses":[{"glosses":["to think"]}]}"#,
+            r#"{"word":"abra","pos":"noun","lang_code":"es","senses":[{"glosses":["mountain pass"]}]}"#,
+            r#"{"word":"abra","pos":"verb","lang_code":"es","senses":[{"glosses":["first-person singular present subjunctive of abrir"],"tags":["form-of"],"form_of":[{"word":"abrir"}]}]}"#,
+            r#"{"word":"abrir","pos":"verb","lang_code":"es","senses":[{"glosses":["to open"]}]}"#,
         ]);
-        assert_eq!(ranked(&idx, &[("pienso", 100)]), ["pensar"]);
+        assert_eq!(ranked(&idx, &[("abra", 100)]), ["abrir"]);
     }
 
     #[test]
@@ -1928,8 +2311,12 @@ mod tests {
 
     #[test]
     fn core_verbs_win_over_rare_homographs() {
+        // the age is a word all the same, with the hundredth of them that
+        // homographs.tsv gives it
         let idx = index(&[ERA_NOUN, ERA_VERB, SER]);
-        assert_eq!(ranked(&idx, &[("era", 100)]), ["ser"]);
+        assert_eq!(ranked(&idx, &[("era", 100)]), ["ser", "era"]);
+        let shares = idx.rank(&[("era".to_string(), 1_000)]);
+        assert_eq!(shares[0].1, 99.0 * shares[1].1);
     }
 
     #[test]
@@ -1976,7 +2363,7 @@ mod tests {
         assert!(tener
             .forms
             .contains(&("tenidas".into(), "participio".into())));
-        assert_eq!(tener.gloss, "to have");
+        assert_eq!(tener.gloss, "to have; to possess");
     }
 
     #[test]
@@ -2075,6 +2462,7 @@ mod tests {
             lemma: lemma.to_string(),
             pos: pos.to_string(),
             gloss: "gloss".to_string(),
+            passed_over: None,
             gloss_es: None,
             article: None,
             gender: None,
@@ -2776,11 +3164,38 @@ mod tests {
                 "spellings.tsv: {common} is its own spelling"
             );
         }
-        assert_eq!(curated_gender("color"), Some(("m", false)));
+        assert_eq!(curated_gender("color").unwrap().gender, ("m", false));
+        assert_eq!(curated_gender("app").unwrap().article, Some("la"));
+        assert!(without_article("enero") && !without_article("app") && !without_article("casa"));
         // a word can't be both its own entry and credited to what it inflects
         for word in LEMMAS.words() {
             assert!(!prefer_inflection(word), "{word} is in both lists");
         }
+        // nor part of another and something by itself
+        for (word, whole) in merged() {
+            assert!(
+                !merged().contains_key(whole),
+                "merged.tsv: {whole} is merged too"
+            );
+            assert!(
+                !excluded(word) && !excluded(whole),
+                "{word}: merged.tsv and exclude.txt"
+            );
+            assert!(
+                !(prefer_inflection(word) || keep_as_word(word) || wanted(word)),
+                "{word} is in merged.tsv and in inflections.txt, lemmas.txt or wanted.txt"
+            );
+            for (file, words) in curated_words() {
+                assert!(!words.contains(word), "{word} is in merged.tsv and {file}");
+            }
+        }
+        for word in homographs().keys() {
+            assert!(
+                !prefer_inflection(word),
+                "{word}: homographs.tsv and inflections.txt"
+            );
+        }
+        assert_eq!(curated_cell("haber", "imperativo", "tú"), Cell::None);
     }
 
     const SAPO: &str = r#"{"word":"sapo","pos":"noun","lang_code":"es","senses":[{"glosses":["snitch, informer"]},{"glosses":["toad"]},{"glosses":["wart"]}],"forms":[{"form":"sapos","tags":["plural"]}]}"#;
@@ -2825,6 +3240,174 @@ mod tests {
         };
         assert_eq!(of(&one), ("adj".into(), "generating".into(), None));
         assert_eq!(of(&three), ("noun".into(), "generator".into(), Some("el")));
+    }
+
+    #[test]
+    fn a_word_written_like_a_form_of_a_verb_shares_its_count() {
+        // "vela" is a candle nine times in ten, and never went to ver alone
+        let idx = index(&[
+            r#"{"word":"vela","pos":"noun","lang_code":"es","senses":[{"glosses":["candle"]}]}"#,
+            r#"{"word":"vela","pos":"verb","lang_code":"es","senses":[{"glosses":["second-person singular imperative of ver combined with la"],"tags":["form-of"],"form_of":[{"word":"ver"}]}]}"#,
+            r#"{"word":"ver","pos":"verb","lang_code":"es","senses":[{"glosses":["to see"]}]}"#,
+        ]);
+        let ranks = idx.rank(&[("vela".to_string(), 100)]);
+        let ranks: Vec<(&str, f64)> = ranks.iter().map(|(w, n)| (w.as_str(), n.round())).collect();
+        assert_eq!(ranks, [("vela", 90.0), ("ver", 10.0)]);
+        assert!(mostly_another("era") && !mostly_another("vela") && !mostly_another("casa"));
+    }
+
+    #[test]
+    fn a_merged_word_counts_for_the_one_it_is_part_of() {
+        // "éste" is how "este" was written until 2010
+        let idx = index(&[
+            r#"{"word":"éste","pos":"pron","lang_code":"es","senses":[{"glosses":["this one"]}]}"#,
+            r#"{"word":"este","pos":"det","lang_code":"es","senses":[{"glosses":["this"]}]}"#,
+        ]);
+        let ranks = idx.rank(&[("éste".to_string(), 30), ("este".to_string(), 70)]);
+        assert_eq!(ranks, [("este".to_string(), 100.0)]);
+    }
+
+    #[test]
+    fn a_wanted_word_is_in_the_list_though_nobody_counted_it() {
+        let idx = index(&[
+            CASA_NOUN,
+            r#"{"word":"gazpacho","pos":"noun","lang_code":"es","senses":[{"glosses":["gazpacho"]}]}"#,
+        ]);
+        assert_eq!(ranked(&idx, &[("casa", 100)]), ["casa", "gazpacho"]);
+        // and a build without one of them stops
+        assert!(none_missing(&[]).unwrap_err().contains("gazpacho"));
+    }
+
+    #[test]
+    fn what_spain_does_not_say_is_marked_though_the_dictionary_does_not() {
+        const NEVERA: &str = r#"{"word":"heladera","pos":"noun","lang_code":"es","head_templates":[{"name":"es-noun","args":{"1":"f"}}],"senses":[{"glosses":["fridge"]}]}"#;
+        assert_eq!(index(&[NEVERA]).region("heladera"), Some("latam"));
+        assert_eq!(index(&[CASA_NOUN]).region("casa"), None);
+    }
+
+    #[test]
+    fn a_label_on_a_rare_gender_is_none_on_the_meaning() {
+        // "m,f<l:nonstandard,uncommon>": the feminine is uncommon, "fin" isn't
+        let fin = r#"{"word":"fin","pos":"noun","lang_code":"es","head_templates":[{"name":"es-noun","args":{"1":"m,f<l:nonstandard,uncommon>"}}],"senses":[{"glosses":["end"],"tags":["masculine","nonstandard","uncommon"]},{"glosses":["purpose"],"tags":["masculine","nonstandard","uncommon"]}]}"#;
+        let fin = detail("fin", &[fin]).unwrap();
+        assert_eq!(
+            (fin.gloss.as_str(), fin.article),
+            ("end; purpose", Some("el"))
+        );
+    }
+
+    #[test]
+    fn a_meaning_that_needs_se_says_so_and_comes_second() {
+        let levantar = r#"{"word":"levantar","pos":"verb","lang_code":"es","senses":[{"glosses":["to get up"],"tags":["reflexive"]},{"glosses":["to lift"],"tags":["transitive"]}]}"#;
+        assert_eq!(
+            detail("levantar", &[levantar]).unwrap().gloss,
+            "to lift; to get up (levantarse)"
+        );
+        // "to fall" is "intransitive, also pronominal": of both
+        let caer = r#"{"word":"caer","pos":"verb","lang_code":"es","senses":[{"glosses":["to fall"],"tags":["intransitive","reflexive"]}]}"#;
+        assert_eq!(detail("caer", &[caer]).unwrap().gloss, "to fall");
+        // and a verb that is never without it has nothing to say
+        let quejarse = r#"{"word":"quejarse","pos":"verb","lang_code":"es","senses":[{"glosses":["to complain"],"tags":["reflexive"]}]}"#;
+        assert_eq!(
+            detail("quejarse", &[quejarse]).unwrap().gloss,
+            "to complain"
+        );
+    }
+
+    #[test]
+    fn a_word_with_one_meaning_gets_the_rest_of_its_wording() {
+        let zapateria = r#"{"word":"zapatería","pos":"noun","lang_code":"es","senses":[{"glosses":["factory that makes shoes; shoe shop"]}]}"#;
+        assert!(detail("zapatería", &[zapateria])
+            .unwrap()
+            .gloss
+            .ends_with("; shoe shop"));
+    }
+
+    #[test]
+    fn a_verb_with_se_has_its_forms_without_the_pronoun_too() {
+        let quejarse = r#"{"word":"quejarse","pos":"verb","lang_code":"es","senses":[{"glosses":["to complain"]}],"forms":[
+            {"form":"me quejo","tags":["first-person","indicative","present","singular"],"source":"conjugation"},
+            {"form":"os quejáis","tags":["second-person","indicative","present","plural"],"source":"conjugation"}]}"#;
+        let quejarse = detail("quejarse", &[quejarse]).unwrap();
+        let cells: Vec<&str> = quejarse
+            .conjugations
+            .iter()
+            .map(|c| c.form.as_str())
+            .collect();
+        assert_eq!(cells, ["me quejo", "os quejáis"]);
+        let forms: Vec<&str> = quejarse
+            .forms
+            .iter()
+            .map(|(form, _)| form.as_str())
+            .collect();
+        assert_eq!(forms, ["quejarse", "quejo", "quejáis"]);
+    }
+
+    #[test]
+    fn a_table_has_no_cell_that_nobody_says() {
+        let table = |verb: &str, rows: &str| {
+            let entry = format!(
+                r#"{{"word":"{verb}","pos":"verb","lang_code":"es","senses":[{{"glosses":["to do"]}}],"forms":[{rows}]}}"#
+            );
+            let cells = detail(verb, &[&entry]).unwrap().conjugations;
+            cells.into_iter().map(|c| c.form).collect::<Vec<_>>()
+        };
+        // curation/conjugations.tsv takes out "habe"
+        let haber = r#"{"form":"habe","tags":["second-person","imperative","singular"],"source":"conjugation"},
+            {"form":"habré","tags":["first-person","indicative","future","singular"],"source":"conjugation"}"#;
+        assert_eq!(table("haber", haber), ["habré"]);
+        // and a dash in the dictionary's own table does, whatever follows it
+        let llover = r#"{"form":"-","tags":["first-person","indicative","present","singular"],"source":"conjugation"},
+            {"form":"lluevo","tags":["first-person","indicative","present","singular"],"source":"conjugation"},
+            {"form":"llueve","tags":["third-person","indicative","present","singular"],"source":"conjugation"}"#;
+        assert_eq!(table("llover", llover), ["llueve"]);
+    }
+
+    #[test]
+    fn the_table_is_that_of_the_verb_on_the_card() {
+        // "aterrar" is to terrify ("aterro"), and to bring down ("atierro")
+        let entry = |gloss: &str, form: &str| {
+            format!(
+                r#"{{"word":"aterrar","pos":"verb","lang_code":"es","senses":[{{"glosses":["{gloss}"],"tags":["{}"]}}],"forms":[{{"form":"{form}","tags":["first-person","indicative","present","singular"],"source":"conjugation"}}]}}"#,
+                if form == "atierro" {
+                    "archaic"
+                } else {
+                    "transitive"
+                }
+            )
+        };
+        let (down, terrify) = (
+            entry("to bring down", "atierro"),
+            entry("to terrify", "aterro"),
+        );
+        let aterrar = detail("aterrar", &[&down, &terrify]).unwrap();
+        assert_eq!(aterrar.gloss, "to terrify");
+        assert_eq!(aterrar.conjugations[0].form, "aterro");
+    }
+
+    #[test]
+    fn a_form_counts_for_no_other_way_to_write_a_rare_word() {
+        // "vezar" is another spelling of avezar, which nobody says (here it is
+        // "abezar": the real one is in uncounted.txt too)
+        let idx = index(&[
+            r#"{"word":"vez","pos":"noun","lang_code":"es","senses":[{"glosses":["time"]}]}"#,
+            r#"{"word":"vezar","pos":"verb","lang_code":"es","senses":[{"glosses":["alternative form of abezar"],"tags":["alt-of","alternative"],"alt_of":[{"word":"abezar"}]}]}"#,
+            r#"{"word":"abezar","pos":"verb","lang_code":"es","senses":[{"glosses":["to accustom"]}]}"#,
+            r#"{"word":"veces","pos":"noun","lang_code":"es","senses":[{"glosses":["plural of vez"],"tags":["form-of","plural"],"form_of":[{"word":"vez"}]}]}"#,
+            r#"{"word":"veces","pos":"verb","lang_code":"es","senses":[{"glosses":["second-person singular present subjunctive of vezar"],"tags":["form-of"],"form_of":[{"word":"vezar"}]}]}"#,
+        ]);
+        assert_eq!(ranked(&idx, &[("veces", 100)]), ["vez"]);
+    }
+
+    #[test]
+    fn a_pair_of_words_that_are_no_synonyms_is_listed_once() {
+        assert!(not_synonyms(include_str!("../curation/bad_synonyms.tsv")).is_ok());
+        assert!(not_synonyms("pegar\tinflar\nalto\tbajo")
+            .unwrap()
+            .contains(&("alto", "bajo")));
+        for twice in ["a\tb\na\tb", "a\tb\nb\ta"] {
+            assert!(not_synonyms(twice).unwrap_err().contains("twice"));
+        }
     }
 
     #[test]

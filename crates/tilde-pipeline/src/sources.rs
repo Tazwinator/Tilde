@@ -15,9 +15,16 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-/// Where the snapshots are published, one release per refresh.
-const RELEASES: &str = "https://github.com/Tazwinator/Tilde/releases/download";
+/// Where the snapshots are published, one release per refresh: in the
+/// repository that the scripts publish to, `CONTENT_DB_REPO` for them too.
+fn releases() -> String {
+    let repo = std::env::var("CONTENT_DB_REPO").ok();
+    let repo = repo.filter(|r| !r.is_empty());
+    let repo = repo.as_deref().unwrap_or("Tazwinator/Tilde");
+    format!("https://github.com/{repo}/releases/download")
+}
 
 /// A dataset, and the snapshot a build reads it from.
 pub struct Source {
@@ -133,6 +140,15 @@ impl Pins {
         out
     }
 
+    /// The name of the release for these files: the day, and a part of their
+    /// hashes, so that two refreshes on one day never share one.
+    fn release(&self, today: &str) -> String {
+        let pinned = ALL.iter().filter_map(|s| self.files.get(s.file));
+        let all: Vec<&str> = pinned.map(|(sha, _)| sha.as_str()).collect();
+        let hash = format!("{:x}", Sha256::digest(all.concat()));
+        format!("sources-{today}-{}", &hash[..8])
+    }
+
     pub fn load(path: &Path) -> Result<Pins, String> {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -141,24 +157,42 @@ impl Pins {
 }
 
 /// The path of a source's snapshot, downloaded into `data` if it isn't there.
-/// One that doesn't match its pin is an error.
+/// Another one that is, as a refresh leaves that nobody kept, is set aside.
 pub fn fetch(source: &Source, pins: &Pins, data: &Path) -> Result<PathBuf, String> {
+    fetch_by(source, pins, data, |url, to| download(url, to).map(|_| ()))
+}
+
+fn fetch_by(
+    source: &Source,
+    pins: &Pins,
+    data: &Path,
+    download: impl FnOnce(&str, &Path) -> Result<(), String>,
+) -> Result<PathBuf, String> {
     let (expected, _) = pins
         .files
         .get(source.file)
         .ok_or_else(|| format!("{} is not in sources.tsv", source.file))?;
     let path = data.join(source.file);
-    if path.exists() {
+    if path.exists() && sha256_file(&path)? == *expected {
         println!("  {}: {}", source.name, path.display());
-    } else {
-        let url = format!("{RELEASES}/{}/{}", pins.tag, source.file);
-        println!("  {}: GET {url}", source.name);
-        download(&url, &path)?;
+        return Ok(path);
     }
+    if path.exists() {
+        let aside = PathBuf::from(format!("{}.replaced", path.display()));
+        std::fs::rename(&path, &aside).map_err(|e| format!("rename {}: {e}", path.display()))?;
+        println!(
+            "  {}: not the pinned one, kept as {}",
+            source.name,
+            aside.display()
+        );
+    }
+    let url = format!("{}/{}/{}", releases(), pins.tag, source.file);
+    println!("  {}: GET {url}", source.name);
+    download(&url, &path)?;
     let hash = sha256_file(&path)?;
     if hash != *expected {
         return Err(format!(
-            "{} has SHA-256 {hash}, but sources.tsv has {expected}; delete it to download it again",
+            "{} was downloaded with SHA-256 {hash}, but sources.tsv has {expected}",
             path.display()
         ));
     }
@@ -182,7 +216,7 @@ pub fn published_database(pin: &Path, local: &Path, data: &Path) -> Result<PathB
     }
     let path = data.join(format!("{release}.db"));
     if !path.exists() {
-        let url = format!("{RELEASES}/{release}/content.db");
+        let url = format!("{}/{release}/content.db", releases());
         println!("  the published database, to compare with: GET {url}");
         download(&url, &path)?;
     }
@@ -204,10 +238,7 @@ pub fn refresh(data: &Path, pins_path: &Path, today: &str) -> Result<Pins, Strin
     let upstream = data.join("upstream");
     std::fs::create_dir_all(&upstream)
         .map_err(|e| format!("create {}: {e}", upstream.display()))?;
-    let mut pins = Pins {
-        tag: format!("sources-{today}"),
-        ..Pins::default()
-    };
+    let mut pins = Pins::default();
     for source in ALL {
         println!("  {}", source.name);
         let mut from = Vec::new();
@@ -215,18 +246,24 @@ pub fn refresh(data: &Path, pins_path: &Path, today: &str) -> Result<Pins, Strin
             // two origins share a file name
             let name = url.rsplit('/').next().unwrap_or("");
             let path = upstream.join(format!("{}.{i}.{name}", source.file));
+            // the site's date for it, which may have another file tomorrow
+            let dated = PathBuf::from(format!("{}.date", path.display()));
             if !path.exists() {
                 println!("    GET {url}");
-                download(url, &path)?;
+                let date = download(url, &path)?.unwrap_or_else(|| today.to_string());
+                std::fs::write(&dated, date)
+                    .map_err(|e| format!("write {}: {e}", dated.display()))?;
             }
-            from.push(path);
+            from.push((path, dated));
         }
         let to = data.join(source.file);
-        (source.make)(&from, &to)?;
-        let date = upstream_date(source).unwrap_or_else(|| today.to_string());
+        let (files, dates): (Vec<PathBuf>, Vec<PathBuf>) = from.into_iter().unzip();
+        (source.make)(&files, &to)?;
+        let date = std::fs::read_to_string(&dates[0]).unwrap_or_else(|_| today.to_string());
         let pin = (sha256_file(&to)?, date);
         pins.files.insert(source.file.to_string(), pin);
     }
+    pins.tag = pins.release(today);
     let tmp = pins_path.with_extension("tsv.tmp");
     std::fs::write(&tmp, pins.to_tsv())
         .and_then(|()| std::fs::rename(&tmp, pins_path))
@@ -235,34 +272,57 @@ pub fn refresh(data: &Path, pins_path: &Path, today: &str) -> Result<Pins, Strin
 }
 
 /// Says, for each dataset, whether its site has a newer file than the one the
-/// snapshot was made from. Downloads none of them.
-pub fn check(pins: &Pins) {
+/// snapshot was made from. Downloads none of them. An error when a site
+/// couldn't be asked: that is not the same as no change.
+pub fn check(pins: &Pins) -> Result<(), String> {
+    let mut unknown = Vec::new();
     for source in ALL {
         let ours = pins.files.get(source.file).map_or("none", |(_, d)| d);
         let verdict = match upstream_date(source) {
             // these two are files in git, which come without a date
-            None if source.origins[0].contains("githubusercontent") => {
-                "in git; it has not changed in years, look by hand".to_string()
+            Ok(None) if source.origins[0].contains("githubusercontent") => {
+                format!("in git, without a date: look at {}", source.origins[0])
             }
-            None => "the site did not say; look by hand".to_string(),
-            Some(theirs) if theirs == ours => "no change".to_string(),
-            Some(theirs) => format!("NEWER: {theirs}"),
+            Ok(None) => "the site did not say; look by hand".to_string(),
+            Ok(Some(theirs)) if theirs == ours => "no change".to_string(),
+            Ok(Some(theirs)) => format!("NEWER: {theirs}"),
+            Err(e) => {
+                unknown.push(source.name);
+                format!("COULD NOT ASK: {e}")
+            }
         };
         println!("  {}\n    ours: {ours}; {verdict}", source.name);
     }
+    match unknown.is_empty() {
+        true => Ok(()),
+        false => Err(format!(
+            "nobody knows if these have changed: {}",
+            unknown.join(", ")
+        )),
+    }
 }
 
-fn upstream_date(source: &Source) -> Option<String> {
-    let response = agent()
-        .head(source.origins[0])
-        .header("user-agent", AGENT)
-        .call()
-        .ok()?;
-    let date = response.headers().get("last-modified")?.to_str().ok()?;
-    Some(date.to_string())
+/// When the site last changed the file, if it says so.
+fn upstream_date(source: &Source) -> Result<Option<String>, String> {
+    Ok(last_modified(&request(source.origins[0], true)?))
 }
 
-const AGENT: &str = "tilde-pipeline/0.3";
+fn last_modified(response: &ureq::http::Response<ureq::Body>) -> Option<String> {
+    Some(
+        response
+            .headers()
+            .get("last-modified")?
+            .to_str()
+            .ok()?
+            .to_string(),
+    )
+}
+
+const AGENT: &str = concat!(
+    "tilde-pipeline/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Tazwinator/Tilde)"
+);
 
 /// Trusts the certificates this machine trusts, as curl does.
 fn agent() -> ureq::Agent {
@@ -271,51 +331,87 @@ fn agent() -> ureq::Agent {
         .build();
     ureq::Agent::config_builder()
         .tls_config(tls)
-        // `get` follows them
+        // `request` follows them
         .max_redirects(0)
         .max_redirects_will_error(false)
+        // a site that doesn't answer is an error, not a wait without an end
+        .timeout_connect(Some(Duration::from_secs(30)))
+        .timeout_recv_response(Some(Duration::from_secs(120)))
         .build()
         .into()
 }
 
 /// Release files are a redirect away. ureq reads the redirect's own body
 /// before it follows it, and fails on an empty one sent in chunks.
-fn get(url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
+/// With `head` only what there is to say about the file is asked for.
+fn request(url: &str, head: bool) -> Result<ureq::http::Response<ureq::Body>, String> {
     let mut at = url.to_string();
     for _ in 0..5 {
-        let response = agent()
-            .get(&at)
+        let agent = agent();
+        let asked = if head {
+            agent.head(&at)
+        } else {
+            agent.get(&at)
+        };
+        let response = asked
             .header("user-agent", AGENT)
             .call()
             .map_err(|e| format!("{url}: {e}"))?;
         if !response.status().is_redirection() {
             return Ok(response);
         }
-        at = response
-            .headers()
-            .get("location")
+        let to = (response.headers().get("location"))
             .and_then(|to| to.to_str().ok())
-            .ok_or_else(|| format!("{url}: a redirect to nowhere"))?
-            .to_string();
+            .ok_or_else(|| format!("{url}: a redirect to nowhere"))?;
+        at = redirected(&at, to);
     }
     Err(format!("{url}: too many redirects"))
 }
 
-/// Straight to disk: the largest of these is 3 GB.
-fn download(url: &str, to: &Path) -> Result<(), String> {
-    let response = get(url)?;
+/// Where a redirect from `at` leads: a site may leave out its own address.
+fn redirected(at: &str, to: &str) -> String {
+    let at = at.split(['?', '#']).next().unwrap_or(at);
+    let site = at.find("://").map_or(0, |i| i + 3);
+    let path = at[site..].find('/').map_or(at.len(), |i| site + i);
+    match to {
+        _ if to.contains("://") => to.to_string(),
+        _ if to.starts_with("//") => format!("{}{to}", &at[..site.saturating_sub(2)]),
+        _ if to.starts_with('/') => format!("{}{to}", &at[..path]),
+        _ => {
+            let folder = at[path..].rfind('/').map_or(at.len(), |i| path + i);
+            format!("{}/{to}", &at[..folder])
+        }
+    }
+}
+
+/// Straight to disk: the largest of these is 3 GB, so it says how far it is.
+/// Gives the date that the site has for the file.
+fn download(url: &str, to: &Path) -> Result<Option<String>, String> {
+    const STEP: u64 = 200 << 20;
+    let response = request(url, false)?;
+    let date = last_modified(&response);
     let part = PathBuf::from(format!("{}.part", to.display()));
     let mut file = File::create(&part).map_err(|e| format!("create {}: {e}", part.display()))?;
-    std::io::copy(&mut response.into_body().into_reader(), &mut file)
-        .map_err(|e| format!("download {url}: {e}"))?;
-    std::fs::rename(&part, to).map_err(|e| format!("rename {}: {e}", to.display()))
+    let mut body = response.into_body().into_reader();
+    let mut done = 0;
+    loop {
+        let more = std::io::copy(&mut (&mut body).take(STEP), &mut file)
+            .map_err(|e| format!("download {url}: {e}, after {} MB", done >> 20))?;
+        done += more;
+        if more < STEP {
+            break;
+        }
+        println!("    {} MB", done >> 20);
+    }
+    std::fs::rename(&part, to).map_err(|e| format!("rename {}: {e}", to.display()))?;
+    Ok(date)
 }
 
 fn open(path: &Path) -> Result<File, String> {
     File::open(path).map_err(|e| format!("open {}: {e}", path.display()))
 }
 
-fn sha256_file(path: &Path) -> Result<String, String> {
+pub fn sha256_file(path: &Path) -> Result<String, String> {
     let mut hasher = Sha256::new();
     std::io::copy(&mut open(path)?, &mut hasher)
         .map_err(|e| format!("hash {}: {e}", path.display()))?;
@@ -509,6 +605,20 @@ mod tests {
     }
 
     #[test]
+    fn a_redirect_may_leave_out_the_site() {
+        let at = "https://a.org/get/it?from=b/c";
+        for (to, leads) in [
+            ("https://b.org/it", "https://b.org/it"),
+            ("//b.org/it", "https://b.org/it"),
+            ("/files/it", "https://a.org/files/it"),
+            ("it.gz", "https://a.org/get/it.gz"),
+        ] {
+            assert_eq!(redirected(at, to), leads, "{to}");
+        }
+        assert_eq!(redirected("https://a.org", "it"), "https://a.org/it");
+    }
+
+    #[test]
     fn every_source_is_pinned() {
         let pins = Pins::parse(include_str!("../sources.tsv")).unwrap();
         for source in ALL {
@@ -547,6 +657,23 @@ mod tests {
     }
 
     #[test]
+    fn two_refreshes_on_one_day_get_a_release_each() {
+        let pins = |sha: &str| Pins {
+            tag: String::new(),
+            files: [(FILMS.file.to_string(), (sha.to_string(), String::new()))].into(),
+        };
+        let (one, other) = (
+            pins("1").release("2027-01-01"),
+            pins("2").release("2027-01-01"),
+        );
+        assert!(
+            one.starts_with("sources-2027-01-01-") && one != other,
+            "{one} {other}"
+        );
+        assert_eq!(one, pins("1").release("2027-01-01"));
+    }
+
+    #[test]
     fn a_damaged_pin_file_is_an_error() {
         assert!(Pins::parse("films.gz\tnot-a-hash\tdate\n").is_err());
         let err = Pins::parse("# only a remark\n").unwrap_err();
@@ -554,21 +681,44 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_that_is_not_the_pinned_one_is_refused() {
+    fn a_snapshot_that_is_not_the_pinned_one_is_never_read() {
         let data = folder("fetch");
         let path = data.join(FILMS.file);
-        write_gz(&path, |out| out.write_all(b"casa 1\n")).unwrap();
-        let pin = |sha: String| Pins {
+        let write = |to: &Path, line: &str| write_gz(to, |out| out.write_all(line.as_bytes()));
+        write(&path, "casa 1\n").unwrap();
+        let pins = Pins {
             tag: "sources-test".into(),
-            files: [(FILMS.file.to_string(), (sha, String::new()))].into(),
+            files: [(
+                FILMS.file.to_string(),
+                (sha256_file(&path).unwrap(), String::new()),
+            )]
+            .into(),
         };
-        let sha = sha256_file(&path).unwrap();
-        assert_eq!(fetch(&FILMS, &pin(sha.clone()), &data).unwrap(), path);
-        let err = fetch(&FILMS, &pin("0".repeat(64)), &data).unwrap_err();
-        assert!(err.contains("sources.tsv has 000"), "{err}");
+        let none = |_: &str, _: &Path| -> Result<(), String> { panic!("it is there already") };
+        assert_eq!(fetch_by(&FILMS, &pins, &data, none).unwrap(), path);
         // the same content is the same file, whenever it is written
-        write_gz(&path, |out| out.write_all(b"casa 1\n")).unwrap();
-        assert_eq!(sha256_file(&path).unwrap(), sha);
+        write(&path, "casa 1\n").unwrap();
+        assert_eq!(fetch_by(&FILMS, &pins, &data, none).unwrap(), path);
+
+        // what a refresh left that nobody kept goes aside for the pinned one
+        write(&path, "casa 2\n").unwrap();
+        let theirs = |url: &str, to: &Path| {
+            assert!(
+                url.ends_with("/sources-test/frequencywords-es.tsv.gz"),
+                "{url}"
+            );
+            write(to, "casa 1\n")
+        };
+        assert_eq!(fetch_by(&FILMS, &pins, &data, theirs).unwrap(), path);
+        assert_eq!(unpacked(&path), "casa 1\n");
+        let aside = data.join(format!("{}.replaced", FILMS.file));
+        assert_eq!(unpacked(&aside), "casa 2\n");
+
+        // and a download that isn't the pinned one either is an error
+        std::fs::remove_file(&path).unwrap();
+        let other = |_: &str, to: &Path| write(to, "casa 3\n");
+        let err = fetch_by(&FILMS, &pins, &data, other).unwrap_err();
+        assert!(err.contains("but sources.tsv has"), "{err}");
         std::fs::remove_dir_all(&data).unwrap();
     }
 

@@ -6,7 +6,8 @@
 # crates/tilde-pipeline/sources.tsv, which names the release and pins each
 # file by its sha256.
 #
-# Running it twice does nothing the second time.
+# Running it twice does nothing the second time. An upload that was cut short
+# leaves a draft, which nobody can download: that one is finished.
 # Needs the GitHub CLI (`gh`), signed in with push access.
 set -euo pipefail
 
@@ -33,8 +34,23 @@ while IFS=$'\t' read -r file sha _; do
   files+=("$DATA/$file")
 done <"$PINS"
 
-if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+# "draft false" and the names and sizes of its files, or nothing when there is none
+release() {
+  gh release view "$TAG" --repo "$REPO" --json isDraft,assets \
+    --jq '"\(.isDraft) \([.assets[] | "\(.name)=\(.size)"] | sort | join(" "))"' 2>/dev/null || true
+}
+wanted="false $(for f in "${files[@]}"; do echo "$(basename "$f")=$(wc -c <"$f" | tr -d ' ')"; done | LC_ALL=C sort | paste -sd' ' -)"
+found="$(release)"
+if [ "$found" = "$wanted" ]; then
   echo "Release $TAG already exists; not uploading again."
+  exit 0
+fi
+if [ -n "$found" ]; then
+  echo "Release $TAG was never finished; uploading again."
+  gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber
+  gh release edit "$TAG" --repo "$REPO" --draft=false
+  [ "$(release)" = "$wanted" ] || { echo "Release $TAG is not there as it should be. Run this again." >&2; exit 1; }
+  echo "Published $TAG. Commit crates/tilde-pipeline/sources.tsv if it changed."
   exit 0
 fi
 

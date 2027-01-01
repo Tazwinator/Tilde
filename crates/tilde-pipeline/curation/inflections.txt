@@ -1,7 +1,7 @@
 # Written forms that are not taught as words of their own, although the
 # dictionary lists them, because they are nearly always a form of a commoner
-# word: a verb form with a rare sense of its own ("pienso" is "animal feed",
-# but almost always means "I think"), a plain feminine or plural ("nueva",
+# word: a verb form with a rare sense of its own ("abra" is a mountain pass,
+# but almost always means "open"), a plain feminine or plural ("nueva",
 # "manzanas"), a participle whose adjective sense is only the verb's
 # ("llegado"), an imperative used as an interjection ("oiga"). Their
 # frequency is credited to the word they inflect. One form per line.
@@ -14,10 +14,8 @@ activado
 aguas
 alcanzado
 alemana
-ama
 amenazado
 amiguito
-amo
 anda
 antiguos
 aparecido
@@ -69,7 +67,6 @@ cortada
 corten
 creado
 cuelga
-cuesta
 dañado
 declarado
 dedicado
@@ -137,7 +134,6 @@ lastimado
 leído
 liberado
 limpia
-llama
 llamado
 llegado
 loca
@@ -184,15 +180,12 @@ pajaritos
 pantalones
 pare
 partes
-pasa
 patas
 pega
 pego
 perras
 perseguido
-pesa
 pica
-pienso
 pillado
 pintado
 planeado
@@ -235,11 +228,9 @@ subido
 suelta
 teme
 terminado
-tira
 toca
 toma
 tomada
-tomo
 traducido
 traído
 trata
@@ -282,22 +273,12 @@ resumido
 probando
 bocas
 albóndigas
-cariñosa
-croquetas
-botones
 rayos
-cometido
 cuartos
-cobra
-lanzado
-levante
 tomado
-retirado
-cómoda
 doméstica
 romana
 turca
-casera
 gruesa
 ancha
 redonda
@@ -307,36 +288,25 @@ rosada
 compuesta
 ordenada
 frita
-primitiva
 automática
 ingenua
-borracha
 previa
-instantánea
-hinchada
-tibia
 cuernos
 naranjas
-pilas
 narices
 descubierta
 picada
 pegada
 dejada
 nadando
-corro
 valgo
 canso
 abusado
 creces
 plumas
-pesas
 grillos
 caracoles
-saltos
-creído
 gastado
-revelado
 extendido
 planeo
 aplique
@@ -346,17 +316,39 @@ vencida
 duela
 abarca
 lanzada
-conserva
-mediana
-alza
 porta
-pase
-importe
 noto
-bellísima
 buscarla
-tendencias
-dicha
-sufrido
-movido
 ligado
+dona
+picó
+cierro
+cuido
+operando
+lloro
+remonta
+cancela
+tardo
+percibo
+alquilo
+tiemblo
+escapo
+vueltas
+considerado
+alejado
+levantado
+financiera
+despedido
+desconocida
+negado
+corrido
+presto
+asistido
+atravesado
+rendido
+sonado
+derramado
+degradado
+alojado
+encantados
+cosido

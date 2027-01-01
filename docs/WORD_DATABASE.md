@@ -65,9 +65,10 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    Later trial builds, after a change to a curation file, take a minute:
    leave out `--refresh`.
 
-3. **Read what changed.** The build ends with a report on the word list and
-   the English glosses. It says nothing about the Spanish definitions, so
-   list those too, commonest words first:
+3. **Read what changed.** The build ends with a report on the word list, the
+   English glosses, and the meanings and definitions that read oddly. It
+   doesn't say which Spanish definitions changed, so list those too,
+   commonest words first:
 
    ```sh
    sqlite3 -readonly src-tauri/resources/content.db "
@@ -85,31 +86,45 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    sentences each word of `curation/unfit.tsv` kept out, and which lines of
    the curation files no longer find anything.
 
-   A build that stops with "changes the id of published words" has written
-   nothing: `curation/word_ids.tsv` was damaged, or a word renamed without
-   what its header asks for. New sources never cause it.
+   A build that stops has written nothing, and says why:
 
-4. **Play a few lessons with it.** What reads well in a table can still be a
-   poor first example. [STATUS.md](STATUS.md#finding-data-problems) lists
-   the checks that find most problems.
+   - **"what was mended once is wrong again"**: the new sources bring back a
+     fault that `curation/promises.tsv` rules out. Mend it in the curation file that
+     [the table](ARCHITECTURE.md#where-common-changes-go) names.
+   - **"changes the id of published words"**: `curation/word_ids.tsv` was
+     damaged, or a word renamed without what its header asks for. New sources
+     never cause it.
+   - **A word that went nowhere**, or a quoted sentence that is gone: the
+     message says which, and where to put it.
+   - **Hardly anything in a source**: it changed its layout, or came half.
+
+4. **Play a few lessons with it**, in a profile of its own (`HOME`, as in
+   [STATUS.md](STATUS.md#testing-the-real-app-without-a-screen)): a trial
+   build makes up ids for new words, and progress with them would end up with
+   other words. What reads well in a table can still be a
+   poor first example. STATUS.md lists the checks that
+   [find most problems](STATUS.md#finding-data-problems). Whatever you mend gets a row in
+   `curation/promises.tsv` too.
 
 5. **If it is worth it**, build for real, test, publish both the database and
-   the saved copies, and commit the three files that change.
-   `scripts/check.sh` comes after publishing: before, it would swap the new
-   database for the one the pin still names.
+   the saved copies, and commit the three files that change. Until it is
+   published the checks run with your rebuild, and say so.
 
    ```sh
    cargo run --release -p tilde-pipeline
-   cargo test --workspace
+   ./scripts/check.sh
    ./scripts/publish-sources.sh      # both need `gh`, signed in
    ./scripts/publish-content-db.sh
    git add src-tauri/resources/content.db.pin crates/tilde-pipeline/sources.tsv crates/tilde-pipeline/curation/word_ids.tsv
    ```
 
+   With `CONTENT_DB_REPO=owner/name` the scripts publish to another repository,
+   and the pipeline downloads from that one.
+
    If `every_question_is_a_sentence_of_the_dictionary` fails, Tatoeba has
-   changed or dropped a sentence that a grammar lesson asks about. The
-   message says which: put its new text in the file in
-   `crates/tilde-app/lessons/`, or take the question out.
+   changed a sentence that a grammar lesson asks about. The message says
+   which: put its new text in the file in `crates/tilde-app/lessons/`, or take
+   the question out.
 
 6. **Add a line below either way**, so the next person knows when it was last
    looked at.
@@ -119,3 +134,4 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
 | 2026-11-11 | 2026-10-30 | not noted | Built `content-db-c49f992f8158` |
 | 2026-12-30 | 2026-10-30, unchanged | 2026-12-18 | Rebuilt with everything the sources have: YouTube word counts, Tatoeba as of 2026-12-26, genders, pronunciation, synonyms and phrases |
 | 2026-12-31 | not looked at | not looked at | Rebuilt from the same sources, with the rude words, sentences and set phrases marked for the 18+ sessions, and without the example sentences that are only horrific |
+| 2027-01-01 | 2026-10-30, unchanged | 2026-12-18, unchanged | Rebuilt from the same sources, which had nothing newer: the words, meanings, articles, definitions, phrases and example sentences that the review of December 2026 found wrong or missing |

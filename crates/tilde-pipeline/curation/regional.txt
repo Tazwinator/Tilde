@@ -1,0 +1,9 @@
+# Words that Spain doesn't use, or not in this sense, though Wiktionary doesn't
+# say so: what people say there instead is in the list too ("móvil" for
+# celular, "melocotón" for durazno). Nobody is taught them. One or more to a
+# line.
+vos celular computador jalar halar chance nomás tina elevador maní clóset
+atorar plática pibe parlante aventar heladera recámara pinche remera durazno
+pileta vocero frutilla lapicera mucama mesada resfrío pizarrón nafta
+estampilla visa aló
+fierro

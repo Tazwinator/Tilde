@@ -199,6 +199,7 @@ toni
 alá
 
 # more English
+snap
 track
 shop
 target

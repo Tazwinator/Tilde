@@ -111,6 +111,19 @@ impl Registry {
         ))
     }
 
+    /// The registered words that are none of the `listed` ones, each with the
+    /// word it is part of now, as far as `whole` knows. Whatever a player has
+    /// done with the old one is the new one's then (see `moved.rs` of the app).
+    pub fn merged(&self, listed: &[i64], whole: impl Fn(&str) -> Option<i64>) -> Vec<(i64, i64)> {
+        let listed: HashSet<i64> = listed.iter().copied().collect();
+        let mut merged: Vec<(i64, i64)> = (self.by_lemma.iter())
+            .filter(|(_, id)| !listed.contains(id))
+            .filter_map(|(lemma, id)| Some((*id, whole(lemma)?)))
+            .collect();
+        merged.sort_unstable();
+        merged
+    }
+
     /// Has the word ever been in the list?
     pub fn knows(&self, lemma: &str) -> bool {
         self.by_lemma.contains_key(lemma)
@@ -154,18 +167,50 @@ impl Registry {
     }
 }
 
-/// A word as listed in a content database.
-#[derive(Debug, Clone)]
+/// A word as listed in a content database, with what its card shows.
+#[derive(Debug, Clone, Default)]
 pub struct Listed {
     pub lemma: String,
     pub id: i64,
     pub rank: i64,
     pub gloss: String,
+    pub article: Option<String>,
+    pub definition: Option<String>,
+    /// The first sentence it is shown in.
+    pub example: Option<String>,
 }
 
-/// Glosses are compared for the words a person reads through after a rules
-/// change: the commonest.
-const GLOSS_REVIEW_RANK: i64 = 5000;
+/// A word that players have cards of may not just vanish. Whoever takes one
+/// out of the list says where it went: `merged` has it, or it is `excluded`
+/// as no Spanish word at all.
+pub fn none_lost(
+    published: &[Listed],
+    after: &[Listed],
+    merged: &[(i64, i64)],
+    excluded: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    let kept: HashSet<i64> = (after.iter().map(|w| w.id))
+        .chain(merged.iter().map(|(id, _)| *id))
+        .collect();
+    let lost: Vec<&str> = published
+        .iter()
+        .filter(|w| !kept.contains(&w.id) && !excluded(&w.lemma))
+        .map(|w| w.lemma.as_str())
+        .collect();
+    match lost.is_empty() {
+        true => Ok(()),
+        false => Err(format!(
+            "{} published words would be gone, and what players know of them with them. Nothing \
+             was written. Put each in curation/merged.tsv, inflections.txt or exclude.txt: {}",
+            lost.len(),
+            lost.join(" ")
+        )),
+    }
+}
+
+/// What changed is listed for the words a person reads through before a
+/// database is published: the commonest.
+const REVIEW_RANK: i64 = 5000;
 
 /// What a rebuild changes against the published database: which lemmas
 /// entered and left, pairs that look like one word under a new headword,
@@ -220,21 +265,35 @@ pub fn report(before: &[Listed], after: &[Listed]) -> String {
             ));
         }
     }
-    let reworded: Vec<(&Listed, &Listed)> = after
+    let both: Vec<(&Listed, &Listed)> = after
         .iter()
-        .filter(|w| w.rank <= GLOSS_REVIEW_RANK)
+        .filter(|w| w.rank <= REVIEW_RANK)
         .filter_map(|w| Some((*old.get(w.lemma.as_str())?, w)))
-        .filter(|(o, w)| o.gloss != w.gloss)
         .collect();
-    if !reworded.is_empty() {
-        out.push_str(&format!(
-            "  glosses changed in the top {GLOSS_REVIEW_RANK}: {}\n",
-            reworded.len()
-        ));
-        for (o, w) in reworded {
+    type Shown = fn(&Listed) -> Option<&str>;
+    let shown: [(&str, Shown); 4] = [
+        ("meanings", |w| Some(&w.gloss)),
+        ("articles", |w| w.article.as_deref()),
+        ("Spanish definitions", |w| w.definition.as_deref()),
+        ("first examples", |w| w.example.as_deref()),
+    ];
+    for (what, of) in shown {
+        let changed: Vec<&(&Listed, &Listed)> =
+            both.iter().filter(|(o, w)| of(o) != of(w)).collect();
+        if !changed.is_empty() {
+            out.push_str(&format!(
+                "  {what} changed in the top {REVIEW_RANK}: {}\n",
+                changed.len()
+            ));
+        }
+        for (o, w) in changed {
             out.push_str(&format!(
                 "    {} (id {}, rank {}): {} -> {}\n",
-                w.lemma, w.id, w.rank, o.gloss, w.gloss
+                w.lemma,
+                w.id,
+                w.rank,
+                of(o).unwrap_or("none"),
+                of(w).unwrap_or("none")
             ));
         }
     }
@@ -251,6 +310,7 @@ mod tests {
             id,
             rank,
             gloss: gloss.to_string(),
+            ..Default::default()
         }
     }
 
@@ -317,7 +377,7 @@ mod tests {
         ];
         let text = report(&before, &after);
         assert!(
-            text.contains("  glosses changed in the top 5000: 1\n"),
+            text.contains("  meanings changed in the top 5000: 1\n"),
             "{text}"
         );
         assert!(
@@ -328,6 +388,50 @@ mod tests {
         );
         assert!(!text.contains("acatar"), "{text}");
         assert!(!text.contains("casa"), "{text}");
+        assert!(!text.contains("articles changed"), "{text}");
+    }
+
+    #[test]
+    fn report_lists_what_else_changed_on_a_card() {
+        let word = |article: &str, definition: Option<&str>, example: &str| Listed {
+            article: Some(article.into()),
+            definition: definition.map(String::from),
+            example: Some(example.into()),
+            ..listed("pijama", 1, 900, "pyjamas")
+        };
+        let before = [word("la", None, "La pijama es azul.")];
+        let after = [word("el", Some("Ropa para dormir"), "Me pongo el pijama.")];
+        let text = report(&before, &after);
+        for line in [
+            "  articles changed in the top 5000: 1\n    pijama (id 1, rank 900): la -> el\n",
+            "    pijama (id 1, rank 900): none -> Ropa para dormir\n",
+            "    pijama (id 1, rank 900): La pijama es azul. -> Me pongo el pijama.\n",
+        ] {
+            assert!(text.contains(line), "{text}");
+        }
+        assert!(!text.contains("meanings changed"), "{text}");
+    }
+
+    #[test]
+    fn what_players_know_of_a_word_has_to_go_somewhere() {
+        let listed = |lemma: &str, id: i64| Listed {
+            lemma: lemma.into(),
+            id,
+            ..Listed::default()
+        };
+        let registry = Registry::parse("éste\t1\neste\t2\ncasa\t3\nzas\t4\n").unwrap();
+        // "éste" is no word of its own any more, and belongs to "este"
+        let whole = |old: &str| (old == "éste").then_some(2);
+        let merged = registry.merged(&[2, 3], whole);
+        assert_eq!(merged, [(1, 2)]);
+        let published = [listed("éste", 1), listed("este", 2), listed("casa", 3)];
+        let after = [listed("este", 2), listed("casa", 3)];
+        assert!(none_lost(&published, &after, &merged, |_| false).is_ok());
+        // gone, and nobody said where to
+        let lost = none_lost(&published, &after[..1], &merged, |_| false).unwrap_err();
+        assert!(lost.contains("casa") && !lost.contains("éste"), "{lost}");
+        // unless it is a word nobody should have learned
+        assert!(none_lost(&published, &after[..1], &merged, |w| w == "casa").is_ok());
     }
 
     #[test]

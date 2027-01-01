@@ -33,6 +33,9 @@ test("case, spacing and punctuation don't matter", () => {
   assert.equal(grade("  ¿Dónde   ESTÁ el niño? ", "¿Dónde está el niño?"), "right");
   assert.equal(grade("dijo hola", "Dijo: «Hola»…"), "right");
   assert.equal(norm("¡Vale, “vale”!"), "vale vale");
+  // a sentence of Tatoeba has a zero-width space before its full stop
+  assert.equal(norm("ese paquete pesado\u200b."), "ese paquete pesado");
+  assert.equal(norm("pa\u00adquete"), "paquete");
 });
 
 test("decomposed input matches precomposed answers", () => {

@@ -68,16 +68,17 @@ Cuando duermes muy bien toda la noche.
 ~ to take the hair
 Cuando alguien te cuenta algo que no es verdad, para reírse un poco.
 = When somebody tells you something that isn't true, to have a bit of a laugh.
-? Me estás tomando el pelo.
-= You're kidding me.
+? ¿Me estás tomando el pelo?
+= Are you pulling my leg?
 
 ## estar como una cabra
 = to be nuts
 ~ to be like a goat
 Se dice de alguien que está un poco loco. Entre amigos se dice con cariño.
 = You say it of somebody who is a little crazy. Among friends it is said with affection.
-? ¡El tío está como una cabra!
-= That guy is completely nuts!
+? Está como una cabra.
+= She's as mad as a hatter.
+@ 2150919 Dejo
 
 ## ¡Qué morro!
 = what a cheek!

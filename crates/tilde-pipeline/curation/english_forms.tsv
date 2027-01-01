@@ -338,6 +338,14 @@ luck	lucky
 sleep	slept,sleepy,sleeper
 thirst	thirsty
 hunger	hungry
+fear	afraid,fearful
+heat	hot
+truth	true,truly
+shame	ashamed,shameful
+pride	proud,proudly
+anger	angry,angrily
+patience	patient,patiently
+danger	dangerous,dangerously
 guilt	guilty
 health	healthy
 success	successful
@@ -394,6 +402,26 @@ basis	bases
 phenomenon	phenomena
 criterion	criteria
 bacterium	bacteria
+elf	elves
+scarf	scarves
+hoof	hooves
+gentleman	gentlemen
+policeman	policemen
+fireman	firemen
+fisherman	fishermen
+salesman	salesmen
+businessman	businessmen
+craftsman	craftsmen
+hypothesis	hypotheses
+diagnosis	diagnoses
+oasis	oases
+cactus	cacti
+nucleus	nuclei
+stimulus	stimuli
+fungus	fungi
+larva	larvae
+louse	lice
+quiz	quizzes
 
 # two spellings of one word (the glosses use both), with the forms of the
 # American one
@@ -441,7 +469,7 @@ mould	mold,molds
 plough	plow,plows
 traveller	traveler,travelers
 doughnut	donut,donuts
-foetus	fetus,fetuss
+foetus	fetus,fetuses
 manoeuvre	maneuver,maneuvers
 saviour	savior,saviors
 odour	odor,odors

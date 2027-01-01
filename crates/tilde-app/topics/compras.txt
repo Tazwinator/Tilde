@@ -3,7 +3,7 @@ es: Compras y ropa
 en: Shopping and clothes
 
 # shops
-tienda mercado supermercado panadería carnicería farmacia librería zapatería quiosco mostrador escaparate caja cajero vendedor cliente cola carrito cesta bolsa
+tienda mercado supermercado panadería carnicería frutería pescadería farmacia librería papelería zapatería quiosco estanco mostrador escaparate caja cajero vendedor cliente cola carrito cesta bolsa
 comprar vender pagar cobrar costar gastar ahorrar elegir devolver cambiar probar regalar envolver
 compra venta precio dinero euro moneda billete tarjeta oferta rebaja descuento recibo factura regalo gratis caro barato
 talla tamaño marca calidad kilo gramo litro docena paquete lata

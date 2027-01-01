@@ -6,14 +6,14 @@ en: Food and cooking
 comida desayuno almuerzo merienda cena postre tapa receta plato bocadillo
 # food
 pan leche queso huevo mantequilla yogur nata aceite sal azúcar pimienta vinagre salsa harina miel mermelada
-arroz pasta carne pollo ternera cerdo cordero jamón chorizo salchicha filete pescado atún salmón gamba marisco
-verdura ensalada lechuga tomate cebolla ajo patata pimiento zanahoria pepino calabaza calabacín berenjena espinaca champiñón maíz lenteja garbanzo judía aceituna
+arroz pasta carne pollo ternera cerdo cordero jamón chorizo salchicha filete pescado atún salmón merluza gamba marisco
+verdura ensalada lechuga tomate cebolla ajo patata pimiento zanahoria pepino calabaza calabacín berenjena espinaca champiñón maíz legumbre lenteja garbanzo judía aceituna
 fruta manzana naranja limón plátano uva fresa pera melocotón melón sandía piña cereza
-sopa caldo tortilla paella pizza hamburguesa pastel tarta galleta chocolate helado caramelo bollo nuez almendra
+sopa caldo gazpacho tortilla paella pizza hamburguesa pastel tarta galleta chocolate turrón helado caramelo bollo nuez almendra
 agua café té zumo refresco cerveza vino
 # at the table and in the kitchen
 cuchillo tenedor cuchara cucharada vaso copa taza botella lata servilleta mantel bandeja olla sartén nevera horno
 # what is done
 comer beber desayunar almorzar cenar cocinar cortar pelar picar mezclar freír hervir asar hornear calentar enfriar probar servir añadir tragar masticar oler tostar batir
 # how it is
-rico delicioso sabroso dulce salado amargo picante fresco crudo frito caliente frío hambre sabor olor apetito hambriento lleno vegetariano
+rico delicioso sabroso dulce salado amargo picante fresco crudo frito caliente frío hambre sed sabor olor apetito hambriento lleno vegetariano

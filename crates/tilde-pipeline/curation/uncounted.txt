@@ -9,13 +9,13 @@
 # their count goes to the other word.
 
 # hasty spellings, English, and other words' counts
-vario mas ma car face perfect deal hit bla uds hood run hard page kan homo golden finir ultimar morar normar mio mego box ademar musicar manir accionar borra quemada entrego caracter quejo mondo ale tac queme rema metete
+vario mas ma car face perfect deal hit bla uds hood run hard page kan homo golden finir ultimar morar normar mio mego box ademar musicar manir accionar borra entrego caracter quejo mondo ale tac queme rema metete
 jo ene swing finar timar data feriar aspar visar
 
 # names of people, places and brands
 carolina escobar fausto áfrico
 jorge carmen corea cuba brasil martín marta moisés claudia ramón cristina
-catalina simón irlanda patricio mariano perpetua luis diana salvador vega césar
+catalina simón irlanda patricio mariano luis diana salvador vega césar
 jamaica panamá napoleón valencia holanda castro camilo paco navarro honda chad
 rivera pisa lucio cecilia indiana nintendo benito rafa pamela guinea sancho
 malta medina toledo rebeca coronado rin cristóbal adrián gaza ortega congo gil
@@ -25,11 +25,20 @@ sena flavio juliana gago carey sato ucranio arabio malasio himalayo bélgico
 kiki luca cao dallar petra mara luisiano prusio
 
 # forms, listed in inflections.txt too
-botones rayos cometido cuartos cobra lanzado levante tomado retirado cómoda
-doméstica romana turca casera gruesa ancha redonda cuadrada plana rosada
-compuesta ordenada frita primitiva automática ingenua borracha previa
-instantánea hinchada tibia cuernos naranjas pilas narices descubierta picada
-pegada dejada nadando corro valgo canso abusado creces plumas pesas grillos
-caracoles saltos tendencias creído gastado revelado extendido dicha sufrido movido ligado
-planeo ordenando procura vencida duela abarca lanzada conserva mediana alza
-porta pase importe noto bellísima buscarla croquetas cariñosa
+creces plumas
+
+# verbs that live off a hasty spelling, a name or an English word: "numero"
+# is número, "mateo" is Mateo, "enserio" is "en serio", "ojala" is ojalá
+matear numerar barbar piar balar victimar combar paginar barritar ojalar toar
+seriar enseriar moscar brear peraltar clivar humar lalar republicar ringar
+agir principar estomagar avezar lagrimar arbolar espartar adamar carminar
+elijar empecer sachar brizar logar simbar luir divinar hadar lisar gradar
+mazar signar orlar ferrar lazar raer
+
+# more names, and words of other languages
+liza zelda cora cisco roque molinar pacheco della nuño rene sita amador seo
+can pos cho kill land god brother pal break party soul sport tao ros country
+press ca sii nen ora aloja marlo varga gaetano deceno eleno drago mingo pina
+marga tete aye maple dancing spider tau elle somo zas lira chin lolo
+pascal
+rolling ecuador macedonia angélica mole alano put teto

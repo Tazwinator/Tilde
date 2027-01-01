@@ -182,7 +182,7 @@ the checking of answers, the voice and the screens.
 - Spanish definitions: [Wikcionario](https://es.wiktionary.org/)
   contributors, via [kaikki.org](https://kaikki.org/) (CC BY-SA 4.0)
 - Example sentences: [Tatoeba](https://tatoeba.org/) contributors
-  (CC BY 2.0 FR). Explorar names the author of each.
+  ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)). Explorar names the authors of each.
 - Voice: [Piper](https://github.com/rhasspy/piper) with the
   `es_ES-davefx-medium` voice
 - Speech recognition: the Spanish community model of
@@ -192,8 +192,8 @@ the checking of answers, the voice and the screens.
   `scripts/setup-hearing.sh` downloads them from their makers; Tilde doesn't
   include or change them.
 
-Many glosses and definitions were shortened, and about 1,800 glosses and many
-of the definitions were written for Tilde.
+Many glosses and definitions were shortened, and close to half of the glosses
+and many of the definitions were written or reworded for Tilde.
 
 ## Licence
 

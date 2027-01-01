@@ -1,0 +1,43 @@
+# Cells of the verb tables to leave out or to put right. The dictionary fills
+# in all of them, for verbs that don't have them too ("habe" is no Spanish).
+#
+# verb<TAB>tense<TAB>person<TAB>form, "-" for none. "*" stands for every
+# person. Gerund and participle have no person: leave it empty.
+# nobody is told to haber, nor will anybody soler
+haber	imperativo	*	-
+soler	futuro	*	-
+soler	condicional	*	-
+soler	imperativo	*	-
+# only third persons
+ocurrir	presente	yo	-
+ocurrir	presente	tú	-
+ocurrir	presente	nosotros	-
+ocurrir	presente	vosotros	-
+ocurrir	pretérito	yo	-
+ocurrir	pretérito	tú	-
+ocurrir	pretérito	nosotros	-
+ocurrir	pretérito	vosotros	-
+ocurrir	imperfecto	yo	-
+ocurrir	imperfecto	tú	-
+ocurrir	imperfecto	nosotros	-
+ocurrir	imperfecto	vosotros	-
+ocurrir	futuro	yo	-
+ocurrir	futuro	tú	-
+ocurrir	futuro	nosotros	-
+ocurrir	futuro	vosotros	-
+ocurrir	condicional	yo	-
+ocurrir	condicional	tú	-
+ocurrir	condicional	nosotros	-
+ocurrir	condicional	vosotros	-
+ocurrir	subjuntivo presente	yo	-
+ocurrir	subjuntivo presente	tú	-
+ocurrir	subjuntivo presente	nosotros	-
+ocurrir	subjuntivo presente	vosotros	-
+ocurrir	subjuntivo imperfecto	yo	-
+ocurrir	subjuntivo imperfecto	tú	-
+ocurrir	subjuntivo imperfecto	nosotros	-
+ocurrir	subjuntivo imperfecto	vosotros	-
+ocurrir	imperativo	*	-
+# of two participles, the one people say
+freír	participio		frito
+imprimir	participio		impreso

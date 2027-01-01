@@ -9,8 +9,10 @@
 //! form.
 //!
 //! The first such sense is often not the everyday one ("coche": a horse
-//! carriage), and Wikcionario changes every week, so the commonest words
-//! take their definition from `curation/definiciones.tsv` instead.
+//! carriage), so a sense that Wikcionario translates into English the way the
+//! word's card does goes before the others: of "euro" that is the money, not
+//! the wind. And as Wikcionario changes every week, the commonest words take
+//! their definition from `curation/definiciones.tsv` instead.
 
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -81,6 +83,10 @@ const POINTERS: &[&str] = &[
     "masculino de",
     "variante ",
     "véase",
+    "grafía ",
+    "infinitivo de",
+    "participio de",
+    "gerundio de",
 ];
 
 #[derive(Deserialize)]
@@ -92,16 +98,55 @@ struct Entry {
     pos: String,
     #[serde(default)]
     senses: Vec<Sense>,
+    #[serde(default)]
+    translations: Vec<Translation>,
 }
 
 #[derive(Deserialize)]
 struct Sense {
+    /// "1", "2"…: what its translations are numbered with.
+    #[serde(default)]
+    sense_index: Option<String>,
     #[serde(default)]
     glosses: Vec<String>,
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
     categories: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Translation {
+    #[serde(default)]
+    lang_code: String,
+    #[serde(default)]
+    word: Option<String>,
+    /// The senses it is for, as Wikcionario writes them: "1", "1-3", "2, 4".
+    #[serde(default)]
+    sense_index: Option<String>,
+}
+
+/// How early a word's English gloss says what a translation does: 0 for its
+/// first meaning, 1 for the second, `None` for neither.
+pub type Says<'a> = &'a dyn Fn(&str, &str) -> Option<usize>;
+
+/// A definition, and how sure it is that the word's card is about that sense.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Definition {
+    pub text: String,
+    pub sure: Sure,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sure {
+    /// A person wrote or read it.
+    Reviewed,
+    /// Wikcionario translates that sense with a word of the gloss.
+    Translated,
+    /// Nothing tells: it is the first usable sense.
+    First,
+    /// Wikcionario translates the word, and never with a word of the gloss.
+    Doubtful,
 }
 
 /// The reviewed definitions of `curation/definiciones.tsv`: lemma → its
@@ -139,21 +184,6 @@ pub fn curated(text: &str) -> HashMap<String, Option<String>> {
     out
 }
 
-/// The lemmas of `curated` that aren't in the word list (any more), sorted:
-/// rows to look at after the list changes.
-pub fn unused<'a>(
-    curated: &'a HashMap<String, Option<String>>,
-    wanted: &HashMap<String, String>,
-) -> Vec<&'a str> {
-    let mut unused: Vec<&str> = curated
-        .keys()
-        .filter(|lemma| !wanted.contains_key(*lemma))
-        .map(String::as_str)
-        .collect();
-    unused.sort_unstable();
-    unused
-}
-
 /// Spanish definitions for `wanted` (lemma → part of speech, as in the
 /// English Wiktionary data). A word in `curated` gets what the file says,
 /// exactly as written, whether or not Wikcionario has an entry for it; the
@@ -162,7 +192,8 @@ pub fn spanish_definitions(
     reader: impl BufRead,
     wanted: &HashMap<String, String>,
     curated: &HashMap<String, Option<String>>,
-) -> HashMap<String, String> {
+    says: Says,
+) -> HashMap<String, Definition> {
     let mut entries: HashMap<String, Vec<Entry>> = HashMap::new();
     for line in reader.lines() {
         let line = line.expect("read es.wiktionary dump");
@@ -173,43 +204,125 @@ pub fn spanish_definitions(
             entries.entry(e.word.clone()).or_default().push(e);
         }
     }
-    let mut found: HashMap<String, String> = entries
+    let mut found: HashMap<String, Definition> = entries
         .into_iter()
         .filter_map(|(word, es)| {
-            let def = definition(&es, &wanted[&word])?;
-            Some((word, def))
+            let def = definition(&es, &wanted[&word], &|english| says(&word, english))?;
+            // it would answer the question it asks: these need a row in
+            // definiciones.tsv, and have only their English until then
+            (!contains_word(&def.text, &word) && !garbled(&def.text)).then_some((word, def))
         })
         .collect();
     for (lemma, def) in curated {
         if let (true, Some(def)) = (wanted.contains_key(lemma), def) {
-            found.insert(lemma.clone(), def.clone());
+            let text = def.clone();
+            let sure = Sure::Reviewed;
+            found.insert(lemma.clone(), Definition { text, sure });
         }
     }
     found
 }
 
-/// The first usable sense among `entries` whose part of speech fits `pos`.
-/// The Spanish Wiktionary lists "y" the letter before "y" the conjunction,
-/// so the part of speech has to match. A historical sense ("dinero: Antigua
-/// moneda española…") gives way to a current one when there is one.
-fn definition(entries: &[Entry], pos: &str) -> Option<String> {
-    let mut usable = entries
-        .iter()
-        .filter(|e| same_pos(pos, &e.pos))
-        .flat_map(|e| &e.senses)
-        .filter(|s| !skipped(s))
-        // Wikcionario's adjective tables, not definitions
-        .filter(|s| !s.glosses.last().is_some_and(|g| g.contains('¦')))
-        .filter_map(|s| Some((historical(s), clean(s.glosses.last()?))))
-        .filter(|(_, g)| {
-            let lower = g.to_lowercase();
-            g.chars().count() >= 3 && !POINTERS.iter().any(|p| lower.starts_with(p))
-        });
-    let first = usable.next()?;
-    if !first.0 {
-        return Some(first.1);
+/// A usable sense among `entries` whose part of speech fits `pos`: one that is
+/// translated with the gloss's first meaning, or else the first. The Spanish
+/// Wiktionary lists "y" the letter before "y" the conjunction, so the part of
+/// speech has to match. A historical sense ("dinero: Antigua moneda
+/// española…") gives way to a current one when there is one.
+fn definition(
+    entries: &[Entry],
+    pos: &str,
+    says: &dyn Fn(&str) -> Option<usize>,
+) -> Option<Definition> {
+    let fitting = || entries.iter().filter(|e| same_pos(pos, &e.pos));
+    let mut translated = false;
+    // how well it fits, the better the less; its length; and the sense
+    type Best = ((bool, (usize, bool)), usize, String);
+    let mut best: Option<Best> = None;
+    for e in fitting() {
+        let english: Vec<(&Translation, Option<usize>)> = e
+            .translations
+            .iter()
+            .filter(|t| t.lang_code == "en")
+            .filter_map(|t| Some((t, says(t.word.as_deref()?))))
+            .collect();
+        translated |= !english.is_empty();
+        let usable = e
+            .senses
+            .iter()
+            .filter(|s| !skipped(s))
+            // Wikcionario's adjective tables, not definitions
+            .filter(|s| !s.glosses.last().is_some_and(|g| g.contains('¦')));
+        for s in usable {
+            let Some(text) = s.glosses.last().map(|g| clean(g)) else {
+                continue;
+            };
+            let lower = text.to_lowercase();
+            if text.chars().count() < 3 || POINTERS.iter().any(|p| lower.starts_with(p)) {
+                continue;
+            }
+            // a translation that names its sense tells more than one that
+            // may be for any sense of the entry
+            let fit = english
+                .iter()
+                .filter_map(|(t, said)| {
+                    let named = match t.sense_index.as_deref() {
+                        Some(of) => is_for(of, s.sense_index.as_deref()).then_some(true),
+                        None => Some(false),
+                    }?;
+                    Some(((*said)?, !named))
+                })
+                .min()
+                .unwrap_or((usize::MAX, true));
+            // only the card's first meaning is worth leaving the order for:
+            // "raya" is a line before it is the fish
+            let rank = (historical(s), if fit.0 == 0 { fit } else { (1, true) });
+            if best.as_ref().is_none_or(|(r, ..)| rank < *r) {
+                best = Some((rank, fit.0, text));
+            }
+        }
     }
-    Some(usable.find(|(old, _)| !old).unwrap_or(first).1)
+    let (_, said, text) = best?;
+    let sure = match (said, translated) {
+        (usize::MAX, false) => Sure::First,
+        (usize::MAX, true) => Sure::Doubtful,
+        _ => Sure::Translated,
+    };
+    Some(Definition { text, sure })
+}
+
+/// Whether a translation for the senses `of` ("1", "1-3", "2, 4") is for the
+/// sense numbered `index`.
+fn is_for(of: &str, index: Option<&str>) -> bool {
+    let Some(index) = index.and_then(|i| i.trim().parse::<u32>().ok()) else {
+        return false;
+    };
+    of.split([',', ';', 'y']).any(|part| {
+        let mut ends = part.split(['-', '–']).map(|n| n.trim().parse::<u32>());
+        match (ends.next(), ends.next()) {
+            (Some(Ok(from)), Some(Ok(to))) => (from..=to).contains(&index),
+            (Some(Ok(one)), None) => one == index,
+            _ => false,
+        }
+    })
+}
+
+/// Whether a definition has the word it defines in it, as it is or with an
+/// "s": "calidad de peculiar".
+pub fn contains_word(definition: &str, word: &str) -> bool {
+    let word = word.to_lowercase();
+    definition
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| {
+            w == word || w.strip_suffix('s') == Some(&word) || w.strip_suffix("es") == Some(&word)
+        })
+}
+
+/// What is no definition, but the remains of a formula or of a mistake.
+fn garbled(definition: &str) -> bool {
+    !definition.starts_with(|c: char| c.is_alphabetic() || "¿¡\"«(".contains(c))
+        || definition.contains("Por ejemplo:")
+        || definition.contains(['{', '}', '=', '|', '<', '>'])
 }
 
 /// An old or vulgar sense, or one used somewhere that isn't Spain. A sense
@@ -245,7 +358,8 @@ fn same_pos(ours: &str, theirs: &str) -> bool {
 /// ("(Canis lupus familiaris) Variedad…"), wiki markup, and the closing
 /// full stop.
 fn clean(gloss: &str) -> String {
-    let no_marks: String = gloss.chars().filter(|c| !('₀'..='₉').contains(c)).collect();
+    let mark = |c: char| ('₀'..='₉').contains(&c) || "¹²³".contains(c);
+    let no_marks: String = gloss.chars().filter(|c| !mark(*c)).collect();
     let mut s = no_marks.trim();
     if s.starts_with('(') {
         if let Some(end) = s.find(')') {
@@ -368,8 +482,12 @@ fn shorten(s: &str) -> String {
 /// sentence starts (Wikcionario sometimes leaves out the full stop after a
 /// closing parenthesis).
 fn first_sentence(s: &str) -> &str {
+    let short = |at: usize| {
+        let last = s[..at].rsplit(|c: char| !c.is_alphabetic()).next();
+        last.is_some_and(|word| ["EE", "a", "d", "p", "J", "S"].contains(&word))
+    };
     for ((at, c), next) in s.char_indices().zip(s.chars().skip(1)) {
-        if (c == '.' || c == ')') && next == ' ' {
+        if (c == '.' && !short(at) || c == ')') && next == ' ' {
             let rest = &s[at + c.len_utf8() + 1..];
             if rest.starts_with(|ch: char| ch.is_uppercase()) {
                 return &s[..at + if c == ')' { 1 } else { 0 }];
@@ -391,7 +509,18 @@ mod tests {
     }
 
     fn defs(dump: &str, words: &[(&str, &str)]) -> HashMap<String, String> {
-        spanish_definitions(dump.as_bytes(), &wanted(words), &HashMap::new())
+        reviewed(dump, words, &HashMap::new())
+    }
+
+    fn reviewed(
+        dump: &str,
+        words: &[(&str, &str)],
+        curated: &HashMap<String, Option<String>>,
+    ) -> HashMap<String, String> {
+        spanish_definitions(dump.as_bytes(), &wanted(words), curated, &|_, _| None)
+            .into_iter()
+            .map(|(word, def)| (word, def.text))
+            .collect()
     }
 
     #[test]
@@ -616,6 +745,52 @@ mod tests {
     }
 
     #[test]
+    fn the_sense_is_that_of_the_cards_first_meaning() {
+        // "pila" on the card: battery first, then a pile. Its translations
+        // name the sense they are for
+        let dump = r#"{"word":"pila","lang_code":"es","pos":"noun","senses":[
+            {"sense_index":"1","glosses":["Conjunto de cosas puestas unas sobre otras."]},
+            {"sense_index":"2","glosses":["Recipiente donde se echa el agua."]},
+            {"sense_index":"3","glosses":["Aparato pequeño que da corriente."]}],
+            "translations":[{"lang_code":"en","word":"pile","sense_index":"1"},{"lang_code":"en","word":"battery","sense_index":"2-3"},{"lang_code":"en","word":"battery","sense_index":"3"}]}"#
+            .replace('\n', "");
+        let text = |says: Says| {
+            let wanted = wanted(&[("pila", "noun")]);
+            let found = spanish_definitions(dump.as_bytes(), &wanted, &HashMap::new(), says);
+            let Definition { text, sure } = found["pila"].clone();
+            (text, sure)
+        };
+        let (def, sure) =
+            text(&|_, english| ["pile", "battery"].iter().position(|m| *m == english));
+        assert_eq!(def, "Conjunto de cosas puestas unas sobre otras");
+        assert_eq!(sure, Sure::Translated);
+        let (def, sure) = text(&|_, english| (english == "battery").then_some(0));
+        assert_eq!(def, "Recipiente donde se echa el agua");
+        assert_eq!(sure, Sure::Translated);
+        // none of them is what the card says: the first, and it is doubtful
+        let (def, sure) = text(&|_, _| None);
+        assert_eq!(def, "Conjunto de cosas puestas unas sobre otras");
+        assert_eq!(sure, Sure::Doubtful);
+        assert!(
+            is_for("1-3", Some("2")) && is_for("2, 4", Some("4")) && !is_for("2, 4", Some("3"))
+        );
+    }
+
+    #[test]
+    fn a_definition_that_answers_its_own_question_is_left_out() {
+        let dump = r#"{"word":"peculiaridad","lang_code":"es","pos":"noun","senses":[{"glosses":["Calidad de peculiaridad."]}]}
+{"word":"raya","lang_code":"es","pos":"noun","senses":[{"glosses":["= línea | trazo"]}]}
+{"word":"casa","lang_code":"es","pos":"noun","senses":[{"glosses":["Edificio para vivir."]}]}"#;
+        let found = defs(
+            dump,
+            &[("peculiaridad", "noun"), ("raya", "noun"), ("casa", "noun")],
+        );
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["casa"]);
+        assert!(contains_word("Más de un pez", "pez") && contains_word("Varios peces", "pece"));
+        assert!(!contains_word("Casarse", "casa"));
+    }
+
+    #[test]
     fn curated_definitions_win() {
         let dump = r#"{"word":"coche","lang_code":"es","pos":"noun","senses":[{"glosses":["Carruaje con dos o, más comúnmente, cuatro ruedas."]}]}
 {"word":"planeta","lang_code":"es","pos":"noun","senses":[{"glosses":["Cuerpo celeste."]}]}
@@ -627,13 +802,13 @@ mod tests {
         let curated = curated(&format!(
             "coche\t{long}\nplaneta\t-\ntuya\tDe ti\nlindar\tEstar contiguo\n"
         ));
-        let words = wanted(&[
+        let words = &[
             ("coche", "noun"),
             ("planeta", "noun"),
             ("tuya", "noun"),
             ("casa", "noun"),
-        ]);
-        let found = spanish_definitions(dump.as_bytes(), &words, &curated);
+        ];
+        let found = reviewed(dump, words, &curated);
         assert_eq!(found["coche"], long);
         // "-" takes the definition away, whatever the dump has
         assert!(!found.contains_key("planeta"));
@@ -643,7 +818,6 @@ mod tests {
         assert_eq!(found["casa"], "Edificación destinada a vivienda");
         // a row for a word that left the list is ignored, and counted
         assert_eq!(found.len(), 3);
-        assert_eq!(unused(&curated, &words), ["lindar"]);
     }
 
     #[test]
