@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 272" width="640" height="272" role="img" aria-labelledby="title desc">
+  <title id="title">New words wait while there is much to review</title>
+  <desc id="desc">In a normal session of 18 questions you get 3 new words while up to 35 words are waiting for review, 2 while 36 to 53 wait, 1 while 54 to 89 wait, and none from 90 on.</desc>
+  <!-- Has its own background, so it reads the same on a light or a dark page. -->
+  <style>
+    text { font-family: Nunito, ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; fill: #c3bbe6; }
+    .t { font-size: 17px; font-weight: 800; fill: #f4f1ff; }
+    .h { font-size: 19px; font-weight: 800; fill: #f4f1ff; }
+    .b { font-weight: 700; fill: #f4f1ff; }
+    .tag { font-size: 13px; font-weight: 800; fill: #120c30; text-anchor: middle; }
+    .m { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .s { font-size: 13px; }
+    .box { fill: #221760; }
+    .fsrs { fill: #2f9fe0; }
+    .tilde { fill: #d98a1c; }
+    .you { fill: #a78bfa; }
+    .line { fill: none; stroke: #c3bbe6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="640" height="272" rx="16" fill="#171040"/>
+  <text class="h" x="16" y="30">New words in a normal session of 18 questions</text>
+  <text class="b" x="16" y="146">Words</text><text class="b" x="16" y="166">waiting</text>
+  <text class="b" x="16" y="226">New words</text><text class="b" x="16" y="246">you get</text>
+  <rect x="153" y="163" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="156" y="157" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="153" y="151" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="156" y="145" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="153" y="139" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <text class="m" x="179" y="188">0 to 35</text>
+  <rect x="122" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="162" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="202" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="281" y="163" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="284" y="157" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="281" y="151" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="284" y="145" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="281" y="139" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="284" y="133" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="281" y="127" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="284" y="121" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <text class="m" x="307" y="188">36 to 53</text>
+  <rect x="250" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="290" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="330" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="409" y="163" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="157" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="151" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="145" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="139" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="133" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="127" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="121" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="115" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="109" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="103" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="412" y="97" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="409" y="91" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <text class="m" x="435" y="188">54 to 89</text>
+  <rect x="378" y="212" width="34" height="40" rx="8" class="tilde"/>
+  <rect x="418" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="458" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="537" y="163" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="157" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="151" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="145" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="139" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="133" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="127" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="121" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="115" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="109" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="103" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="97" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="91" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="85" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="79" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="73" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="67" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="61" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="537" y="55" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <rect x="540" y="49" width="50" height="4" rx="2" fill="#a78bfa"/>
+  <text class="m" x="563" y="188">90 or more</text>
+  <rect x="506" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="546" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <rect x="586" y="212" width="34" height="40" rx="8" fill="none" stroke="#55489c" stroke-width="1.5" stroke-dasharray="4 4"/>
+</svg>

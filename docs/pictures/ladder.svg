@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 342" width="640" height="342" role="img" aria-labelledby="title desc">
+  <title id="title">Questions get harder as a word sticks</title>
+  <desc id="desc">Four steps. A new word: read it and pick its meaning. A day later: hear it, find it, put it in a gap. Once it should last 4 days: write it and build sentences with it. Once it should last 10 days: say it aloud in a sentence. On the first two steps you always pick the answer from a few, on the third 40 times in 100, on the last 15 times in 100. A miss takes the word back down.</desc>
+  <!-- Has its own background, so it reads the same on a light or a dark page. -->
+  <style>
+    text { font-family: Nunito, ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; fill: #c3bbe6; }
+    .t { font-size: 17px; font-weight: 800; fill: #f4f1ff; }
+    .h { font-size: 19px; font-weight: 800; fill: #f4f1ff; }
+    .b { font-weight: 700; fill: #f4f1ff; }
+    .tag { font-size: 13px; font-weight: 800; fill: #120c30; text-anchor: middle; }
+    .m { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .s { font-size: 13px; }
+    .box { fill: #221760; }
+    .fsrs { fill: #2f9fe0; }
+    .tilde { fill: #d98a1c; }
+    .you { fill: #a78bfa; }
+    .line { fill: none; stroke: #c3bbe6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="640" height="342" rx="16" fill="#171040"/>
+  <text class="h" x="16" y="32">Each word climbs by itself</text>
+  <text x="16" y="55">and a miss takes it back down</text>
+  <rect class="box" x="16" y="138" width="146" height="158" rx="12"/><rect class="tilde" x="16" y="138" width="146" height="5" rx="2.5"/>
+  <text class="t" x="28" y="170">New</text>
+  <text x="28" y="196">Read it and pick</text>
+  <text x="28" y="216">its meaning</text>
+  <text class="s b" x="28" y="262">all</text>
+  <rect x="28" y="272" width="122" height="10" rx="3" fill="#a78bfa"/>
+  <rect class="box" x="170" y="102" width="146" height="194" rx="12"/><rect class="tilde" x="170" y="102" width="146" height="5" rx="2.5"/>
+  <text class="t" x="182" y="134">A day later</text>
+  <text x="182" y="160">Hear it, find it,</text>
+  <text x="182" y="180">put it in a gap</text>
+  <text class="s b" x="182" y="262">all</text>
+  <rect x="182" y="272" width="122" height="10" rx="3" fill="#a78bfa"/>
+  <rect class="box" x="324" y="66" width="146" height="230" rx="12"/><rect class="tilde" x="324" y="66" width="146" height="5" rx="2.5"/>
+  <text class="t" x="336" y="98">Lasts 4 days</text>
+  <text x="336" y="124">Write it, build</text>
+  <text x="336" y="144">sentences with it</text>
+  <text class="s b" x="336" y="262">40 in 100</text>
+  <rect x="336" y="272" width="48" height="10" rx="3" fill="#a78bfa"/><rect class="tilde" x="386" y="272" width="72" height="10" rx="3"/>
+  <rect class="box" x="478" y="30" width="146" height="266" rx="12"/><rect class="tilde" x="478" y="30" width="146" height="5" rx="2.5"/>
+  <text class="t" x="490" y="62">Lasts 10 days</text>
+  <text x="490" y="88">Say it aloud</text>
+  <text x="490" y="108">in a sentence</text>
+  <text class="s b" x="490" y="262">15 in 100</text>
+  <rect x="490" y="272" width="17" height="10" rx="3" fill="#a78bfa"/><rect class="tilde" x="509" y="272" width="103" height="10" rx="3"/>
+  <rect x="16" y="314" width="12" height="12" rx="3" fill="#a78bfa"/><text x="34" y="325">pick the answer from a few</text>
+  <rect class="tilde" x="250" y="314" width="12" height="12" rx="3"/><text x="268" y="325">come up with it yourself</text>
+</svg>

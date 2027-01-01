@@ -29,5 +29,7 @@ habits. So ask of every change:
 - Known problems have a test already, marked with their number (`LOOK-03`,
   `PLAY-03`): `grep -rn "PLAY-03" crates tests`. When you mend one, take the
   mark away and keep the test. Never make a test easier to get it to pass.
+- A document that has gone stale, or was only needed once, moves to
+  `docs/archive/` (its README says how). So does a part of one.
 - Run `scripts/check.sh` before you push, with `--server` if the server or
   `deploy/` changed.
