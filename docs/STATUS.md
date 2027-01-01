@@ -284,7 +284,8 @@ are as they are.
   memory fades, worked out from many other learners, and can work out the
   player's own from `reviews`. That takes several hundred reviews to be worth
   anything, so it was put off until there are that many (the player's choice,
-  2026-12-30). Nothing needs saving for it that isn't saved already. It needs
+  2026-12-30). Every answer is saved for it. "Ya me la sé" and "Reiniciar" aren't, and
+  the words they were used on will have to be left out. It needs
   days counted as `day.rs` does.
 - **What the player typed in goes before frequency.** Somebody said it to
   them, so they have a use for it, and they may hear it again tomorrow. It
@@ -342,6 +343,23 @@ are as they are.
   newest backup is the one made before a restore or a reset, a damaged
   progress file is set aside and the player starts fresh and is told to
   restore by hand. Recovering would undo what they had just chosen.
+- **A backup folder that two computers share holds two progresses, and they
+  are never put together.** Each computer deletes and recovers only its own
+  backups; restoring the other's is a choice, in Ajustes, and replaces what
+  is here. Putting the two together would mean deciding, for each word, which
+  of two histories is true.
+- **Backups from before January 2027 in a chosen folder are left alone.** They
+  don't say which computer made them, so nothing tidies them up either. They
+  are zips of a few hundred KB, and can be deleted by hand.
+- **When the chosen backup folder can't be reached, Tilde doesn't wait or ask:**
+  the backup goes to its own folder and Ajustes says so. It doesn't make the
+  folder anew, because that is how backups end up in the empty place where a
+  drive should be.
+- **Answers that can't be sent wait as long as it takes, and nobody is stopped
+  from playing.** The price is one case where an answer is lost: Tilde
+  restarts, by an update for example, before it arrives. The session is only
+  in its memory, and an answer means nothing without the question. The screen
+  says how many were lost.
 - **Mostly-capitals subtitle lines are dropped** as captions and signs.
 - **Not built:** a floating always-on-top window for Modo secundario; a
   Windows CI job (Windows is not a target yet); deleting, searching or

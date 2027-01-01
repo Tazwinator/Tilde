@@ -144,7 +144,8 @@ If the machine goes off in the middle of that, the next update looks at how
 Tilde is, and puts the old version and the copy back if it has to.
 
 An update cuts off a session that is being played. What was already
-answered is saved, and the page says what happened. A page that was open
+answered is saved. The session ends there, and the page says so, and whether
+the last answer got lost. A page that was open
 meanwhile, on a computer or a phone, loads the new version by itself the
 next time you go to another page in it or start a session.
 
@@ -206,7 +207,7 @@ look in `/usr/local/sbin` and says "command not found" to the bare name.
 | An update failed, and Tilde still runs | 2, silent |
 | An update failed, or there was nothing new, and Tilde doesn't run | 4, loud |
 | An update brought a new version, with the titles of what was merged; or updates work again after failing | 2, silent |
-| The progress file was damaged at a start, and whether a backup took its place | 3, normal |
+| The progress file was damaged or gone at a start, and whether a backup took its place | 3, normal |
 | The automatic backup after a session failed | 3, normal |
 
 - An update that fails is told once for each version and each reason, not
@@ -217,7 +218,8 @@ look in `/usr/local/sbin` and says "command not found" to the bare name.
   looking at what it says.
 - If one of the three settings is missing, nothing is sent. If a message
   can't be sent, the log says so (`journalctl -u tilde -u tilde-update`) and
-  everything else goes on.
+  everything else goes on. The last two are then tried again, later and
+  later, until one arrives; what an update had to say is not.
 - There are no reminders to practise, and there won't be: no streaks, goals
   or guilt.
 - Tilde's own messages, the last two, need an `http://` address: it is built
@@ -242,7 +244,8 @@ Kroko, and doesn't say what it understood of you.
 ## Your progress
 
 It is all in `/var/lib/tilde` (the volume, with Docker): `tilde_user.db`, and `backups/` with an automatic
-backup after every session (the newest 10). In Ajustes, "Exportar ahora"
+backup after every session and story. The newest 10 stay, one of each of the
+last 7 days, and one of each of the last 8 weeks. In Ajustes, "Exportar ahora"
 downloads a backup, every listed one has a "Descargar" link, and "Restaurar
 desde archivo…" uploads one. A backup from the desktop app restores here and
 the other way round.
@@ -254,8 +257,19 @@ that. To go back to one, stop Tilde, put the `user.db` in that zip in place of
 `chown tilde: /var/lib/tilde/tilde_user.db`, or Tilde can't save anything in
 it. What was played since the update is lost.
 
+If the progress file is damaged or gone when Tilde starts, the newest backup
+takes its place, and the first screen says so. The damaged file stays beside
+it, as `tilde_user.db.damaged-…`. Two small files go with the progress:
+`device.json` (which server this is, for the names of the backups) and, until
+you have read what it says, `notice.json`.
+
 That is one disk. Let Proxmox back the whole container up (Datacenter,
-Backup), or export a backup now and then.
+Backup), or export a backup now and then. To have the backups themselves on
+another disk, mount that disk at `/var/lib/tilde/backups` and give it to
+Tilde (`chown tilde: /var/lib/tilde/backups`). With Docker, add
+`-v /somewhere/else:/data/backups`; the folder has to belong to user 1000.
+If that disk isn't there one day, the mount point is: then Tilde can't
+tell, and writes into it.
 
 One data directory is used by one Tilde at a time: a second server on the
 same one refuses to start.
@@ -309,7 +323,7 @@ In `/etc/tilde.env`, one `NAME=value` on each line, and then
 | `TILDE_PASSWORD` | asked for | not set | What the browser asks for. Without it, anyone who can reach the port plays as you |
 | `TILDE_ADDR` | `0.0.0.0:8080` | `0.0.0.0:8080` | Where it listens: an address or a host name, and a port. `localhost:8080` is for this machine only |
 | `TZ` | the container's | UTC | When a new day starts for reviews and statistics (04:00 there), and the times on backups |
-| `TILDE_DATA_DIR` | `/var/lib/tilde` | `/data` | Progress, backups and the speech cache |
+| `TILDE_DATA_DIR` | always `/var/lib/tilde`: [mount another disk there](#if-somebody-finds-a-way-in), if you want one. Set to anything else, updates refuse to go on | `/data` | Progress, backups and the speech cache |
 | `TILDE_CONTENT_DB` | `/opt/tilde/current/content.db` | `/opt/tilde/content.db` | The word database |
 | `TILDE_WEB_DIR` | `/opt/tilde/current/web` | `/opt/tilde/web` | The built screens |
 | `TILDE_TTS_DIR` | `/opt/tilde/tts` | `/opt/tilde/tts` | Piper and its voice, and in `hearing/` the speech recogniser |
