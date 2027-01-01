@@ -37,45 +37,127 @@ use base64::Engine;
 use ntfy::Ntfy;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::time::{Duration, Instant};
 use tilde_app::content::ContentDb;
-use tilde_app::{backup, hearing, tts, AppState};
+use tilde_app::{backup, hearing, recovery, tts, AppState};
 use tilde_core::types::{PieceLine, PlacementAnswer, RoundResult, SessionKind, Settings, TopicShare, UndoReason};
 use tower_http::services::{ServeDir, ServeFile};
 
 /// What the request handlers share.
 struct Server {
     app: AppState,
-    /// Sessions in progress are in memory, so a restart (an update, say)
-    /// forgets them. Ids start here, above any that an earlier run gave out,
-    /// which is how a session cut off by the restart is told apart.
-    first_session: i64,
     version: String,
-    phone: Option<Ntfy>,
-    /// The latest automatic backup failed, and the phone knows.
-    backup_failing: AtomicBool,
+    answered: Answered,
+    /// Since when the health check has found the progress in use, each time
+    /// it looked.
+    busy: Mutex<Option<Instant>>,
 }
 
 impl Server {
-    fn new(app: AppState, version: String, phone: Option<Ntfy>) -> Server {
-        let first_session = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |t| t.as_millis() as i64);
-        app.next_session.store(first_session, Ordering::SeqCst);
-        Server { app, first_session, version, phone, backup_failing: AtomicBool::new(false) }
+    fn new(app: AppState, version: String) -> Server {
+        Server { app, version, answered: Answered::default(), busy: Mutex::new(None) }
+    }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The last answers given, each under the name the page gave its question.
+///
+/// A page that hears nothing back can't know whether the question or the
+/// answer was lost. When it asks again, it does so under the same name, and
+/// what it asked for isn't done twice: a story read once isn't counted twice.
+#[derive(Default)]
+struct Answered(Mutex<VecDeque<(String, Arc<OnceLock<Outcome>>)>>);
+
+/// What a command gave; nothing if there is no such command.
+type Outcome = Option<Result<Value, String>>;
+
+impl Answered {
+    /// One player doesn't get far while an answer is on its way.
+    const MANY: usize = 32;
+
+    /// Does `work` unless it was done under that name. If it is being done
+    /// at this moment, waits for that.
+    fn once(&self, name: Option<String>, work: impl FnOnce() -> Outcome) -> Outcome {
+        let Some(name) = name else {
+            return work();
+        };
+        let answer = {
+            let mut known = locked(&self.0);
+            match known.iter().find(|(known, _)| *known == name) {
+                Some((_, answer)) => Arc::clone(answer),
+                None => {
+                    let answer = Arc::<OnceLock<Outcome>>::default();
+                    known.push_back((name, Arc::clone(&answer)));
+                    if known.len() > Self::MANY {
+                        known.pop_front();
+                    }
+                    answer
+                }
+            }
+        };
+        answer.get_or_init(work).clone()
+    }
+}
+
+/// The header with the name of a question.
+const ONCE: &str = "idempotency-key";
+
+/// What the player's phone still has to be told, and when to try again: it
+/// goes wrong when the power has been gone, and then the network or ntfy may
+/// take longer to come back than Tilde does.
+struct Messages {
+    phone: Ntfy,
+    /// The automatic backups have stopped working, and the phone knows. Said
+    /// once, and not again until one has worked.
+    backup_failing: bool,
+    next: Instant,
+    pause: Duration,
+}
+
+impl Messages {
+    const LOOK_EVERY: Duration = Duration::from_secs(5);
+    const LONGEST_PAUSE: Duration = Duration::from_secs(3600);
+
+    fn new(phone: Ntfy) -> Messages {
+        Messages { phone, backup_failing: false, next: Instant::now(), pause: Self::LOOK_EVERY }
     }
 
-    /// Tells the phone that the automatic backups have stopped working: once,
-    /// and not again until one has worked.
-    fn watch_backups(&self) {
-        let problem = self.app.backup_error.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
-        let known = self.backup_failing.swap(problem.is_some(), Ordering::SeqCst);
-        if let (Some(phone), Some(problem), false) = (&self.phone, problem, known) {
-            phone.send_soon(ntfy::backup_failed(&problem.message));
+    /// Sends what there is to say. If it isn't taken, waits twice as long
+    /// before the next try each time.
+    fn look(&mut self, app: &AppState) {
+        if Instant::now() < self.next {
+            return;
         }
+        match self.tell(app) {
+            Ok(()) => self.pause = Self::LOOK_EVERY,
+            Err(e) => {
+                eprintln!("A message didn't reach ntfy: {e}");
+                self.next = Instant::now() + self.pause;
+                self.pause = (self.pause * 2).min(Self::LONGEST_PAUSE);
+            }
+        }
+    }
+
+    fn tell(&mut self, app: &AppState) -> Result<(), String> {
+        if let Some(notice) = recovery::to_phone(&app.app_dir) {
+            self.phone.send(&ntfy::progress_replaced(&notice))?;
+            recovery::phoned(&app.app_dir);
+        }
+        // one that went into Tilde's own folder is a backup all the same
+        let problem = app.keeper.problem().filter(|problem| !problem.elsewhere);
+        if let (Some(problem), false) = (&problem, self.backup_failing) {
+            self.phone.send(&ntfy::backup_failed(&problem.message))?;
+        }
+        self.backup_failing = problem.is_some();
+        Ok(())
     }
 }
 
@@ -108,6 +190,12 @@ impl<T: serde::Serialize> Reply for Fallible<T> {
 /// are `None` when they are `Option`s, as with Tauri.
 macro_rules! commands {
     ($( $name:ident ( $( $arg:ident : $ty:ty ),* ) $wrap:ident ),* $(,)?) => {
+        /// The ones that can fail are the ones that save something: see
+        /// `Answered`. What the others give is asked for anew, and may be big.
+        fn saves(cmd: &str) -> bool {
+            $( (cmd == stringify!($name) && stringify!($wrap) == "Fallible") )||*
+        }
+
         /// `None` for a command that doesn't exist.
         fn dispatch(state: &AppState, cmd: &str, args: Value) -> Option<Result<Value, String>> {
             match cmd {
@@ -134,7 +222,7 @@ commands! {
     session_start(kind: SessionKind, can_record: Option<bool>) Plain,
     round_submit(session_id: i64, round_id: i64, result: RoundResult) Fallible,
     round_undo(session_id: i64, round_id: i64, reason: Option<UndoReason>) Fallible,
-    session_finish(session_id: i64) Plain,
+    session_finish(session_id: i64) Fallible,
     progress_get() Plain,
     progress_words() Plain,
     gifts_list() Plain,
@@ -196,9 +284,11 @@ commands! {
     badges_list() Plain,
     backup_folder() Plain,
     backup_export() Fallible,
-    backup_import(bytes: Vec<u8>) Fallible,
+    backup_import(data: String) Fallible,
     backup_restore(path: String) Fallible,
     progress_reset() Fallible,
+    notice_get() Plain,
+    notice_seen() Fallible,
 }
 // Not here on purpose: `backup_folder_set`. The backup folder is a path on
 // the server, which a browser can't pick; mount a volume over the default
@@ -211,28 +301,14 @@ fn error(status: StatusCode, message: impl Into<String>) -> Response {
 /// Why a command can't be let through as it came, if it can't.
 fn refuse(server: &Server, cmd: &str, args: &Value) -> Option<String> {
     match cmd {
-        // The app itself takes an unknown session for a finished one and
-        // ignores the answer without a word. Here it would go on for the rest
-        // of a session that an update cut off.
-        "round_submit" | "round_undo" | "session_finish" => (args["sessionId"].as_i64()? < server.first_session).then(|| {
-            "Tilde se ha reiniciado y esta sesión se ha cortado. Lo que ya habías respondido está guardado; empieza otra sesión."
-                .into()
-        }),
         // On the desktop the path is the player's own; here it is anybody's
         // who can reach the port, so only what the screens list.
-        "backup_restore" => match args["path"].as_str().and_then(|path| listed_backup(&server.app, Path::new(path))) {
+        "backup_restore" => match args["path"].as_str().and_then(|path| backup::listed(&server.app.app_dir, Path::new(path))) {
             Some(_) => None,
             None => Some("No existe esa copia.".into()),
         },
         _ => None,
     }
-}
-
-/// `path`, if it is a file directly inside the backup folder.
-fn listed_backup(app: &AppState, path: &Path) -> Option<PathBuf> {
-    let folder = backup::folder(&app.app_dir).canonicalize().ok()?;
-    let file = path.canonicalize().ok()?;
-    (file.parent() == Some(folder.as_path()) && file.is_file()).then_some(file)
 }
 
 async fn command(
@@ -262,14 +338,11 @@ async fn command(
         }
     };
     let args = Value::Object(args);
+    let name = headers.get(ONCE).and_then(|v| v.to_str().ok()).filter(|_| saves(&cmd)).map(|name| format!("{cmd} {name}"));
     // Every command blocks (SQLite, speech, zip files): off the async threads.
     let answer = tokio::task::spawn_blocking(move || match refuse(&server, &cmd, &args) {
         Some(why) => Some(Err(why)),
-        None => {
-            let answer = dispatch(&server.app, &cmd, args);
-            server.watch_backups();
-            answer
-        }
+        None => server.answered.once(name, || dispatch(&server.app, &cmd, args)),
     })
     .await;
     match answer {
@@ -287,10 +360,10 @@ struct DownloadQuery {
     path: String,
 }
 
-/// A backup from the backup folder, as a download: what "show in folder" is
-/// on the desktop. Only files directly inside that folder.
+/// A backup as a download: what "show in folder" is on the desktop. Only those
+/// that Settings lists.
 async fn backup_download(State(server): State<Arc<Server>>, Query(q): Query<DownloadQuery>) -> Response {
-    let Some(file) = listed_backup(&server.app, Path::new(&q.path)) else {
+    let Some(file) = backup::listed(&server.app.app_dir, Path::new(&q.path)) else {
         return error(StatusCode::NOT_FOUND, "No existe esa copia.");
     };
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "tilde-backup.zip".into());
@@ -313,12 +386,21 @@ async fn backup_download(State(server): State<Arc<Server>>, Query(q): Query<Down
 async fn healthz(State(server): State<Arc<Server>>) -> Response {
     let version = server.version.clone();
     let well = tokio::task::spawn_blocking(move || {
-        let user = server.app.user.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        tilde_app::db::schema_version(&user)
+        // A restore or a big import has the progress to itself for a while,
+        // and that is no illness: to take the server down then is. It is one
+        // if it goes on and on.
+        const LONG: Duration = Duration::from_secs(300);
+        let user = match server.app.user.try_lock() {
+            Ok(user) => user,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return locked(&server.busy).get_or_insert_with(Instant::now).elapsed() < LONG,
+        };
+        *locked(&server.busy) = None;
+        tilde_app::db::works(&user).map_err(|e| eprintln!("The progress database doesn't work: {e}")).is_ok()
     })
     .await;
     match well {
-        Ok(Ok(_)) => Json(serde_json::json!({ "ok": true, "version": version })).into_response(),
+        Ok(true) => Json(serde_json::json!({ "ok": true, "version": version })).into_response(),
         _ => error(StatusCode::SERVICE_UNAVAILABLE, "The progress database does not answer."),
     }
 }
@@ -412,19 +494,18 @@ fn fail(message: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
-fn open_state(app_dir: &Path, content_db: &Path, phone: Option<&Ntfy>) -> AppState {
+fn open_state(app_dir: &Path, content_db: &Path) -> AppState {
     let content = ContentDb::open(content_db)
         .unwrap_or_else(|e| fail(format!("Cannot open the word database at {}: {e}", content_db.display())));
-    let opened = tilde_app::open_progress(app_dir).unwrap_or_else(|e| fail(format!("Cannot open the progress database: {e}")));
-    if let Some(aside) = &opened.set_aside {
-        eprintln!("{}", tilde_app::set_aside_message(aside, opened.recovered.as_ref()));
-        if let Some(phone) = phone {
-            let when = opened.recovered.as_ref().map(tilde_app::backup_time);
-            phone.send_soon(ntfy::progress_damaged(when.as_deref()));
+    let progress = tilde_app::open_progress(app_dir).unwrap_or_else(|e| fail(format!("Cannot open the progress database: {e}")));
+    if let Some(notice) = recovery::notice(app_dir) {
+        eprintln!("{}", ntfy::progress_replaced(&notice).english);
+        if let Some(aside) = notice.aside {
+            eprintln!("The damaged file is {aside}.");
         }
     }
     let tts = tts::Tts::discover(app_dir);
-    let mut app = AppState::new(content, opened.conn, tts, app_dir.to_path_buf());
+    let mut app = AppState::new(content, progress, tts, app_dir.to_path_buf());
     app.hearing = hearing::Hearing::discover(app_dir, std::env::current_exe().ok());
     app
 }
@@ -433,7 +514,7 @@ fn router(server: Arc<Server>, web_dir: &Path, password: Option<String>) -> Rout
     let mut app = Router::new()
         .route("/api/backup_download", get(backup_download))
         .route("/api/{cmd}", post(command))
-        // A restore carries a whole backup as JSON numbers.
+        // A restore carries a whole backup.
         .layer(DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(Arc::clone(&server))
         .merge(screens(web_dir));
@@ -530,16 +611,18 @@ async fn main() {
         fail(format!("No built UI in {} (run `npm run build`, or set TILDE_WEB_DIR).", web_dir.display()));
     }
 
-    let app = open_state(&app_dir, &content_db, phone.as_ref());
-    let server = Arc::new(Server::new(app, version, phone));
+    let server = Arc::new(Server::new(open_state(&app_dir, &content_db), version));
     server.app.warm_up();
     {
-        // What a killed run left half-written, as the desktop app does.
-        let app_dir = app_dir.clone();
-        std::thread::spawn(move || {
-            if let Some(hour_ago) = SystemTime::now().checked_sub(Duration::from_secs(3600)) {
-                backup::sweep_stale(&app_dir, &tts::cache_dir(&app_dir), &backup::folder(&app_dir), hour_ago);
-            }
+        let server = Arc::clone(&server);
+        std::thread::spawn(move || server.app.tidy_up());
+    }
+    if let Some(phone) = phone {
+        let server = Arc::clone(&server);
+        let mut messages = Messages::new(phone);
+        std::thread::spawn(move || loop {
+            messages.look(&server.app);
+            std::thread::sleep(Messages::LOOK_EVERY);
         });
     }
 
@@ -547,7 +630,7 @@ async fn main() {
         eprintln!("TILDE_PASSWORD is not set: anyone who can reach {addr} can use this Tilde.");
     }
     let version = server.version.clone();
-    let app = router(server, &web_dir, password);
+    let app = router(Arc::clone(&server), &web_dir, password);
 
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
@@ -557,6 +640,7 @@ async fn main() {
         .with_graceful_shutdown(shutdown())
         .await
         .unwrap_or_else(|e| fail(e));
+    server.app.close();
 }
 
 #[cfg(test)]

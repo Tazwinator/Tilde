@@ -321,8 +321,7 @@ fn a_lesson_about_a_tense_opens_it() {
         let lesson: &'static Lesson = Box::leak(Box::new(grammar::parse("perfecto", text).unwrap()));
         let practise = |right: bool| {
             let state = app.state();
-            let generated = session::lesson(&state.content.lock().unwrap(), &state.user.lock().unwrap(), &state.tts, lesson);
-            let start = begin(state, SessionKind::Quick, None, Some(lesson), generated);
+            let start = begin(state, SessionKind::Quick, None, Some(lesson), |conn, content| session::lesson(content, conn, &state.tts, lesson));
             play(app, &start, |_| right).lesson.unwrap().opened
         };
         let open = |key: &str| tenses_list(app.state()).tenses.iter().any(|t| t.key == key && t.open);

@@ -6,7 +6,10 @@
 //! `deploy/tilde-update` sends its own with curl, because it has to be able
 //! to say that this program doesn't start.
 
+use jiff::tz::TimeZone;
 use std::time::Duration;
+use tilde_app::day;
+use tilde_core::types::Notice;
 
 /// All of it together: connecting, sending and the answer.
 const LIMIT: Duration = Duration::from_secs(10);
@@ -63,39 +66,38 @@ impl Ntfy {
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
-
-    /// Sends it from a thread of its own. Nobody waits for it, and if it
-    /// doesn't arrive the log says so and nothing else happens.
-    pub fn send_soon(&self, message: Message) {
-        let ntfy = self.clone();
-        let sending = std::thread::Builder::new().name("ntfy".into()).spawn(move || {
-            if let Err(e) = ntfy.send(&message) {
-                eprintln!("The message \"{}\" didn't reach ntfy: {e}", message.title);
-            }
-        });
-        if let Err(e) = sending {
-            eprintln!("No message to ntfy: {e}");
-        }
-    }
 }
 
-/// The progress file was damaged when Tilde started. `recovered` is when the
-/// backup that took its place was made.
-pub fn progress_damaged(recovered: Option<&str>) -> Message {
-    let (spanish, english) = match recovered {
-        Some(when) => (
-            format!("Hemos recuperado tu copia de seguridad del {when}. Lo que jugaste después no está en la copia."),
-            format!("Your progress file was damaged. Tilde has put back your backup from {when}. What you played after that isn't in it."),
+/// The progress file was damaged or gone when Tilde started, and what there
+/// is in its place. The screens say the same (`RecoveryNotice.svelte`).
+pub fn progress_replaced(notice: &Notice) -> Message {
+    let damaged = notice.what == "damaged";
+    let found = if damaged { "Your progress file was damaged" } else { "Your progress file was gone" };
+    let (spanish, english) = match notice.recovered {
+        Some(at) => {
+            let at = day::clock(at, &TimeZone::system());
+            (
+                format!("Hemos recuperado tu copia de seguridad del {}. Lo que jugaste después no está en la copia.", at.strftime("%d/%m/%Y %H:%M")),
+                format!("{found}. Tilde has put back your backup from {}. What you played after that isn't in it.", at.strftime("%-d %B %Y, %H:%M")),
+            )
+        }
+        None if notice.others => (
+            "Empiezas con un progreso nuevo. Para recuperar el anterior, restaura una copia en Ajustes → Copias de seguridad.".into(),
+            format!("{found}, so you have a fresh one. To get the old one back, restore a backup in Ajustes → Copias de seguridad."),
         ),
         None => (
-            "Empiezas con un progreso nuevo. Para recuperar el anterior, restaura una copia en Ajustes → Copias de seguridad.".into(),
-            "Your progress file was damaged, so you have a fresh one. To get the old one back, restore a backup in Ajustes → Copias de seguridad.".into(),
+            "Empiezas con un progreso nuevo, porque no hay ninguna copia de seguridad.".into(),
+            format!("{found}, and there is no backup, so you have a fresh one."),
         ),
     };
-    Message {
-        title: "Tu progreso estaba dañado",
-        spanish: format!("{spanish} No hemos borrado nada."),
-        english: format!("{english} Nothing was deleted."),
+    if damaged {
+        Message {
+            title: "Tu progreso estaba dañado",
+            spanish: format!("{spanish} No hemos borrado nada."),
+            english: format!("{english} Nothing was deleted."),
+        }
+    } else {
+        Message { title: "Tu progreso no estaba en su sitio", spanish, english }
     }
 }
 

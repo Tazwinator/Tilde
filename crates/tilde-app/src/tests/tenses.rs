@@ -98,9 +98,14 @@ fn a_tense_is_opened_and_closed_at_will() {
         // if it can't be saved, the player is told
         sql(app, "CREATE TEMP TRIGGER no_finished BEFORE INSERT ON main.finished BEGIN SELECT RAISE(ABORT, 'disk on fire'); END;");
         assert!(tense_open(state, "futuro".into(), true).is_err());
-        assert!(!check(app, "futuro", &[true; 5]));
+        let start = tense_check_start(state, "futuro".into()).unwrap();
+        (0..5).for_each(|i| drop(answer(app, &start, i, true)));
+        assert!(super::super::session_finish(state, start.session_id).is_err());
+        assert_eq!(open_now(app), ["presente"]);
+        // and the check isn't lost: it can be finished again
         sql(app, "DROP TRIGGER no_finished");
-        assert!(check(app, "futuro", &[true; 5]));
+        assert!(session_finish(state, start.session_id).tense_check.unwrap().passed);
+        assert_eq!(open_now(app), ["presente", "futuro"]);
     });
 }
 

@@ -7,23 +7,21 @@ use http_body_util::BodyExt;
 use std::future::IntoFuture;
 use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
+use tilde_core::types::Notice;
 use tower::ServiceExt;
 
 /// A data directory, a built UI with one piece in it, and a server on them.
 struct Site {
     dir: PathBuf,
+    server: Arc<Server>,
     app: Router,
 }
 
 const CONTENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db");
 
 fn site(password: Option<&str>) -> Site {
-    site_with(password, None)
-}
-
-fn site_with(password: Option<&str>, phone: Option<Ntfy>) -> Site {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let n = NEXT.fetch_add(1, Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("tilde_server_test_{}_{n}", std::process::id()));
@@ -36,10 +34,14 @@ fn site_with(password: Option<&str>, phone: Option<Ntfy>) -> Site {
     std::fs::write(dir.join("web/icons/192.png"), "an icon").unwrap();
     std::fs::write(dir.join("web/manifest.webmanifest"), "{}").unwrap();
     std::fs::create_dir_all(dir.join("data")).unwrap();
-    let state = open_state(&dir.join("data"), Path::new(CONTENT), phone.as_ref());
-    let server = Server::new(state, "abc123".into(), phone);
-    let app = router(Arc::new(server), &dir.join("web"), password.map(str::to_owned));
-    Site { dir, app }
+    started(dir, password)
+}
+
+/// A server over what there is in that directory: at first nothing.
+fn started(dir: PathBuf, password: Option<&str>) -> Site {
+    let server = Arc::new(Server::new(open_state(&dir.join("data"), Path::new(CONTENT)), "abc123".into()));
+    let app = router(Arc::clone(&server), &dir.join("web"), password.map(str::to_owned));
+    Site { dir, server, app }
 }
 
 struct Answer {
@@ -74,12 +76,18 @@ impl Site {
         let request = HttpRequest::post(format!("/api/{cmd}")).header(header::CONTENT_TYPE, "application/json");
         self.ask(request.body(Body::from(args.to_string())).unwrap()).await
     }
+
+    /// The same, under a name.
+    async fn call_as(&self, name: &str, cmd: &str, args: Value) -> Answer {
+        let request = HttpRequest::post(format!("/api/{cmd}")).header(header::CONTENT_TYPE, "application/json").header(ONCE, name);
+        self.ask(request.body(Body::from(args.to_string())).unwrap()).await
+    }
 }
 
 #[test]
 fn every_command_the_screens_call_is_answered() {
     let site = site(None);
-    let server = Server::new(open_state(&site.dir.join("data"), Path::new(CONTENT), None), String::new(), None);
+    let server = &site.server;
     let api = include_str!("../../../src/lib/api.ts");
     let called: std::collections::BTreeSet<&str> = api
         .split("return invoke<")
@@ -98,7 +106,7 @@ async fn commands_answer_as_they_do_on_the_desktop() {
     let hits = site.call("word_search", serde_json::json!({ "query": "hablar", "limit": 1 })).await;
     assert_eq!((hits.status, hits.json()[0]["lemma"].as_str()), (StatusCode::OK, Some("hablar")));
     // a command's own error is its message, as a string
-    let bad = site.call("backup_import", serde_json::json!({ "bytes": [1, 2, 3] })).await;
+    let bad = site.call("backup_import", serde_json::json!({ "data": "AQID" })).await;
     assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(bad.json().is_string());
     assert_eq!(site.call("no_such_command", serde_json::json!({})).await.status, StatusCode::NOT_FOUND);
@@ -222,21 +230,84 @@ async fn an_update_reaches_browsers() {
 
 #[tokio::test]
 async fn a_session_cut_off_by_a_restart_says_so() {
-    let site = site(None);
+    let before = site(None);
     let result = serde_json::json!({ "roundIndex": 0, "correct": true, "durationMs": 900, "quality": null, "missedWordIds": [] });
-    let start = site.call("session_start", serde_json::json!({ "kind": "quick" })).await.json();
-    let submit = |session: i64| serde_json::json!({ "sessionId": session, "roundId": start["rounds"][0]["id"], "result": result });
-    let id = start["sessionId"].as_i64().unwrap();
-    assert_eq!(site.call("round_submit", submit(id)).await.status, StatusCode::OK);
-    for args in [submit(id - 1), submit(1)] {
-        for cmd in ["round_submit", "round_undo"] {
-            let old = site.call(cmd, args.clone()).await;
-            assert_eq!(old.status, StatusCode::UNPROCESSABLE_ENTITY);
-            assert!(old.body.contains("se ha reiniciado"), "{}", old.body);
-        }
+    let start = before.call("session_start", serde_json::json!({ "kind": "quick" })).await.json();
+    let submit = serde_json::json!({ "sessionId": start["sessionId"], "roundId": start["rounds"][0]["id"], "result": result });
+    assert_eq!(before.call("round_submit", submit.clone()).await.status, StatusCode::OK);
+    before.server.app.close();
+
+    let after = started(before.dir.clone(), None);
+    // so that a number given out again would be found
+    after.call("session_start", serde_json::json!({ "kind": "quick" })).await;
+    for cmd in ["round_submit", "round_undo", "session_finish"] {
+        let old = after.call(cmd, submit.clone()).await;
+        assert_eq!(old.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(old.body.contains("Tilde se ha reiniciado"), "{cmd}: {}", old.body);
     }
-    let finish = site.call("session_finish", serde_json::json!({ "sessionId": 1 })).await;
-    assert_eq!(finish.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // what was answered before it is there, backed up, and counted once
+    let profile = after.call("profile_get", serde_json::json!({})).await.json();
+    assert_eq!(profile["sessionsTotal"], 1);
+    let folder = after.call("backup_folder", serde_json::json!({})).await.json();
+    assert_eq!(folder["backups"][0]["kind"], "auto");
+}
+
+/// A story read on a train: the answer to "I've read it" never arrives, and
+/// the page asks again. Or the first is still being worked on.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_asked_twice_under_one_name_is_done_once() {
+    let site = site(None);
+    let id = site.call("stories_list", serde_json::json!({})).await.json()[0]["id"].clone();
+    let read = serde_json::json!({ "id": id, "correct": 1, "durationMs": 60_000 });
+    let times = async || site.call("profile_get", serde_json::json!({})).await.json()["xp"].as_i64().unwrap();
+    let (one, two) = tokio::join!(
+        site.call_as("a", "story_finish", read.clone()),
+        site.call_as("a", "story_finish", read.clone()),
+    );
+    assert_eq!((one.status, &one.body), (StatusCode::OK, &two.body));
+    let xp = times().await;
+    assert_eq!(xp, one.json()["xp"].as_i64().unwrap(), "it was counted twice");
+    // read again another day, it counts again; and so it does for a page
+    // from before there were names
+    site.call_as("b", "story_finish", read.clone()).await;
+    site.call("story_finish", read).await;
+    assert_eq!(times().await, 3 * xp);
+    // a name is one question's: another that has the same is asked all the same
+    assert_eq!(site.call_as("a", "notice_seen", serde_json::json!({})).await.body, "null");
+    // not for what is only looked up, which would go stale
+    site.call_as("c", "profile_get", serde_json::json!({})).await;
+    assert!(locked(&site.server.answered.0).iter().all(|(name, _)| !name.contains("profile_get")));
+    for n in 0..100 {
+        site.call_as(&format!("n{n}"), "notice_seen", serde_json::json!({})).await;
+    }
+    assert_eq!(locked(&site.server.answered.0).len(), Answered::MANY);
+}
+
+/// A restore that takes a minute is no reason to take the server down.
+#[tokio::test]
+async fn a_server_that_is_busy_is_well_and_one_that_cannot_save_is_not() {
+    let site = site(None);
+    // something that has the progress to itself until it is told to stop
+    let (stop, stopped) = mpsc::channel::<()>();
+    let (started, has_it) = mpsc::channel();
+    let server = Arc::clone(&site.server);
+    let busy = std::thread::spawn(move || {
+        let _progress = server.app.user.lock().unwrap();
+        started.send(()).unwrap();
+        let _ = stopped.recv();
+    });
+    has_it.recv().unwrap();
+    assert_eq!(site.get("/healthz").await.status, StatusCode::OK);
+    // but not for ever
+    *site.server.busy.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(301));
+    assert_eq!(site.get("/healthz").await.status, StatusCode::SERVICE_UNAVAILABLE);
+    drop(stop);
+    busy.join().unwrap();
+
+    assert_eq!(site.get("/healthz").await.status, StatusCode::OK);
+    assert!(site.server.busy.lock().unwrap().is_none());
+    site.server.app.user.lock().unwrap().execute_batch("ALTER TABLE cards RENAME TO lost").unwrap();
+    assert_eq!(site.get("/healthz").await.status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[tokio::test]
@@ -252,10 +323,12 @@ async fn only_backups_in_the_folder_can_be_fetched_or_restored() {
     let outside = site.dir.join("elsewhere.zip");
     std::fs::copy(&path, &outside).unwrap();
     let folder = Path::new(&path).parent().unwrap();
+    std::fs::write(folder.join("notes.txt"), "not a backup").unwrap();
     for path in [
         outside.clone(),
         folder.join("../../elsewhere.zip"),
         folder.join("../tilde_user.db"),
+        folder.join("notes.txt"),
         folder.to_path_buf(),
         folder.join("missing.zip"),
     ] {
@@ -364,11 +437,17 @@ fn a_message_that_ntfy_refuses_says_why() {
     assert_eq!(message["title"], "Tilde llega a tu móvil");
 }
 
+/// One look at what there is to say, without the pause after a failure.
+fn look(messages: &mut Messages, app: &AppState) {
+    messages.next = Instant::now();
+    messages.look(app);
+}
+
 #[tokio::test]
-async fn damaged_progress_is_told_to_the_phone() {
-    let site = site(None);
-    let data = site.dir.join("data");
-    site.call("backup_export", serde_json::json!({})).await;
+async fn damaged_progress_is_told_to_the_phone_until_it_arrives() {
+    let first = site(None);
+    let data = first.dir.join("data");
+    first.call("backup_export", serde_json::json!({})).await;
     let damage = |backups: bool| {
         if !backups {
             std::fs::remove_dir_all(data.join("backups")).unwrap();
@@ -377,19 +456,65 @@ async fn damaged_progress_is_told_to_the_phone() {
             let _ = std::fs::remove_file(data.join(file));
         }
         std::fs::write(data.join("tilde_user.db"), "not a database at all").unwrap();
+        let state = open_state(&data, Path::new(CONTENT));
+        // ntfy isn't up yet, and then Tilde is started again
+        let (down, refused) = stand_in(Some(502));
+        let mut messages = Messages::new(down);
+        look(&mut messages, &state);
+        look(&mut messages, &state);
+        assert_eq!(refused.try_iter().count(), 2);
+        drop(state);
+        let state = open_state(&data, Path::new(CONTENT));
         let (phone, received) = stand_in(Some(200));
-        open_state(&data, Path::new(CONTENT), Some(&phone));
+        let mut messages = Messages::new(phone);
+        look(&mut messages, &state);
         let message = received.recv_timeout(SOON).unwrap().1;
         assert_eq!(message["title"], "Tu progreso estaba dañado");
-        // a start that finds nothing wrong says nothing
-        open_state(&data, Path::new(CONTENT), Some(&phone));
-        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+        // once it has arrived it is not said again, nor at the next start
+        look(&mut messages, &state);
+        look(&mut messages, &open_state(&data, Path::new(CONTENT)));
+        assert!(received.try_recv().is_err());
+        // and the screens say it too, until it has been read there
+        assert_eq!(tilde_app::notice_get(&state).unwrap().what, "damaged");
         message["message"].as_str().unwrap().to_owned()
     };
     let recovered = damage(true);
     assert!(recovered.contains("Hemos recuperado tu copia de seguridad del ") && recovered.contains("put back your backup"), "{recovered}");
     let fresh = damage(false);
     assert!(fresh.contains("Empiezas con un progreso nuevo") && fresh.contains("a fresh one"), "{fresh}");
+}
+
+#[test]
+fn a_message_says_what_happened_and_what_can_be_done() {
+    let told = |what: &str, recovered: Option<i64>, others: bool| {
+        let message = ntfy::progress_replaced(&Notice { what: what.into(), at: 0, aside: None, recovered, others });
+        (message.title, format!("{} {}", message.spanish, message.english))
+    };
+    let (title, text) = told("missing", Some(1_767_355_200), true);
+    assert!(!title.contains("dañado") && text.contains("2026") && !text.contains("deleted"), "{title}: {text}");
+    // the second of January and the first of February look alike in numbers
+    assert!(text.contains(" January 2026"), "{text}");
+    // nobody is sent to choose from a list with nothing in it
+    assert!(told("damaged", None, true).1.contains("Ajustes"));
+    assert!(!told("damaged", None, false).1.contains("Ajustes"));
+}
+
+#[test]
+fn a_message_that_does_not_arrive_waits_longer_each_time() {
+    let site = site(None);
+    std::fs::write(site.dir.join("data/notice.json"), r#"{"what":"missing","at":1,"aside":null,"recovered":1,"others":true,"done":true}"#).unwrap();
+    let (down, refused) = stand_in(Some(502));
+    let mut messages = Messages::new(down);
+    let mut pauses = Vec::new();
+    for _ in 0..12 {
+        pauses.push(messages.pause);
+        look(&mut messages, &site.server.app);
+        // too soon, so nothing is sent
+        messages.look(&site.server.app);
+    }
+    assert_eq!(refused.try_iter().count(), 12);
+    assert!(pauses.windows(2).all(|p| p[0] < p[1] || p[1] == Messages::LONGEST_PAUSE), "{pauses:?}");
+    assert_eq!(pauses[11], Messages::LONGEST_PAUSE);
 }
 
 /// Plays a session of one answer to its end.
@@ -403,28 +528,41 @@ async fn play(site: &Site) -> Answer {
 }
 
 #[tokio::test]
-async fn a_failing_backup_is_told_once_and_never_holds_up_a_session() {
-    let (phone, received) = stand_in(None); // it never answers
-    let site = site_with(None, Some(phone));
+async fn a_failing_backup_is_told_once_it_arrives_and_only_once() {
+    let site = site(None);
+    let state = &site.server.app;
+    let played = async || {
+        assert_eq!(play(&site).await.status, StatusCode::OK);
+        state.keeper.wait(SOON);
+    };
+    let (phone, received) = stand_in(Some(200));
+    let (down, refused) = stand_in(Some(502));
+    let mut messages = Messages::new(phone.clone());
     let backups = site.dir.join("data/backups");
-    assert_eq!(play(&site).await.status, StatusCode::OK);
-    assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+    played().await;
+    look(&mut messages, state);
+    assert!(received.try_recv().is_err());
 
     for _ in 0..2 {
         let _ = std::fs::remove_dir_all(&backups);
         std::fs::write(&backups, "not a folder").unwrap();
-        let from = std::time::Instant::now();
-        assert_eq!(play(&site).await.status, StatusCode::OK);
-        assert!(from.elapsed() < SOON);
+        played().await;
+        messages.phone = down.clone();
+        look(&mut messages, state);
+        assert_eq!(refused.try_iter().count(), 1);
+        messages.phone = phone.clone();
+        look(&mut messages, state);
         let message = received.recv_timeout(SOON).unwrap().1;
         assert_eq!(message["title"], "Tu copia de seguridad ha fallado");
         assert!(message["message"].as_str().unwrap().contains("No se pudo crear la carpeta de copias"), "{message}");
         // it is still failing, which is no news
-        play(&site).await;
-        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+        played().await;
+        look(&mut messages, state);
+        assert!(received.try_recv().is_err());
 
         std::fs::remove_file(&backups).unwrap();
-        play(&site).await;
-        assert!(received.recv_timeout(Duration::from_millis(300)).is_err());
+        played().await;
+        look(&mut messages, state);
+        assert!(received.try_recv().is_err());
     }
 }
