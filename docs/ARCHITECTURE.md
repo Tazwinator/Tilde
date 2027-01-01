@@ -6,13 +6,14 @@ For building and running, see the [README](../README.md).
 
 ## The shape of it
 
-Tilde is a desktop app with no server. A [Tauri 2](https://tauri.app/) shell
-written in Rust hosts a web UI (SvelteKit and Svelte 5) in the system
-webview, and the two talk only through Tauri commands. Nothing goes over the
-network at runtime: the dictionary, the example sentences and the voice are
-all on disk. The one exception is the web shell, when it is told of an ntfy
-server: it sends the player's phone a message if their progress or its
-backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
+Tilde is one app in two shells, both written in Rust, over one web UI (SvelteKit
+and Svelte 5). On a desktop a [Tauri 2](https://tauri.app/) shell shows the UI in
+the system webview, and the two talk only through Tauri commands. The web shell
+serves the UI to a browser, and takes the same commands over HTTP. Neither needs
+the internet to play: the dictionary, the example sentences and the voice are all
+on disk. The one thing that leaves the machine is a message to the player's
+phone if their progress or its backups are in trouble, when the web shell is told
+of an ntfy server ([SERVER.md](SERVER.md#messages-to-your-phone)).
 
 ```
  ┌───────────────────────── webview ─────────────────────────┐
@@ -63,6 +64,8 @@ backups are in trouble ([SERVER.md](SERVER.md#messages-to-your-phone)).
 | `crates/tilde-app/gifts.txt` | What each new level brings: an expression used in Spain |
 | `crates/tilde-app/adults.txt` | What to know about each word that is only for adults: how strong it is, who says it, who a slur hurts |
 | `crates/tilde-server/` | The web shell: serves the built UI and the same commands over HTTP (see [SERVER.md](SERVER.md)) |
+| `docs/pictures/` | The README's pictures. What they say about the rules is checked by `crates/tilde-app/src/session/tests/readme.rs` |
+| `docs/archive/` | Documents that are out of date and still good to look things up in; its README says how to add one |
 | `CLAUDE.md` | Five questions to ask of every change, and why |
 | `deploy/` | Installs the web shell on a Debian server and keeps it up to date |
 | `Dockerfile` | The web shell as an image, to run by hand |

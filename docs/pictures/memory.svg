@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 296" width="640" height="296" role="img" aria-labelledby="title desc">
+  <title id="title">How FSRS sees one word</title>
+  <desc id="desc">How sure FSRS is that you still know a word, over five months. It sinks from 100%, and each time it reaches 87% the word is asked. Every right answer brings it back to 100%, and it sinks more slowly after that: the word is asked after 3 days, then 21, then 106, then 434. Never asked again, it would be down to about 50% after five months.</desc>
+  <!-- Has its own background, so it reads the same on a light or a dark page. -->
+  <style>
+    text { font-family: Nunito, ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; fill: #c3bbe6; }
+    .t { font-size: 17px; font-weight: 800; fill: #f4f1ff; }
+    .h { font-size: 19px; font-weight: 800; fill: #f4f1ff; }
+    .b { font-weight: 700; fill: #f4f1ff; }
+    .tag { font-size: 13px; font-weight: 800; fill: #120c30; text-anchor: middle; }
+    .m { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .s { font-size: 13px; }
+    .box { fill: #221760; }
+    .fsrs { fill: #2f9fe0; }
+    .tilde { fill: #d98a1c; }
+    .you { fill: #a78bfa; }
+    .line { fill: none; stroke: #c3bbe6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="640" height="296" rx="16" fill="#171040"/>
+  <text class="h" x="16" y="28">One word, right every time</text>
+  <text class="s e" x="42" y="65">100%</text>
+  <text class="s e" x="42" y="265">50%</text>
+  <text class="s e b" x="42" y="117">87%</text>
+  <path d="M48 60H626M48 260H626" stroke="#3a2f78"/>
+  <text class="s " x="48" y="280">first day</text>
+  <text class="s m" x="163.5" y="280">1 month</text>
+  <text class="s m" x="279" y="280">2</text>
+  <text class="s m" x="394.5" y="280">3</text>
+  <text class="s m" x="510" y="280">4</text>
+  <text class="s e" x="625.5" y="280">5 months</text>
+  <polyline id="never-again" points="48.0 60.0 49.0 66.4 52.0 82.0 57.0 100.4 64.0 118.2 73.1 134.0 84.1 147.8 97.1 159.7 112.2 170.2 129.2 179.4 148.3 187.6 169.3 194.9 192.4 201.4 217.4 207.4 244.5 212.8 273.6 217.8 304.7 222.4 337.8 226.7 372.8 230.7 409.9 234.3 449.0 237.8 490.1 241.1 533.3 244.1 578.4 247.0 625.5 249.7" fill="none" stroke="#8d82c4" stroke-width="2"/>
+  <path d="M48 112H626" stroke="#c3bbe6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <polyline id="asked" points="48.0 60.0 48.0 60.1 48.1 60.5 48.2 61.2 48.3 62.1 48.5 63.3 48.7 64.7 49.0 66.3 49.3 68.1 49.6 70.0 50.0 72.1 50.4 74.4 50.9 76.7 51.4 79.1 51.9 81.6 52.5 84.2 53.1 86.8 53.8 89.4 54.5 92.0 55.2 94.6 56.0 97.3 56.8 99.9 57.7 102.5 58.6 105.1 59.5 107.6 59.5 60.0 59.7 60.2 60.1 60.6 60.8 61.4 61.8 62.5 63.1 63.8 64.6 65.5 66.4 67.3 68.5 69.3 70.9 71.6 73.6 73.9 76.5 76.4 79.8 79.0 83.3 81.7 87.1 84.5 91.1 87.3 95.5 90.1 100.1 93.0 105.0 95.8 110.2 98.7 115.7 101.5 121.5 104.3 127.5 107.0 133.8 109.8 140.4 112.5 140.4 60.0 141.1 60.2 143.2 60.6 146.8 61.4 151.7 62.5 158.1 63.8 165.9 65.4 175.1 67.2 185.7 69.2 197.8 71.4 211.3 73.8 226.1 76.3 242.4 78.9 260.1 81.5 279.3 84.3 299.8 87.1 321.8 89.9 345.2 92.7 370.0 95.5 396.2 98.3 423.8 101.2 452.9 103.9 483.3 106.7 515.2 109.4 548.5 112.1 548.5 60.0 548.6 60.0 549.0 60.0 549.7 60.1 550.6 60.1 551.8 60.2 553.3 60.3 555.1 60.4 557.1 60.5 559.3 60.6 561.9 60.7 564.7 60.9 567.8 61.0 571.1 61.2 574.7 61.4 578.6 61.6 582.7 61.8 587.1 62.1 591.8 62.3 596.8 62.6 602.0 62.8 607.5 63.1 613.2 63.4 619.2 63.7 625.5 64.0" fill="none" stroke="#2f9fe0" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle class="fsrs" cx="48" cy="60" r="5" stroke="#171040" stroke-width="2"/>
+  <circle class="fsrs" cx="59.55" cy="60" r="5" stroke="#171040" stroke-width="2"/>
+  <circle class="fsrs" cx="140.4" cy="60" r="5" stroke="#171040" stroke-width="2"/>
+  <circle class="fsrs" cx="548.5" cy="60" r="5" stroke="#171040" stroke-width="2"/>
+  <text class="s b" x="16" y="49">3 days</text>
+  <text class="s b m" x="103.975" y="49">21 days</text>
+  <text class="s b m" x="344.45" y="49">106 days</text>
+  <text class="s b e" x="626" y="49">434 days</text>
+  <text class="e" x="626" y="134">Time to ask: 87% sure that you still know it</text>
+  <text class="e" x="626" y="222">If it were never asked again</text>
+</svg>

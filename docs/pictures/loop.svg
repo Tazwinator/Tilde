@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 310" width="640" height="310" role="img" aria-labelledby="title desc">
+  <title id="title">How FSRS and Tilde decide what to ask</title>
+  <desc id="desc">A loop of four steps. FSRS guesses when each word is about to slip your mind. Tilde picks which words to ask now: the nearest to forgotten first, then new ones if there is room. Tilde picks how hard the question is: an easy one for a new word, a harder one as it sticks. You answer right or wrong, which goes back to FSRS, and it guesses again.</desc>
+  <!-- Has its own background, so it reads the same on a light or a dark page. -->
+  <style>
+    text { font-family: Nunito, ui-rounded, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 15px; fill: #c3bbe6; }
+    .t { font-size: 17px; font-weight: 800; fill: #f4f1ff; }
+    .h { font-size: 19px; font-weight: 800; fill: #f4f1ff; }
+    .b { font-weight: 700; fill: #f4f1ff; }
+    .tag { font-size: 13px; font-weight: 800; fill: #120c30; text-anchor: middle; }
+    .m { text-anchor: middle; }
+    .e { text-anchor: end; }
+    .s { font-size: 13px; }
+    .box { fill: #221760; }
+    .fsrs { fill: #2f9fe0; }
+    .tilde { fill: #d98a1c; }
+    .you { fill: #a78bfa; }
+    .line { fill: none; stroke: #c3bbe6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="640" height="310" rx="16" fill="#171040"/>
+  <rect class="box" x="16" y="16" width="280" height="118" rx="12"/>
+  <rect class="fsrs" x="32" y="32" width="52" height="22" rx="11"/><text class="tag" x="58" y="48">FSRS</text>
+  <text class="h" x="94" y="49">When?</text>
+  <text x="32" y="86">Guesses when each word is</text><text x="32" y="110">about to slip your mind</text>
+  <rect class="box" x="344" y="16" width="280" height="118" rx="12"/>
+  <rect class="tilde" x="360" y="32" width="54" height="22" rx="11"/><text class="tag" x="387" y="48">Tilde</text>
+  <text class="h" x="424" y="49">Which words?</text>
+  <text x="360" y="86">The nearest to forgotten first,</text><text x="360" y="110">then new ones if there is room</text>
+  <rect class="box" x="344" y="176" width="280" height="118" rx="12"/>
+  <rect class="tilde" x="360" y="192" width="54" height="22" rx="11"/><text class="tag" x="387" y="208">Tilde</text>
+  <text class="h" x="424" y="209">How hard?</text>
+  <text x="360" y="246">An easy one for a new word,</text><text x="360" y="270">a harder one as it sticks</text>
+  <rect class="box" x="16" y="176" width="280" height="118" rx="12"/>
+  <rect class="you" x="32" y="192" width="46" height="22" rx="11"/><text class="tag" x="55" y="208">You</text>
+  <text class="h" x="88" y="209">Right or wrong?</text>
+  <text x="32" y="246">Each answer goes back to FSRS,</text><text x="32" y="270">which guesses again</text>
+  <path class="line" d="M304 75h30m-8 -7l8 7l-8 7M484 142v24m-7 -8l7 8l7 -8M336 235h-30m8 -7l-8 7l8 7M156 168v-24m-7 8l7 -8l7 8"/>
+</svg>

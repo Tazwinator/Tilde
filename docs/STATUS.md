@@ -1,40 +1,15 @@
 # Where Tilde stands, and what is left
 
-Written on 2026-11-11, at commit `e7ea3f8`, after a full review of the app
-turned up 41 confirmed problems and all of them were fixed. This file is for
-picking the work up again: what was decided and why, what was never checked
-in the real app, what is known to be imperfect, and how to go about the
-usual jobs. How the code works is in [ARCHITECTURE.md](ARCHITECTURE.md);
-this file does not repeat it.
+This file is for picking the work up again: what was decided and why, what was
+never checked in the real app, what is known to be imperfect, and how to go
+about the usual jobs. How the code works is in
+[ARCHITECTURE.md](ARCHITECTURE.md); this file does not repeat it. What it used
+to say about the first review, of November 2026, is in
+[the archive](archive/2026-11-first-review.md).
 
-Since then the word database was rebuilt from more and newer sources
-(schema 4, 2026-12-30), mistakes got kinder in every round, and words,
-sentences and verb tenses now come when the player is ready for them.
-Articles and set phrases have rounds of their own, and so do the words that
-keep being missed. What the player hears and types in joins the sessions
-("Mis palabras"), and topics bring the words they care about forward. Multiple
-choice gives way to writing as a word sticks. Rude words are taught too, in
-sessions of their own ("Tacos y palabrotas"). Home starts with what the player
-can do and what has stuck, not with the level, and each level brings an
-expression from Spain. There are grammar lessons and mini stories, and of each
-only the first is written: the plan has two stories for each of the three
-levels. "Vida real" has missions, small things to say to somebody, and party
-pieces to learn by heart. The sections below say what changed.
-
-## What the round of fixes covered
-
-| Area | What changed |
-|---|---|
-| Word ids | A word keeps its id in every build (`curation/word_ids.tsv`), so a player's cards stay on their words when the word list changes |
-| What gets taught, and when | New words in order of frequency (by now with a few exceptions, below); no quizzing of words never shown; a placement quiz; "Ya me la sé"; one definition of "known" |
-| Rounds | One option builder for every multiple-choice round; cloze blanks the linked token and shows the translation; match and build rounds graded fairly |
-| English glosses, flags, junk | Rules for Peninsular senses, cognates, pointer senses; 18+ and Latin-American flags; names, English and stray forms out of the list |
-| Spanish definitions | Everyday sense first; the 3,000 commonest words reviewed by hand in `curation/definiciones.tsv` |
-| Example sentences | Linked to the word they show, with the token and whether the English shows the meaning; *vos* sentences dropped |
-| Play screens | One session controller (`sessionFlow.ts`), keyboard play, badges, summary |
-| Other screens | Search by form and without accents, stats, Frases, settings |
-| Storage and safety | Transactions, automatic backups, recovery from a damaged progress file, one running instance |
-| Subtitles | `.srt`, `.vtt` and plain text; cue clean-up; sentences rejoined across cues |
+The features planned in December 2026 are built. Of the grammar lessons and the mini
+stories only the first of each is written: the plan has seven more lessons, and
+two stories for each of the three levels.
 
 ## Decisions, and the reason for each
 
@@ -418,38 +393,7 @@ are as they are.
   - Global Voices, translated news: it would give about 800 rare words an
     example, but a hard one, and each article wants a credit of its own.
 
-## How it was verified
-
-- At `e7ea3f8` a clean checkout passes `cargo test --workspace` (150 app,
-  4 smoke, 28 core and 87 pipeline tests), `cargo clippy --workspace
-  --all-targets -- -D warnings`, `cargo fmt -p tilde-pipeline --check`,
-  `npm run check` and `npm test` (124).
-- Three testers played the built app from fresh profiles: first run and
-  learning; rounds in "Español primero" and Explorar; Frases, statistics,
-  settings, backups, Modo secundario and a 940x620 window. What they found
-  and was real is fixed (commits `524b3a6` to `e7ea3f8`).
-
-### Checked in the real app on 2026-12-19
-
-With a virtual sound card (PulseAudio null sink) recorded during play, and
-each clip compared against the engine's own rendering of every candidate
-word (espeak-ng: Piper's voice could not be downloaded there).
-
-- **Sound.** New-word cards, review cards, listening and dictation rounds
-  play the clip of their own word or sentence (correlation 0.94 to 1.00
-  with it, under 0.7 with any other). Space and Ctrl+Space replay it.
-  This turned up one bug, fixed: espeak-ng says nothing for a one-letter
-  word ("a", "y", "o") given without a closing newline, so a listening
-  round on "a" was silent, and the silent clip was cached.
-- **Verb conjugation** (forced on in a throwaway build to meet one), **match
-  pairs** (a wrong pair shakes, a right one stays green), **grading a
-  review card** ("Otra vez" lowers stability and adds a lapse, "Fácil" puts
-  it 17 days out) all behave.
-- **Keyboard alone** worked for build-a-sentence and match pairs only with
-  Tab, the first tile nine Tabs away. Both have keys of their own now,
-  printed on the tiles.
-
-### Never checked in the real app
+## Never checked in the real app
 
 - **Piper's voice.** Only espeak-ng was heard; the path is the same.
 - **Windows and macOS.** Everything was built and run on Linux.

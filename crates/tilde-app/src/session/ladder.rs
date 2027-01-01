@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 /// How well a word has stuck, in days until FSRS expects one time in ten that
 /// it is forgotten, for the player to write with it.
-const STUCK: f64 = 4.0;
+pub(super) const STUCK: f64 = 4.0;
 
 /// Below this a word was missed the last time and hasn't recovered: a first
 /// right answer gives it more than two days.
