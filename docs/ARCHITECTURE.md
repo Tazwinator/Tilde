@@ -112,9 +112,8 @@ requests. Two rules keep this safe:
   that needs more than one lock takes them in that order. The first is
   `Keeper::turn`, the right to write into the backup folder: waiting for it
   takes as long as the drive does, so it is asked for before anything else
-  is locked. Helpers take
-  `&Connection` rather than `&AppState`, because `std::sync::Mutex`
-  deadlocks if the same thread locks it twice.
+  is locked. Helpers take `&Connection` rather than `&AppState`, because
+  `std::sync::Mutex` deadlocks if the same thread locks it twice.
 - **Locks are taken with `.locked()`**, which recovers a poisoned mutex. A
   command that panics mid-way (SQLite rolls its statement back) must not
   take every later command down with it.
@@ -1065,6 +1064,9 @@ count, and both go in the name. So:
   and goes back an hour every October.
 - Backups from before January 2027 say neither. In Tilde's own folder they
   are this computer's; in any other nobody can tell, so they are left alone.
+- Whoever copies the whole data directory to another computer copies the id
+  with it. That is right for a move. If both are played on and share a
+  folder, delete `device.json` on one of them and choose the folder again.
 
 **They are written in the background** (`keeper.rs`). The copy is taken at
 once, in memory, and a thread puts it in the folder: a network drive that

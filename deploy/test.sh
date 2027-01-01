@@ -359,6 +359,22 @@ for cut in "$second" "$newest back"; do # just after the new one started, and ju
 done
 : >/tmp/ntfy
 
+step "Cut off, and the copy is gone"
+systemctl stop tilde
+mkdir /tmp/mine && cp -p /var/lib/tilde/tilde_user.db* /tmp/mine
+rm -rf /var/lib/tilde/before-update
+echo "$second back" >/opt/tilde/switching
+night
+is_on "$newest"
+cmp /tmp/mine/tilde_user.db /var/lib/tilde/set-aside/tilde_user.db || fail "what there was of the progress was thrown away"
+systemctl stop tilde
+rm /var/lib/tilde/tilde_user.db* /var/lib/tilde/notice.json
+mv /var/lib/tilde/set-aside/* /var/lib/tilde
+systemctl start tilde
+for _ in $(seq 30); do curl -fs "$URL/healthz" >/dev/null && break; sleep 1; done
+progress
+: >/tmp/ntfy
+
 step "Down, with nothing new"
 systemctl stop tilde
 if night 2>/dev/null; then fail "nothing runs, and that passed for well"; fi

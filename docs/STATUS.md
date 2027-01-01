@@ -284,8 +284,8 @@ are as they are.
   memory fades, worked out from many other learners, and can work out the
   player's own from `reviews`. That takes several hundred reviews to be worth
   anything, so it was put off until there are that many (the player's choice,
-  2026-12-30). Every answer is saved for it. "Ya me la sé" and "Reiniciar" aren't, and
-  the words they were used on will have to be left out. It needs
+  2026-12-30). Every answer is saved for it. "Ya me la sé" and "Reiniciar"
+  aren't, and the words they were used on will have to be left out. It needs
   days counted as `day.rs` does.
 - **What the player typed in goes before frequency.** Somebody said it to
   them, so they have a use for it, and they may hear it again tomorrow. It
