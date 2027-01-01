@@ -180,9 +180,11 @@ export async function atRest(page: Page) {
   });
 }
 
-/** Asks for all the English there is on the screen. */
+/** Asks for all the English there is on the screen, or in the dialog over it: what is behind that can't be tapped. */
 export async function showEnglish(page: Page, by: By = "mouse") {
-  const hidden = page.getByRole("button", { name: "En inglés", pressed: false });
+  const dialog = page.getByRole("dialog");
+  const on = (await dialog.count()) > 0 ? dialog : page;
+  const hidden = on.getByRole("button", { name: "En inglés", pressed: false });
   for (let left = await hidden.count(); left > 0; left--) {
     await (by === "touch" ? hidden.first().tap() : hidden.first().click());
     await expect(hidden).toHaveCount(left - 1);
@@ -190,9 +192,10 @@ export async function showEnglish(page: Page, by: By = "mouse") {
 }
 
 /**
- * What is wrong with this screen at a glance (or with the dialog over it): it scrolls sideways, a control
- * sticks out of the window or lies behind something else, something sticks out
- * of the card or the button it is in, or a text says "undefined".
+ * What is wrong with this screen at a glance, or with the dialog over it: it
+ * scrolls sideways, a control sticks out of the window or lies behind
+ * something else, something sticks out of the card or the button it is in, or
+ * a text says "undefined".
  */
 export async function flaws(page: Page): Promise<string[]> {
   await atRest(page);
