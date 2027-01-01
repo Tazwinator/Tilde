@@ -97,6 +97,24 @@ are as they are.
 - **A missing accent is forgiven in a verb form**, unless it makes another
   form of that verb: *hablo* for *habló* is a different answer, *comio* for
   *comió* is a slip.
+- **An "n" for an "ñ" is a slip, shown and not counted as a miss** (the
+  player's choice, 2026-12-31). Until January 2027 "manana" was wrong, on
+  keyboards that have no "ñ" and with nothing on the screen to write one. Now
+  there are buttons for it, and on a keyboard `n'` does it, as `a'` does "á".
+  The word is shown as it is spelled, and the round waits until that has been
+  read. "ano" is a word of its own too, but nobody who is asked for "year"
+  means it. Only a verb form that turns into another one (*enseno* for
+  *enseñó*) is still a miss.
+- **An apostrophe writes the accent, not a dead key or Alt.** No Spanish word
+  has one, it is under a finger on English keyboards, and it comes after the
+  letter, so nobody has to know beforehand that one is needed.
+- **"No lo sé" is on every question that is typed or built.** It used to take
+  nonsense to get past a word one didn't know, which on a phone meant typing
+  it. It is a miss like any other.
+- **Back asks, once something has been answered.** On a phone it is a gesture
+  at the edge of the screen, where thumbs are, and it ended a session, a quiz
+  or a story's questions without a word. Before the first answer there is
+  nothing to lose, and nothing is asked.
 - **One migration for several features.** `items` and `finished` came before
   anything used them, because each change to the progress file is one that
   an older Tilde can't open. The verb tenses are the first to use both.
@@ -399,8 +417,11 @@ are as they are.
 - **Windows and macOS.** Everything was built and run on Linux.
 - **A real phone.** The phone screens were checked in Chromium made to act as
   one (320 to 412 px wide, upright and on its side, with the space an iPhone
-  keeps for itself), and in WebKit on Linux at 360 px. Neither shows what the
-  on-screen keyboard does.
+  keeps for itself), and in WebKit on Linux at 360 px. Neither shows the
+  on-screen keyboard: the tests only make sure that question, box and letters
+  fit in the 400 px or so that it leaves of a small phone.
+- **Back on a real Android phone.** Chrome there tells an open dialog of Back
+  by a way of its own (`CloseWatcher`), which was only tried on Linux.
 - **A real microphone.** Speaking was tried in Chromium, with a sound file in
   place of one, as well as refused, missing and silent. Safari and Firefox
   have not been tried, nor has a phone, where the browser decides how loud

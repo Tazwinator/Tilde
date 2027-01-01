@@ -72,6 +72,11 @@ test("the reasons on offer fit the round", () => {
   assert.deepEqual(reasons("listen_type"), ["also_right", "not_heard", "slip"]);
   // the player graded that one
   assert.deepEqual(reasons("review_card"), []);
+  // "No lo sé" was no answer that could be right, and nothing was typed
+  const gaveUp = (type) => reasonsFor(type, true).map((r) => r.reason);
+  assert.deepEqual(gaveUp("write"), ["slip"]);
+  assert.deepEqual(gaveUp("listen_type"), ["not_heard", "slip"]);
+  assert.match(reasonsFor("write", true).at(-1).label.es, /pulsar/);
   assert.match(reasonsFor("conjugation").at(-1).label.es, /escribir/);
   assert.match(reasonsFor("write").at(-1).label.es, /escribir/);
   assert.match(reasonsFor("match").at(-1).label.es, /pulsar/);

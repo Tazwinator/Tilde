@@ -9,14 +9,15 @@
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { celebrate } from "$lib/celebrate.svelte";
   import { confettiCenter } from "$lib/confetti";
   import { sfx } from "$lib/sfx";
   import type { Bilingual, ConjRow, Phrase, WordDetail, WordHit } from "$lib/contract";
-  import { articleNote, glossText, posLabel } from "$lib/defs";
+  import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
   import { ownEnglish } from "$lib/english.svelte";
   import { commonness, dueIn } from "$lib/format";
-  import { onPhone } from "$lib/screen";
+  import { isStacked, onTouch } from "$lib/screen";
   import { PERSONS, tenseEnglish } from "$lib/tenses";
   import { createWordCard } from "$lib/wordCard";
 
@@ -84,13 +85,22 @@
 
   // Answers can come back out of order; only the latest search fills the list.
   let searches = 0;
+  /** what the list answers, and the box it scrolls in */
+  let answered = "";
+  let list = $state<HTMLElement>();
   async function doSearch() {
     const mine = ++searches;
     searching = true;
     try {
       const text = query.trim();
       const found = await Promise.all([api.searchWords(text, MOST), api.searchPhrases(text)]);
-      if (mine === searches) [results, phrases] = found;
+      if (mine !== searches) return;
+      [results, phrases] = found;
+      if (text === answered) return;
+      // the best match is the first one, wherever the list was before
+      answered = text;
+      list?.scrollTo(0, 0);
+      if (isStacked() && !detail) window.scrollTo(0, 0);
     } finally {
       if (mine === searches) searching = false;
     }
@@ -100,7 +110,7 @@
   // the two buttons on the open one: the last one asked for is the one shown.
   const card = createWordCard({ ...api, addOwnWord: async (wordId) => celebrate((await api.addOwnWord(wordId)).newBadges) });
 
-  // On a phone the card takes the place of the list, and the phone's Back
+  // In one column the card takes the place of the list, and a phone's Back
   // must bring the list back, not leave Explorar. So there each card is an
   // entry of its own in the history, and Back goes through them.
   let entry: number | undefined; // the entry we are on: its word, or none for the list
@@ -109,7 +119,7 @@
   async function open(w: { wordId: number }) {
     sfx.click();
     const y = window.scrollY;
-    if (!(await show(w.wordId)) || !onPhone()) return;
+    if (!(await show(w.wordId)) || !isStacked()) return;
     if (entry === undefined) listY = y;
     entry = w.wordId;
     pushState("", { word: w.wordId });
@@ -149,7 +159,7 @@
     if (!detail) return false;
     await tick();
     if (!detailEl) return true;
-    if (onPhone()) window.scrollTo(0, 0);
+    if (isStacked()) window.scrollTo(0, 0);
     // In one column the card opens below the list, out of sight. Beside the
     // list its top is already showing, and then the page stays where it is:
     // "nearest" would not do, as it pulls any card taller than the window up
@@ -200,6 +210,8 @@
   });
 </script>
 
+<PageTitle is={detail?.word.lemma ?? "Explorar"} />
+
 {#snippet phrase(p: Phrase)}
   <p class="text-lg font-extrabold">
     {p.es} <span class="text-base font-normal text-white/55">{p.glossEn}</span>
@@ -210,12 +222,12 @@
   {/if}
 {/snippet}
 
-<!-- On a phone there is one thing at a time: the search and its list, or a
+<!-- In one column there is one thing at a time: the search and its list, or a
   word's card. -->
 <div class="flex flex-col gap-6 phone:gap-4">
-  <header class={detail ? "phone:hidden" : ""}>
+  <header class={detail ? "stacked:hidden" : ""}>
     <div class="flex items-start gap-3">
-      <h1 class="min-w-0 flex-1 text-4xl font-extrabold">Explorar 🔍<En text="Explore" /></h1>
+      <h1 class="min-w-0 flex-1 text-4xl font-extrabold phone:text-3xl">Explorar 🔍<En text="Explore" /></h1>
       <span class="mt-1.5"><EnglishButton /></span>
     </div>
     <p class="mt-1 text-lg text-white/60">
@@ -230,20 +242,22 @@
     oninput={onInput}
     onkeydown={(e) => {
       // the results are there already: this is for the keyboard over them
-      if (e.key === "Enter" && onPhone()) e.currentTarget.blur();
+      if (e.key === "Enter" && onTouch()) e.currentTarget.blur();
     }}
     enterkeyhint="search"
     autocapitalize="off"
     autocorrect="off"
-    class="w-full rounded-3xl border-2 border-white/15 bg-white/5 px-6 py-4 text-xl font-semibold text-ellipsis outline-none transition-colors focus:border-grape-400 phone:px-5 phone:py-3 phone:text-lg {detail ? 'phone:hidden' : ''}"
+    class="w-full rounded-3xl border-2 border-white/15 bg-white/5 px-6 py-4 text-xl font-semibold text-ellipsis outline-none transition-colors focus:border-grape-400 phone:px-5 phone:py-3 phone:text-lg {detail ? 'stacked:hidden' : ''}"
     placeholder={english.shown ? "Look up a word or a form… (hablar, tengo)" : "Buscar palabra o forma… (p. ej. hablar, tengo)"}
     aria-label="Buscar palabras"
   />
 
-  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1.2fr]">
-    <!-- Results list -->
+  <div class="grid grid-cols-1 gap-6 beside:grid-cols-[1fr_1.2fr]">
+    <!-- Results list. Beside a card it stays in sight, and scrolls by itself;
+      the room round it is for the card that grows under the mouse. -->
     <div
-      class="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1 phone:max-h-none phone:overflow-visible phone:pr-0 {detail ? 'phone:hidden' : ''}"
+      bind:this={list}
+      class="flex flex-col gap-2 beside:sticky beside:top-6 beside:-mx-2 beside:-mt-2 beside:max-h-[60vh] beside:self-start beside:overflow-y-auto beside:px-2 beside:pt-2 {detail ? 'stacked:hidden' : ''}"
       aria-label="Resultados"
     >
       {#if searching && results.length + phrases.length === 0}
@@ -258,7 +272,7 @@
         <div class="card flex items-start gap-3 p-4">
           <div class="min-w-0 flex-1">{@render phrase(p)}</div>
           <button
-            class="pressable rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 phone:shrink-0"
+            class="pressable shrink-0 rounded-full bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20 phone:h-11 phone:w-11 touch:h-11 touch:w-11"
             aria-label={`Escuchar «${p.es}»`}
             onclick={() => void api.speak(p.es)}
           >
@@ -268,14 +282,15 @@
       {/each}
       {#each results as w (w.wordId)}
         <button
-          class="card card-hover pressable flex items-center gap-3 p-4 text-left"
+          class="card card-hover pressable flex items-center gap-3 p-4 text-left {detail?.word.wordId === w.wordId ? 'outline-2 -outline-offset-2 outline-grape-400' : ''}"
+          aria-current={detail?.word.wordId === w.wordId ? "true" : undefined}
           onclick={() => open(w)}
         >
           <!-- A long lemma would squeeze the gloss to a letter or two: the
                gloss keeps room for a few words, and goes under it instead. -->
-          <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
-            <span class="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]">
-              {#if w.article}<span class="text-white/45">{w.article}</span>{" "}{/if}{w.lemma}
+          <span class="@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+            <span class="min-w-0 text-2xl font-extrabold">
+              <span class="fit-word" style={fitWord(w.lemma)}>{#if w.article}<span class="text-white/45">{w.article}</span>{" "}{/if}{w.lemma}</span>
             </span>
             <span class="min-w-24 flex-1 truncate text-base text-white/55">{#if w.adult}<span class="font-bold text-coral-500">+18</span>{" · "}{/if}{glossText(w, defLang)}</span>
           </span>
@@ -299,17 +314,19 @@
     </div>
 
     <!-- Detail panel -->
-    <div bind:this={detailEl} class="scroll-mt-6 {detail ? '' : 'phone:hidden'}">
+    <div bind:this={detailEl} class="scroll-mt-6 {detail ? '' : 'stacked:hidden'}">
       {#if detail}
         <EnglishPart>
-          <button class="pressable mb-3 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 side:hidden" onclick={back}>
+          <button class="pressable mb-3 rounded-2xl bg-white/10 px-5 py-2.5 text-lg font-bold hover:bg-white/20 beside:hidden" onclick={back}>
             ← Volver<En text="Back" plain small />
           </button>
           <div class="card anim-pop p-6 phone:p-5">
             <div class="flex items-start gap-3">
-              <div class="min-w-0 flex-1">
-                <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black [overflow-wrap:anywhere] phone:text-3xl">
-                  {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
+              <div class="@container min-w-0 flex-1">
+                <h2 bind:this={detailHeading} tabindex="-1" class="text-4xl font-black phone:text-3xl">
+                  <span class="fit-word" style={fitWord(detail.word.lemma)}>
+                    {#if detail.word.article}<span class="text-white/45">{detail.word.article}</span>{" "}{/if}{detail.word.lemma}
+                  </span>
                 </h2>
                 <p class="mt-0.5 text-base text-white/50">{meta.es}<En text={meta.en} small /></p>
                 {#if note}
@@ -398,11 +415,12 @@
                   </button>
                 {/each}
               </div>
-              <table class="mt-3 w-full text-lg">
+              <!-- where it is narrow the persons break, after a slash, and the forms don't -->
+              <table class="mt-3 w-full text-lg phone:text-base">
                 <tbody>
                   {#each tenseRows as r (r.person + r.tense)}
                     <tr class="border-b border-white/5 last:border-0">
-                      <td class="py-1.5 pr-4 text-white/55">{personOf(r)}<En text={PERSONS[personOf(r)]} small /></td>
+                      <td class="py-1.5 pr-4 text-white/55 phone:pr-2">{personOf(r).replaceAll("/", "/\u200b")}<En text={PERSONS[personOf(r)]} small /></td>
                       <td class="py-1.5 font-bold">{r.form}</td>
                     </tr>
                   {/each}

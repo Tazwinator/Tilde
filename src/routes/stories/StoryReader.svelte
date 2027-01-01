@@ -2,15 +2,19 @@
   import { onMount, tick } from "svelte";
   import { goto } from "$app/navigation";
   import { api } from "$lib/api";
+  import { closesOnBack } from "$lib/back";
   import { playRoundAudio, stopAudio } from "$lib/audio";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import LeaveQuestion from "$lib/components/LeaveQuestion.svelte";
   import PaceButton from "$lib/components/PaceButton.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, Pace, Story, StoryDone, WordHit } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
   import { createReadAloud } from "$lib/readAloud";
+  import { onTouch } from "$lib/screen";
   import { sfx } from "$lib/sfx";
   import { startClip } from "$lib/speaker";
   import { createStopwatch, marksNewWords, numbered, spoken, type NumberedPiece } from "$lib/stories";
@@ -132,6 +136,11 @@
     picked = picked?.n === piece.n ? null : piece;
   }
 
+  // With a finger, Back closes the panel: there is no Esc.
+  $effect(() => {
+    if (picked && onTouch()) return closesOnBack(() => (picked = null));
+  });
+
   // The word stays in sight above its panel, once it is known how tall that is.
   $effect(() => {
     if (picked?.n == null || panelHeight === 0) return;
@@ -148,9 +157,12 @@
   }
 
   function onWordKey(e: KeyboardEvent, piece: NumberedPiece) {
+    // Alt and the left arrow are the browser's Back
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      pick(piece);
+      // held down, the panel would open and close in turn
+      if (!e.repeat) pick(piece);
       return;
     }
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -169,6 +181,14 @@
   function onWordChange(wordId: number, change: Pick<WordHit, "known" | "inDeck">) {
     const word = story?.words.find((w) => w.wordId === wordId);
     if (word) Object.assign(word, change);
+  }
+
+  /** the questions at the end have been begun, and nothing of that is saved yet */
+  let answering = $state(false);
+
+  function onAnswer() {
+    answering = true;
+    picked = null;
   }
 
   // What the first try told. Told again word for word, Tilde knows that it is
@@ -190,6 +210,8 @@
   }
 </script>
 
+<PageTitle is={story?.info.title.es ?? "Historias"} />
+
 <svelte:window onkeydown={onKey} />
 
 <!-- No space in here, nor where it is used, that isn't the story's own: a line
@@ -198,13 +220,18 @@
         bind:this={wordEls[piece.n]}
         role="button"
         tabindex={piece.n === tabStop ? 0 : -1}
-        class="cursor-pointer scroll-mt-24 rounded-md transition-colors hover:bg-white/15
+        class="cursor-pointer scroll-mt-24 lying:scroll-mt-16 rounded-md transition-colors hover:bg-white/15
           {picked?.n === piece.n ? 'bg-tubo-500/35' : ''}
           {marking && !words.get(piece.wordId!)?.inDeck ? 'underline decoration-mango-500/70 decoration-dotted decoration-2 underline-offset-4' : ''}"
         style="scroll-margin-bottom: {coveredBelow}px"
         onclick={() => pick(piece)}
         onkeydown={(e) => onWordKey(e, piece)}>{piece.text}</span
       >{/if}{/each}{/snippet}
+
+<LeaveQuestion midway={answering && !done} title={{ es: "¿Salir de la historia?", en: "Leave the story?" }}>
+  Ya has empezado a responder. La historia cuenta como leída cuando pulsas «Terminar», al final de las preguntas.
+  <En text="You have begun to answer. The story counts as read when you press «Terminar» (Finish), at the end of the questions." />
+</LeaveQuestion>
 
 {#if story && done}
   <StorySummary {done} info={story.info} {onAgain} />
@@ -214,7 +241,7 @@
     <div class="sticky top-0 z-30 -mx-3 flex items-center justify-between gap-3 rounded-b-3xl bg-night-800/90 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] backdrop-blur">
       <a
         href="/stories"
-        class="pressable rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20"
+        class="pressable rounded-2xl bg-white/10 px-4 py-2 text-base font-bold hover:bg-white/20 touch:py-2.5"
         onclick={() => sfx.click()}
       >
         ← Historias<En text="Stories" plain small />
@@ -263,7 +290,7 @@
                 <span class="min-w-0" lang="en">{sentence.en}</span>
                 {#if story.audioAvailable}
                   <button
-                    class="pressable shrink-0 rounded-full bg-white/10 px-3 py-0.5 text-sm hover:bg-white/20"
+                    class="pressable relative min-h-0 shrink-0 rounded-full bg-white/10 px-3 py-0.5 text-sm after:absolute after:-inset-2.5 hover:bg-white/20"
                     aria-label={`Escuchar «${sentence.es}»`}
                     onclick={() => hearSentence(sentence.n)}
                   >
@@ -277,7 +304,7 @@
       {/each}
     </article>
 
-    <StoryQuestions questions={story.questions} onPick={() => (picked = null)} onFinish={finish} />
+    <StoryQuestions questions={story.questions} onPick={onAnswer} onFinish={finish} />
   </div>
 
   {#if picked && pickedWord}

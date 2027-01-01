@@ -8,10 +8,12 @@
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import Letters from "$lib/components/Letters.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, OwnAdded, OwnLookup, OwnWord, TopicInfo } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { spanishOf, waiting } from "$lib/own";
-  import { onPhone } from "$lib/screen";
+  import { onTouch } from "$lib/screen";
   import { sfx } from "$lib/sfx";
   import { whatIsOn } from "$lib/topics";
   import Found from "./Found.svelte";
@@ -89,7 +91,7 @@
   function clear() {
     look("");
     // a phone would put its keyboard over the answer
-    if (!onPhone()) input?.focus();
+    if (!onTouch()) input?.focus();
   }
 
   /** Something is on the list now. `stay`: there may be more to add of what was typed. */
@@ -152,6 +154,8 @@
   });
 </script>
 
+<PageTitle is="Mis palabras" />
+
 <div class="flex flex-col gap-6 phone:gap-5">
   <header class="flex items-start gap-4">
     <div class="min-w-0 flex-1">
@@ -174,7 +178,7 @@
         oninput={onInput}
         onkeydown={(e) => {
           // the answers are there already: this is for the keyboard over them
-          if (e.key === "Enter" && onPhone()) e.currentTarget.blur();
+          if (e.key === "Enter" && onTouch()) e.currentTarget.blur();
         }}
         maxlength="120"
         enterkeyhint="search"
@@ -199,6 +203,7 @@
         </button>
       {/if}
     </div>
+    {#if query}<Letters box={input} />{/if}
 
     <div aria-live="polite" class="flex flex-col gap-3">
       {#if done}

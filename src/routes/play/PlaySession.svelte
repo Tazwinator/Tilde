@@ -3,6 +3,7 @@
   import { beforeNavigate, goto } from "$app/navigation";
   import { page } from "$app/state";
   import { api } from "$lib/api";
+  import { hold, stays, strays } from "$lib/back";
   import { stopAudio } from "$lib/audio";
   import { badgeSound, celebrate } from "$lib/celebrate.svelte";
   import { confetti } from "$lib/confetti";
@@ -168,8 +169,17 @@
   // Leaving goes quiet here, before the layout's page transition: onDestroy
   // only runs once the old page has faded out. A click on the link to the
   // page we are already on is not leaving.
-  beforeNavigate(({ to }) => {
+  beforeNavigate((nav) => {
+    if (stays(nav)) return;
+    const { to } = nav;
     if (to && to.url.pathname === page.url.pathname && to.url.search === page.url.search) return;
+    // Back, or the side nav of a tablet: a thumb does that without meaning to,
+    // and the session would be over. So it is asked, like the ✕ asks.
+    if (strays(nav) && view.phase === "playing" && view.results.length > 0 && !leaving) {
+      goingTo = hold(nav);
+      openExit();
+      return;
+    }
     flow.leave();
     stopAudio();
   });
@@ -202,6 +212,8 @@
   });
 
   let showExit = $state(false);
+  /** where "Salir" goes, when the question came from Back or a link */
+  let goingTo: (() => void) | null = null;
   let roundBox = $state<HTMLDivElement>();
 
   // How the summary's card fits (see the summary). A summary that doesn't
@@ -237,7 +249,13 @@
 
   function closeExit() {
     showExit = false;
+    goingTo = null;
     flow.setPaused(false);
+  }
+
+  // In the place of the session: on the way Back from there nothing starts.
+  function go(href: string) {
+    void goto(href, { replaceState: true });
   }
 
   /** "Salir" was pressed: the round is over, and the last of it is being saved. */
@@ -247,7 +265,8 @@
     showExit = false;
     leaving = true;
     await flow.exit();
-    void goto(home.href);
+    if (goingTo) goingTo();
+    else go(home.href);
   }
 
   // "Ahora no puedo hablar": the session goes on without speaking. A session
@@ -298,7 +317,7 @@
       >
         🔁 Reintentar<En text="Try again" plain small />
       </button>
-      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => go(home.href)}>
         {home.label}<En text={home.en} plain small />
       </button>
     </div>
@@ -335,7 +354,7 @@
       >
         {view.session ? "🔁 Otra" : "🔁 Reintentar"}<En text={view.session ? "Another one" : "Try again"} plain small />
       </button>
-      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto(home.href)}>
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => go(home.href)}>
         {home.label}<En text={home.en} plain small />
       </button>
     </div>
@@ -351,12 +370,12 @@
       {#if view.kind !== "standard"}
         <button
           class="pressable flex-1 rounded-2xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3 text-lg font-extrabold hover:brightness-110"
-          onclick={() => void goto("/play?kind=standard")}
+          onclick={() => go("/play?kind=standard")}
         >
           🎯 Sesión normal<En text="Normal session" plain small />
         </button>
       {/if}
-      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => void goto("/")}>
+      <button class="pressable flex-1 rounded-2xl bg-white/10 py-3 text-lg font-extrabold hover:bg-white/20" onclick={() => go("/")}>
         🏠 Inicio<En text="Home" plain small />
       </button>
     </div>
@@ -370,34 +389,37 @@
     <!-- Top bar. A deep session has some forty rounds, more dots than the
       row has room for: then it is the dots that give way (closer together,
       and narrower), never the ✕ or the score beside them. On a phone they
-      close up into one bar, in as many colours. -->
-    <div class="mb-8 flex items-center gap-4 phone:mb-4 phone:gap-2.5">
-      <button
-        class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl font-black hover:bg-white/20 phone:h-11 phone:w-11"
-        aria-label="Salir de la sesión"
-        onclick={openExit}
-      >
-        ✕
-      </button>
-      <div class="flex min-w-0 flex-1 items-center phone:gap-0 phone:overflow-hidden phone:rounded-full {view.session.rounds.length > 24 ? 'gap-1' : 'gap-1.5'}" aria-label="Progreso de la sesión">
-        {#each view.session.rounds as _, i (i)}
-          <span
-            class="h-2 rounded-full transition-all duration-300 phone:flex-1 phone:rounded-none
-              {i < view.idx ? `w-2 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-6 bg-grape-400 phone:flex-[2]' : 'w-2 bg-white/15'}"
-          ></span>
-        {/each}
-      </div>
-      {#if view.combo > 1}
-        <!-- it starts to glow at three in a row -->
-        <span
-          class="shrink-0 whitespace-nowrap rounded-full bg-orange-500/20 px-3.5 py-1.5 text-lg font-black text-orange-400 phone:px-2.5 phone:py-1 phone:text-base"
-          class:anim-glow={view.combo >= 3}
+      close up into one bar, in as many colours, and so they do wherever the
+      nav leaves the session as little room. -->
+    <div class="@container mb-8 phone:mb-4">
+      <div class="flex items-center gap-4 phone:gap-2.5 @max-xl:gap-2.5">
+        <button
+          class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-xl font-black hover:bg-white/20 phone:h-11 phone:w-11 touch:h-11 touch:w-11"
+          aria-label="Salir de la sesión"
+          onclick={openExit}
         >
-          🔥 x{view.combo}
-        </span>
-      {/if}
-      <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400 phone:px-2.5 phone:py-1 phone:text-base">⚡ {view.xp}<span class="phone:hidden"> XP</span></span>
-      <EnglishButton />
+          ✕
+        </button>
+        <div class="flex min-w-0 flex-1 items-center phone:gap-0 phone:overflow-hidden phone:rounded-full @max-xl:gap-0 @max-xl:overflow-hidden @max-xl:rounded-full {view.session.rounds.length > 24 ? 'gap-1' : 'gap-1.5'}" aria-label="Progreso de la sesión">
+          {#each view.session.rounds as _, i (i)}
+            <span
+              class="h-2 rounded-full transition-all duration-300 phone:flex-1 phone:rounded-none @max-xl:flex-1 @max-xl:rounded-none
+                {i < view.idx ? `w-2 ${DOT[view.results[i]] ?? ''}` : i === view.idx ? 'w-6 bg-grape-400 phone:flex-[2] @max-xl:flex-[2]' : 'w-2 bg-white/15'}"
+            ></span>
+          {/each}
+        </div>
+        {#if view.combo > 1}
+          <!-- it starts to glow at three in a row -->
+          <span
+            class="shrink-0 whitespace-nowrap rounded-full bg-orange-500/20 px-3.5 py-1.5 text-lg font-black text-orange-400 phone:px-2.5 phone:py-1 phone:text-base"
+            class:anim-glow={view.combo >= 3}
+          >
+            🔥 x{view.combo}
+          </span>
+        {/if}
+        <span class="shrink-0 whitespace-nowrap rounded-full bg-grape-500/20 px-3.5 py-1.5 text-lg font-black text-grape-400 phone:px-2.5 phone:py-1 phone:text-base">⚡ {view.xp}<span class="phone:hidden @max-xl:hidden">{" "}XP</span></span>
+        <EnglishButton />
+      </div>
     </div>
 
     <!-- Round. The box can take focus (by script only) so that the keys go
@@ -460,7 +482,7 @@
       open={showExit}
       title={{ es: "¿Salir de la sesión?", en: "Leave the session?" }}
       onclose={closeExit}
-      returnFocus={() => roundBox?.querySelector<HTMLElement>("input:not([disabled])") ?? roundBox}
+      returnFocus={() => roundBox?.querySelector<HTMLElement>("textarea:not([disabled])") ?? roundBox}
     >
       <p class="text-lg text-white/70">
         {#if start}
@@ -500,7 +522,7 @@
     what is still too much scrolls inside the card, whose lower edge fades
     out for as long as something is below it. -->
   <div
-    class="mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
+    class="@container mx-auto flex max-h-[calc(100dvh-var(--pad-t)-var(--pad-b))] max-w-2xl flex-col items-center gap-6 short:gap-3"
     data-tight={summaryTight ? "" : undefined}
   >
     <!-- the empty one keeps the title in the middle -->
@@ -526,10 +548,11 @@
       <!-- No box of its own until the summary is packed tight: the ring and
         the figures are the card's own rows, and the ring is the one row
         that shrinks (its drawing stays round and centred in a flatter box).
-        A phone is too narrow for the ring beside the figures. -->
-      <div class="contents sm:tight:flex sm:tight:w-full sm:tight:shrink-0 sm:tight:items-center sm:tight:gap-4">
+        A phone is too narrow for the ring beside the figures, and so is a
+        small window beside the nav. -->
+      <div class="contents @lg:tight:flex @lg:tight:w-full @lg:tight:shrink-0 @lg:tight:items-center @lg:tight:gap-4">
         <svg
-          class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 sm:tight:shrink-0"
+          class="h-45 min-h-28 w-45 shrink short:h-30 short:w-30 @lg:tight:shrink-0"
           viewBox="0 0 120 120"
           role="img"
           aria-label={spokenOnly ? aloud : ring.fill === null ? "Precisión: sin respuestas" : `Precisión ${ring.label}`}
@@ -557,17 +580,17 @@
           {/if}
         </svg>
 
-        <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center sm:tight:w-auto sm:tight:min-w-0 sm:tight:flex-1 phone:gap-2">
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
-            <p class="whitespace-nowrap text-3xl font-black text-grape-400 phone:text-xl">⚡ {summary.xp}</p>
+        <div class="grid w-full shrink-0 grid-cols-3 gap-3 text-center @lg:tight:w-auto @lg:tight:min-w-0 @lg:tight:flex-1 phone:gap-2 @max-lg:gap-2">
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5 @max-lg:px-1">
+            <p class="whitespace-nowrap text-3xl font-black text-grape-400 phone:text-xl @max-lg:text-xl">⚡ {summary.xp}</p>
             <p class="text-sm text-white/50">XP ganada<En text="XP earned" small /></p>
           </div>
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
-            <p class="whitespace-nowrap text-3xl font-black text-orange-400 phone:text-xl">🔥 {summary.bestCombo}</p>
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5 @max-lg:px-1">
+            <p class="whitespace-nowrap text-3xl font-black text-orange-400 phone:text-xl @max-lg:text-xl">🔥 {summary.bestCombo}</p>
             <p class="text-sm text-white/50">mejor combo<En text="most in a row" small /></p>
           </div>
-          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5">
-            <p class="whitespace-nowrap text-3xl font-black text-tubo-500 phone:text-xl">⏱ {time.count}</p>
+          <div class="rounded-2xl bg-white/5 p-4 short:p-2.5 phone:px-1 phone:py-2.5 @max-lg:px-1">
+            <p class="whitespace-nowrap text-3xl font-black text-tubo-500 phone:text-xl @max-lg:text-xl">⏱ {time.count}</p>
             <p class="text-sm text-white/50">{time.unit.es}<En text={time.unit.en} small /></p>
           </div>
         </div>
@@ -660,8 +683,8 @@
         class="pressable flex-1 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 px-3 py-4 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 short:py-3"
         onclick={() => {
           sfx.click();
-          if (taught?.readAgain) void goto(`/grammar/lesson?id=${encodeURIComponent(taken ?? "")}`);
-          else if (taught || check?.passed) void goto("/play");
+          if (taught?.readAgain) go(`/grammar/lesson?id=${encodeURIComponent(taken ?? "")}`);
+          else if (taught || check?.passed) go("/play");
           else onAgain();
         }}
       >
@@ -672,7 +695,7 @@
         class="pressable flex-1 rounded-3xl bg-white/10 px-3 py-4 text-xl font-extrabold hover:bg-white/20 short:py-3"
         onclick={() => {
           sfx.click();
-          goto(home.href);
+          go(home.href);
         }}
       >
         {home.label}<En text={home.en} plain small />
@@ -682,11 +705,12 @@
 {/if}
 
 <!-- Feedback pill: centred on the page column, not the window, and keyed so
-  that each one pops in. It sits outside the phases so the last answer's
-  pill gets its time over the summary. -->
+  that each one pops in. In a low window, and on a phone, it is at the top:
+  the foot of the screen has the buttons of the next round by then. It sits
+  outside the phases so the last answer's pill gets its time over the summary. -->
 {#if view.flash}
   {#key view.flash.seq}
-    <div class="pointer-events-none fixed bottom-[calc(2.5rem+var(--bottom))] left-[var(--nav-w)] right-0 z-50 flex justify-center px-4">
+    <div class="pointer-events-none fixed bottom-[calc(2.5rem+var(--bottom))] left-[var(--nav-w)] right-0 z-50 flex justify-center px-4 short:bottom-auto short:top-[calc(0.5rem+env(safe-area-inset-top,0px))] phone:bottom-auto phone:top-[calc(0.5rem+env(safe-area-inset-top,0px))]">
       <div
         class="anim-pop max-w-xl text-balance break-words px-6 py-3 text-center font-black shadow-2xl
           {pillShape(view.flash.text)} bg-lime-500 text-night-900"

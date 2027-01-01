@@ -4,6 +4,7 @@
   import { api } from "$lib/api";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, TopicInfo, Topics, TopicShare } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { motion } from "$lib/motion";
@@ -89,6 +90,8 @@
     }
   }
 </script>
+
+<PageTitle is="Temas" />
 
 <div class="flex flex-col gap-6 phone:gap-5">
   <header>

@@ -15,6 +15,7 @@
   import { sfx } from "$lib/sfx";
   import { storyToPropose } from "$lib/stories";
   import MissionCard from "$lib/components/MissionCard.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { TENSE_TEXTS, tenseToPropose } from "$lib/tenses";
   import type { Badge, Bilingual, LessonInfo, Profile, Progress, StoryInfo, TenseInfo } from "$lib/contract";
 
@@ -74,7 +75,7 @@
     story = storyToPropose(s);
     loaded = true;
     if (await api.placementStatus() === null) {
-      goto("/placement");
+      void goto("/placement", { replaceState: true });
     }
   }
 
@@ -83,6 +84,8 @@
     void goto(`/play?kind=${kind}`);
   }
 </script>
+
+<PageTitle is="Inicio" />
 
 {#snippet proposal(emoji: string, href: string, title: Bilingual, text: Bilingual)}
   <button
@@ -108,26 +111,28 @@
 
       <!-- Welcome back banner -->
       {#if profile.daysSinceLastSession >= 3}
-        <section class="card anim-rise flex items-center gap-4 border-grape-400/30 bg-gradient-to-r from-grape-500/20 to-transparent p-6 max-sm:flex-wrap phone:p-5" in:fade={{ duration: motion(300) }}>
-          <span class="anim-float text-5xl" aria-hidden="true">👋</span>
-          <div class="min-w-0 flex-1">
-            <h2 class="text-2xl font-extrabold">¡Qué gusto verte!<En text="So good to see you!" /></h2>
-            <p class="text-lg text-white/80">
-              {profile.wordsKnown >= 2 ? `Tus ${profile.wordsKnown} palabras siguen aquí, esperándote.` : "Lo que has aprendido sigue aquí, esperándote."}
-              {rusty ? "Empieza con un repaso cortito: primero salen las palabras que más lo necesitan." : "Una sesión rápida de 3 minutos y a tope."}
-              <En
-                text="{profile.wordsKnown >= 2 ? `Your ${profile.wordsKnown} words are still here, waiting for you.` : 'What you have learned is still here, waiting for you.'}
-                  {rusty ? 'Start with a short review: the words that need it most come first.' : 'A quick 3-minute session and you are off again.'}"
-              />
-            </p>
-          </div>
-          <button
-            class="pressable rounded-2xl bg-lime-500 px-6 py-3 text-lg font-extrabold text-night-900 shadow-lg shadow-lime-500/30 hover:brightness-110 max-sm:w-full"
-            onclick={() => play(rusty ? "review_only" : "quick")}
-          >
-            Empezar →<En text="Start" plain small />
-          </button>
-        </section>
+        <div class="@container">
+          <section class="card anim-rise flex items-center gap-4 border-grape-400/30 bg-gradient-to-r from-grape-500/20 to-transparent p-6 @max-xl:flex-wrap phone:p-5" in:fade={{ duration: motion(300) }}>
+            <span class="anim-float text-5xl" aria-hidden="true">👋</span>
+            <div class="min-w-0 flex-1">
+              <h2 class="text-2xl font-extrabold">¡Qué gusto verte!<En text="So good to see you!" /></h2>
+              <p class="text-lg text-white/80">
+                {profile.wordsKnown >= 2 ? `Tus ${profile.wordsKnown} palabras siguen aquí, esperándote.` : "Lo que has aprendido sigue aquí, esperándote."}
+                {rusty ? "Empieza con un repaso cortito: primero salen las palabras que más lo necesitan." : "Una sesión rápida de 3 minutos y a tope."}
+                <En
+                  text="{profile.wordsKnown >= 2 ? `Your ${profile.wordsKnown} words are still here, waiting for you.` : 'What you have learned is still here, waiting for you.'}
+                    {rusty ? 'Start with a short review: the words that need it most come first.' : 'A quick 3-minute session and you are off again.'}"
+                />
+              </p>
+            </div>
+            <button
+              class="pressable rounded-2xl bg-lime-500 px-6 py-3 text-lg font-extrabold text-night-900 shadow-lg shadow-lime-500/30 hover:brightness-110 @max-xl:w-full"
+              onclick={() => play(rusty ? "review_only" : "quick")}
+            >
+              Empezar →<En text="Start" plain small />
+            </button>
+          </section>
+        </div>
       {/if}
 
       <HeardCard />

@@ -6,6 +6,7 @@
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { isReadable, lessonState, lessonWaitingFor, type LessonState } from "$lib/lessons";
   import { sfx } from "$lib/sfx";
   import { TENSE_TEXTS, tenseState, waitingFor, type TenseState } from "$lib/tenses";
@@ -61,6 +62,8 @@
   }
 </script>
 
+<PageTitle is="Gramática" />
+
 <!-- `id` is its heading's -->
 {#snippet sectionTop(id: string, title: Bilingual, about: Bilingual)}
   <header class="flex items-start gap-4">
@@ -76,7 +79,7 @@
   <div class="flex flex-col gap-6">
     <section class="flex flex-col gap-4" aria-labelledby="lessons">
       <EnglishPart>
-        <h1 class="mb-2 text-3xl font-extrabold">Gramática 🧩<En text="Grammar" /></h1>
+        <h1 class="mb-2 text-4xl font-extrabold phone:text-3xl">Gramática 🧩<En text="Grammar" /></h1>
         {@render sectionTop("lessons", { es: "Lecciones", en: "Lessons" }, LESSONS)}
       </EnglishPart>
       <ol class="flex flex-col gap-4">

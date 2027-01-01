@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { playRoundAudio } from "$lib/audio";
   import En from "$lib/components/En.svelte";
+  import Hear from "$lib/components/Hear.svelte";
   import type { Bilingual, Round } from "$lib/contract";
   import { fitWord, textSize } from "$lib/defs";
   import { optionFromKey } from "$lib/keys";
@@ -55,7 +56,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (chosen !== null) return;
-    const option = optionFromKey(e.key, round.options.length);
+    const option = optionFromKey(e, round.options.length);
     if (option !== null) pick(option);
   }
 </script>
@@ -66,6 +67,9 @@
   <h1 class="mb-6 text-center text-3xl font-extrabold [overflow-wrap:anywhere] phone:mb-4 phone:text-2xl">{question.es}<En text={question.en} /></h1>
   {#if isSentence}
     <p class="card mb-6 p-6 text-center text-2xl font-bold leading-relaxed phone:mb-4 phone:p-4 phone:text-xl">{round.prompt}</p>
+  {/if}
+  {#if heardFirst}
+    <p class="-mt-3 mb-5 text-center phone:-mt-1 phone:mb-3"><Hear text={round.prompt} audio={round.audioBase64} /></p>
   {/if}
   <div class="grid grid-cols-2 gap-4 max-sm:grid-cols-1 phone:gap-3">
     {#each round.options as opt, i (i)}

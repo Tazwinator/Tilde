@@ -179,10 +179,13 @@ test("every Spanish text on a screen has its English beside it", () => {
       if (isEnglish(node) || isBoth(node) || isUnseen(node)) return;
       const said = node.type === "Text" ? [{ text: node.data, at: node.start }] : node.type === "ExpressionTag" ? texts(node.expression, source) : [];
       for (const { text, at } of said) if (needsEnglish(text) && !hasEnglish(around)) say(file, at, text);
+      // the name of the tab: the page says it again, with its English
+      if (node.type === "Component" && node.name === "PageTitle") return;
       // a hint in a box, or a text handed to a component, in one language only
       for (const attr of node.type === "Component" ? node.attributes : [attribute(node, "placeholder")]) {
         const text = literal(attr);
-        if (text && attr.name !== "class" && needsEnglish(text)) say(file, attr.start, text);
+        // `ariaLabel` is an `aria-label` further in: for screen readers
+        if (text && attr.name !== "class" && attr.name !== "ariaLabel" && needsEnglish(text)) say(file, attr.start, text);
       }
       for (const nodes of branches(node)) for (const child of nodes) walk(child, [...around, { node: child, nodes }]);
     };

@@ -25,12 +25,13 @@
   }
 </script>
 
-<!-- A click leaves the focus where it was: in a round the keys stay the
+<!-- Smaller than a fingertip, with the room round it to make up for that.
+  A click leaves the focus where it was: in a round the keys stay the
   round's, and a phone's keyboard stays up. -->
 <button
   type="button"
-  class="pressable shrink-0 rounded-full border font-extrabold tracking-wide transition-colors
-    {small ? 'relative px-1.5 align-middle text-[0.65rem] leading-5 after:absolute after:-inset-x-1 after:-inset-y-2' : 'relative px-3 py-1 text-sm after:absolute after:-inset-2'}
+  class="pressable relative min-h-0 shrink-0 rounded-full border font-extrabold tracking-wide transition-colors
+    {small ? 'px-1.5 align-middle text-[0.65rem] leading-5 after:absolute after:-inset-x-1.5 after:-inset-y-[0.7rem]' : 'px-3 py-1 text-sm after:absolute after:-inset-2'}
     {on ? 'border-tubo-500/60 bg-tubo-500/20 text-tubo-500' : 'border-white/15 bg-white/5 text-white/60 hover:bg-white/15 hover:text-white'}"
   aria-pressed={on}
   aria-label="En inglés"

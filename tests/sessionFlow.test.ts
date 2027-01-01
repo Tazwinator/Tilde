@@ -560,6 +560,17 @@ test("leaving while a miss is held finishes the session once", async () => {
 
 // ---------- answering ----------
 
+test('a miss says whether it was a "No lo sé", and the next one says so for itself', async () => {
+  const t = await playing(3);
+  await answerNow(t, false, feedback({ correctAnswer: "casa" }), { dontKnow: true });
+  assert.deepEqual([t.view.held, t.view.dontKnow], [true, true]);
+  t.flow.continue();
+  await settle();
+  assert.equal(t.view.held, false);
+  await answerNow(t, false, feedback({ correctAnswer: "casa" }));
+  assert.deepEqual([t.view.held, t.view.dontKnow], [true, false]);
+});
+
 test("an answer is graded at once and the next round appears after the reveal", async () => {
   const t = await playing(3);
   t.clock.tick(4000);

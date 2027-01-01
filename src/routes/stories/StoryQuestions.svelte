@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { prefersReducedMotion } from "svelte/motion";
   import En from "$lib/components/En.svelte";
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
@@ -27,6 +28,13 @@
   let saving = $state(false);
 
   const allSolved = $derived(answers.every((a) => a.solved));
+
+  // It comes below the last question, which is where the screen ends.
+  let last = $state<HTMLButtonElement>();
+  $effect(() => {
+    last?.focus({ preventScroll: true });
+    last?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion.current ? "auto" : "smooth" });
+  });
 
   function pick(q: number, option: number) {
     onPick();
@@ -106,7 +114,8 @@
   </ol>
   {#if allSolved}
     <button
-      class="pressable anim-rise mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
+      bind:this={last}
+      class="pressable anim-rise mt-5 w-full scroll-mb-6 rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40"
       disabled={saving}
       onclick={finish}
     >

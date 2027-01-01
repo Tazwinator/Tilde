@@ -6,6 +6,7 @@
   import PiecePage from "./PiecePage.svelte";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
 
@@ -22,6 +23,8 @@
   ownEnglish();
 </script>
 
+{#if piece === null}<PageTitle is="Vida real" />{/if}
+
 {#if edit !== null}
   {#key edit}
     <PieceEditor from={edit === "new" ? null : edit} />
@@ -34,7 +37,7 @@
   <div class="flex flex-col gap-8">
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <h1 class="text-3xl font-extrabold">Vida real 🗣️<En text="Real life" /></h1>
+        <h1 class="text-4xl font-extrabold phone:text-3xl">Vida real 🗣️<En text="Real life" /></h1>
         <p class="mt-2 text-lg text-white/70">{INTRO.es}<En text={INTRO.en} /></p>
       </div>
       <EnglishButton />

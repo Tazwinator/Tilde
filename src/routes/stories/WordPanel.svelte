@@ -76,7 +76,7 @@
 <div class="pointer-events-none fixed bottom-[calc(0.75rem+var(--bottom,0px))] left-[var(--nav-w)] right-0 z-40 px-3">
   <section
     bind:clientHeight={height}
-    class="anim-rise pointer-events-auto mx-auto max-h-[55vh] max-w-2xl overflow-y-auto rounded-3xl border border-white/15 bg-night-700 p-4 shadow-2xl sm:p-5"
+    class="anim-rise pointer-events-auto mx-auto max-h-[55vh] max-w-2xl lying:max-h-[calc(100dvh-var(--bar-h)-11rem)] lying:p-3 overflow-y-auto rounded-3xl border border-white/15 bg-night-700 p-4 shadow-2xl sm:p-5"
     aria-label="Qué significa"
     aria-live="polite"
   >

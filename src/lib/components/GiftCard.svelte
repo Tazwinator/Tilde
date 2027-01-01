@@ -21,7 +21,7 @@
 <article class="w-full rounded-3xl border border-mango-500/30 bg-mango-500/10 text-left {compact ? 'p-4 short:p-3' : 'p-5 phone:p-4'}">
   <div class="flex items-start gap-3">
     <button
-      class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-base hover:bg-white/20"
+      class="pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-base hover:bg-white/20 touch:h-11 touch:w-11"
       aria-label="Escuchar «{gift.es}»"
       onclick={() => playRoundAudio(null, gift.es)}
     >
@@ -49,7 +49,11 @@
     <div class="mt-2 border-l-2 border-mango-500/40 pl-3">
       <p class="text-base text-white/70">
         {gift.example.es}
-        <button class="pressable px-1" aria-label="Escuchar ejemplo" onclick={() => playRoundAudio(null, gift.example.es)}>🔊</button>
+        <button
+          class="pressable relative min-h-0 px-1 after:absolute after:-inset-x-2.5 after:-inset-y-3"
+          aria-label="Escuchar ejemplo"
+          onclick={() => playRoundAudio(null, gift.example.es)}>🔊</button
+        >
       </p>
       {#if english}
         <p class="text-base text-tubo-500/90" lang="en">{gift.example.en}</p>

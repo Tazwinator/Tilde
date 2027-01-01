@@ -2726,6 +2726,38 @@ fn search_matches_english_glosses_as_whole_words() {
 }
 
 #[test]
+fn search_does_not_mind_how_it_is_typed() {
+    with_app(|app| {
+        // punctuation, spaces, an article, and accents that are characters of
+        // their own, as a Mac pastes them
+        for (typed, same_as) in [
+            ("¿casa?", "casa"),
+            ("casa,", "casa"),
+            ("  to   have ", "to have"),
+            ("Man\u{303}ana", "mañana"),
+            ("a\u{301}rbol.", "árbol"),
+            ("don’t", "don't"),
+        ] {
+            let plain = found(app, same_as, 10);
+            assert!(!plain.is_empty(), "{same_as}");
+            assert_eq!(found(app, typed, 10), plain, "{typed}");
+        }
+        for (typed, first) in
+            [("la casa", "casa"), ("El agua", "agua"), ("los niños", "niño"), ("una mesa.", "mesa"), ("the house", "casa"), ("a lot", "mucho")]
+        {
+            assert_eq!(found(app, typed, 5).first().map(String::as_str), Some(first), "{typed}");
+        }
+        // an article on its own is the word that was asked for
+        assert_eq!(found(app, "la", 1), ["la"]);
+        assert_eq!(found(app, "la casa", 3).len(), 3);
+        // and phrases are found as words are
+        let phrase = |typed: &str| phrase_search(app.state(), typed.into(), 3).into_iter().map(|p| p.es).collect::<Vec<_>>();
+        assert_eq!(phrase("¡Por  favor!"), phrase("por favor"));
+        assert!(!phrase("por favor").is_empty());
+    });
+}
+
+#[test]
 fn empty_search_lists_the_commonest_words() {
     with_app(|app| {
         for nothing in ["", "   "] {

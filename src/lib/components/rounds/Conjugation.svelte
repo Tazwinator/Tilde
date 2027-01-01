@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import En from "$lib/components/En.svelte";
+  import TypedAnswer from "$lib/components/TypedAnswer.svelte";
   import type { Round } from "$lib/contract";
   import { englishHere } from "$lib/english.svelte";
-  import { grade, gradeForm } from "$lib/grading";
-  import { typingInto } from "$lib/keys";
+  import { gradeForm, otherForm, type Verdict } from "$lib/grading";
   import type { OnAnswered } from "$lib/sessionFlow";
   import { sfx } from "$lib/sfx";
   import { PERSONS, tenseEnglish } from "$lib/tenses";
@@ -20,39 +19,26 @@
   } = $props();
 
   let typed = $state("");
-  let checked = $state<null | boolean>(null);
-  let accentSlip = $state(false);
+  let verdict = $state<Verdict | null>(null);
   // right but for an accent, and that makes it another form of the verb
-  const otherForm = $derived(checked === false && grade(typed, round.answer) === "accents");
-  let input = $state<HTMLInputElement>();
+  const other = $derived(verdict === "wrong" ? otherForm(typed, round.answer, round.twins, round.person) : null);
   const english = englishHere();
 
-  // a typing round is ready to be typed into
-  onMount(() => input?.focus());
-
-  function submit(e: Event) {
-    e.preventDefault();
-    if (checked !== null || typed.trim() === "") return;
-    // an accent that makes it another form is a miss; any other is only shown
-    const verdict = gradeForm(typed, round.answer, round.twins);
-    const ok = verdict !== "wrong";
-    accentSlip = verdict === "accents";
-    checked = ok;
-    if (ok) sfx.correct(0);
-    else sfx.wrong();
-    onAnswered(ok, { given: typed.trim(), hold: accentSlip });
+  function check() {
+    // an accent that makes it another form is a miss; any other slip is only shown
+    const how = gradeForm(typed, round.answer, round.twins, round.person);
+    verdict = how;
+    if (how === "wrong") sfx.wrong();
+    else sfx.correct(0);
+    onAnswered(how !== "wrong", { given: typed.trim(), hold: how === "slip" });
   }
 
-  function onKey(e: KeyboardEvent) {
-    // inside the input, the form submits on Enter by itself
-    if (e.key === "Enter" && !typingInto(e)) {
-      const form = document.getElementById("conj-form") as HTMLFormElement | null;
-      form?.requestSubmit();
-    }
+  function dontKnow() {
+    verdict = "wrong";
+    sfx.click();
+    onAnswered(false, { dontKnow: true });
   }
 </script>
-
-<svelte:window onkeydown={onKey} />
 
 <div class="mx-auto max-w-xl">
   <h1 class="mb-6 text-center text-3xl font-extrabold phone:mb-4 phone:text-2xl">Conjuga el verbo 🔮<En text="Put the verb in the right form" /></h1>
@@ -70,49 +56,26 @@
     </span>
   </div>
 
-  <form id="conj-form" onsubmit={submit}>
-    <input
-      bind:this={input}
-      type="text"
-      bind:value={typed}
-      disabled={checked !== null}
-      autocomplete="off"
-      autocapitalize="off"
-      autocorrect="off"
-      spellcheck="false"
-      enterkeyhint="done"
-      class="w-full rounded-3xl border-2 px-6 py-5 text-center text-2xl font-bold outline-none transition-colors phone:px-3 phone:py-3.5
-        {checked === null
-        ? 'border-white/15 bg-white/5 focus:border-grape-400'
-        : checked
-          ? 'border-lime-500 bg-lime-500/15'
-          : 'anim-shake border-coral-500 bg-coral-500/15'}"
-      placeholder={english.shown ? "Type the form…" : "Escribe la forma…"}
-      aria-label="Forma del verbo"
-    />
-    {#if accentSlip}
-      <p class="mt-3 text-center text-lg text-white/70">
-        ¡Bien! Con su tilde: <strong class="text-lime-500">{round.answer}</strong><En text="Good! This is how it is written, with its accent." />
-      </p>
-    {:else if checked === false}
-      <p class="mt-3 text-center text-lg text-white/70">
+  <TypedAnswer
+    bind:typed
+    {verdict}
+    ariaLabel="Forma del verbo"
+    placeholder={english.shown ? "Type the form…" : "Escribe la forma…"}
+    onCheck={check}
+    onDontKnow={dontKnow}
+  >
+    <p class="mt-3 text-center text-lg text-white/70">
+      {#if verdict === "slip"}
+        ¡Bien! Se escribe así: <strong class="text-lime-500">{round.answer}</strong><En text="Good! This is how it is written." />
+      {:else if verdict === "wrong"}
         Era: <strong class="text-lime-500">{round.answer}</strong><En text="It was this." />
-        {#if otherForm}
+        {#if other}
           <span class="mt-1 block text-base text-white/50">
-            La tilde cambia la forma: «{typed.trim()}» también existe, y es otra.
-            <En text={`The accent changes the form: «${typed.trim()}» exists too, and it is another one.`} />
+            La tilde cambia la forma: «{other}» también existe, y es otra.
+            <En text={`The accent changes the form: «${other}» exists too, and it is another one.`} />
           </span>
         {/if}
-      </p>
-    {/if}
-    {#if checked === null}
-      <button
-        type="submit"
-        class="pressable mt-5 w-full rounded-3xl bg-gradient-to-r from-grape-500 to-fuchsia-500 py-3.5 text-xl font-extrabold shadow-lg shadow-grape-500/30 hover:brightness-110 disabled:opacity-40 phone:mt-3"
-        disabled={typed.trim() === ""}
-      >
-        Comprobar <span class="key-hint">(Enter)</span><En text="Check" plain small />
-      </button>
-    {/if}
-  </form>
+      {/if}
+    </p>
+  </TypedAnswer>
 </div>

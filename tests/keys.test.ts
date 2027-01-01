@@ -1,7 +1,7 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activates, choiceFromKey, optionFromKey, tileFromKey, tileKey } from "../src/lib/keys.ts";
+import { activates, choiceFromKey, onControl, optionFromKey as pick, replaysDictation, tileFromKey, tileKey } from "../src/lib/keys.ts";
 
 // a key press as the window listener sees it, with no DOM behind it
 const press = (over = {}) => ({
@@ -48,6 +48,7 @@ test("Shift doesn't matter, and neither does a press with no target", () => {
 });
 
 test("a digit picks an option only if the round has that many", () => {
+  const optionFromKey = (key, count) => pick(press({ key }), count);
   assert.equal(optionFromKey("1", 4), 0);
   assert.equal(optionFromKey("4", 4), 3);
   assert.equal(optionFromKey("3", 3), 2);
@@ -64,6 +65,34 @@ test("a digit picks an option only if the round has that many", () => {
   assert.equal(optionFromKey("F1", 4), null);
   assert.equal(optionFromKey(" ", 4), null);
   assert.equal(optionFromKey("", 4), null);
+});
+
+test("a digit held down, or one that is a shortcut, picks nothing", () => {
+  assert.equal(pick(press({ key: "1" }), 4), 0);
+  // still down from the question before
+  assert.equal(pick(press({ key: "1", repeat: true }), 4), null);
+  // the browser's first tab, and a Mac's
+  assert.equal(pick(press({ key: "1", ctrlKey: true }), 4), null);
+  assert.equal(pick(press({ key: "1", metaKey: true }), 4), null);
+  assert.equal(pick(press({ key: "1", altKey: true }), 4), null);
+});
+
+test("a control keeps the keys that land on it", () => {
+  for (const tagName of ["BUTTON", "a", "INPUT", "TEXTAREA", "SELECT"]) assert.equal(onControl(press({ target: { tagName } })), true, tagName);
+  assert.equal(onControl(press({ target: { tagName: "DIV", isContentEditable: true } })), true);
+  assert.equal(onControl(press()), false);
+  assert.equal(onControl(press({ target: null })), false);
+});
+
+test("a dictation is heard again with Ctrl and Space, or Ctrl and Enter, once a press", () => {
+  const space = { key: " ", code: "Space" };
+  assert.equal(replaysDictation(press({ ...space, ctrlKey: true })), true);
+  assert.equal(replaysDictation(press({ ctrlKey: true })), true);
+  // without Ctrl it is a space, or the answer
+  assert.equal(replaysDictation(press(space)), false);
+  assert.equal(replaysDictation(press()), false);
+  assert.equal(replaysDictation(press({ ...space, ctrlKey: true, repeat: true })), false);
+  assert.equal(replaysDictation(press({ key: "c", code: "KeyC", ctrlKey: true })), false);
 });
 
 test("a question's extra choice has a key of its own, beside the options' digits", () => {
@@ -102,6 +131,8 @@ test("a tile is picked up by the key printed on it", () => {
   assert.equal(tileFromKey(key("r", { ctrlKey: true }), 20), null);
   assert.equal(tileFromKey(key("1", { altKey: true }), 20), null);
   assert.equal(tileFromKey(key("1", { metaKey: true }), 20), null);
+  // held down, it would pick up the tile that comes to its place
+  assert.equal(tileFromKey(key("1", { repeat: true }), 20), null);
   assert.equal(tileFromKey(key("Enter"), 20), null);
   assert.equal(tileFromKey(key("Backspace"), 20), null);
 });

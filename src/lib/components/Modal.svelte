@@ -2,6 +2,7 @@
   import type { Snippet } from "svelte";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import { closesOnBack } from "$lib/back";
   import type { Bilingual } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
 
@@ -34,7 +35,11 @@
   function onkeydowncapture(e: KeyboardEvent) {
     if (!open) return;
     e.stopPropagation();
-    if (e.key === "Escape") onclose();
+    if (e.key === "Escape") {
+      // or the browser would close it once more (back.ts)
+      e.preventDefault();
+      onclose();
+    }
     if (e.key === "Tab" && panel) {
       // keep focus inside the dialog
       const items = [...panel.querySelectorAll<HTMLElement>("button:not([disabled]), input, select, textarea, a[href]")];
@@ -59,6 +64,9 @@
       if (target instanceof HTMLElement && target.isConnected) target.focus();
     };
   });
+  $effect(() => {
+    if (open) return closesOnBack(() => onclose());
+  });
 </script>
 
 <svelte:window {onkeydowncapture} />
@@ -72,7 +80,7 @@
       aria-label="Cerrar"
       onclick={onclose}
     ></button>
-    <div class="card anim-pop modal-panel relative max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto p-6" bind:this={panel}>
+    <div class="anim-pop modal-panel rounded-3xl border border-white/15 bg-night-700 shadow-2xl relative max-h-[calc(100dvh-2rem)] w-[min(92vw,26rem)] overflow-y-auto p-6" bind:this={panel}>
       <div class="mb-4 flex items-start gap-3">
         <h2 class="min-w-0 flex-1 text-2xl font-extrabold" class:text-coral-500={danger}>{title.es}<En text={title.en} /></h2>
         <span class="mt-0.5"><EnglishButton /></span>

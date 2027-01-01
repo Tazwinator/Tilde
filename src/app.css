@@ -16,15 +16,16 @@
 }
 
 /* `short:` is a window not much taller than the smallest the app allows
-   (940x620; it opens at 1160x780). A screen that has to fit without
-   scrolling packs tighter there.
+   (940x620; it opens at 1160x780), or one that larger letters have made so: it
+   is measured in rem, and 45rem are 720 px with letters of the usual size. A
+   screen that has to fit without scrolling packs tighter there.
    `tight:` is a box that says of itself, with `data-tight`, that it has
    more to show than it has room for, whatever the window (the session
    summary does, once it has not fitted). It gets the short window's packing
    too, so `short:` answers to it as well, and whatever more is written for
    `tight:` alone. */
 @custom-variant short {
-  @media (height < 720px) {
+  @media (height < 45rem) {
     @slot;
   }
   &:where([data-tight], [data-tight] *) {
@@ -35,8 +36,7 @@
 
 /* `phone:` is a phone held either way up, or a window as small: the nav is a
    bar at the bottom there. `side:` is everything else, with the nav beside
-   the page. One is the exact opposite of the other, and lib/screen.ts asks
-   the same question from a script. */
+   the page. One is the exact opposite of the other. */
 @custom-variant phone {
   @media (width < 48rem), (height < 500px) {
     @slot;
@@ -48,13 +48,43 @@
   }
 }
 
+/* `touch:` is for fingers, whatever the size of the screen: what is pressed
+   has to be larger there. lib/screen.ts asks it too. */
+@custom-variant touch {
+  @media (pointer: coarse) {
+    @slot;
+  }
+}
+
+/* `stacked:` is a page too narrow for a list with a card beside it: a phone,
+   or a tablet held upright, where the side nav takes its part. `beside:` is
+   the opposite, and lib/screen.ts asks the same question from a script. */
+@custom-variant stacked {
+  @media (width < 64rem), (height < 500px) {
+    @slot;
+  }
+}
+@custom-variant beside {
+  @media (width >= 64rem) and (height >= 500px) {
+    @slot;
+  }
+}
+
+/* `lying:` is a phone on its side: low, and wide enough for things beside each
+   other that are otherwise one above the other. */
+@custom-variant lying {
+  @media (height < 500px) and (width >= 30rem) {
+    @slot;
+  }
+}
+
 html {
   color-scheme: dark;
   /* Where the page may put things. Whatever has a fixed place in the window
      (nav, toasts, feedback pill) and the page itself read these, so that
      they keep clear of each other and of the phone's own bars.
      The width of the side nav: */
-  --nav-w: 240px;
+  --nav-w: 15rem;
   /* the height of the bottom bar, on a phone, while there is one: */
   --bar-h: 0px;
   /* what the phone draws over the page at its lower edge. Chrome on Android
@@ -113,6 +143,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* What is open over the page is what a finger scrolls, and not the page behind
+   it. Only for fingers: a mouse has a scrollbar there, and the page would jump
+   sideways as it goes. */
+@media (pointer: coarse) {
+  html:has([role="dialog"], #nav-more:not(.hidden)) {
+    overflow: hidden;
+  }
+}
+/* pulling the page down loads it again, and the session would be over */
+html:has(.round-box) {
+  overscroll-behavior-y: contain;
+}
+
 /* ---------- chunky cards & buttons ---------- */
 .card {
   border-radius: 1.5rem;
@@ -152,8 +195,10 @@ body {
   65% { transform: scale(1.08); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
+/* `backwards`, not `both`: once it is over, the element looks as its classes
+   say, and an option that wasn't chosen can fade. */
 .anim-pop {
-  animation: pop-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: pop-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
 }
 
 @keyframes shake-x {
@@ -299,8 +344,18 @@ body {
 @layer base {
   /* two quick taps are two taps, not a zoom */
   a,
-  button {
+  button,
+  [role="button"] {
     touch-action: manipulation;
+  }
+
+  /* No button is smaller than a fingertip. Here and not on each button, where
+     the next one would be forgotten; one in the middle of a text says
+     `min-h-0` and has the room around it instead (`::after`). */
+  @media (pointer: coarse) {
+    button {
+      min-height: 2.75rem;
+    }
   }
 }
 

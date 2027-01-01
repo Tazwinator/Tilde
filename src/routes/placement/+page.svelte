@@ -3,8 +3,10 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { api } from "$lib/api";
+  import LeaveQuestion from "$lib/components/LeaveQuestion.svelte";
   import En from "$lib/components/En.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import { confettiCenter } from "$lib/confetti";
   import { ownEnglish } from "$lib/english.svelte";
   import { reportError } from "$lib/errors.svelte";
@@ -36,6 +38,8 @@
   let marks = $state<("right" | "wrong" | "dontKnow")[]>([]);
   let result = $state<PlacementResult | null>(null);
   let phase = $state<"intro" | "quiz" | "done">("intro");
+  // the last answer is given, and all of them are on their way: nothing is lost by leaving
+  let sent = $state(false);
   // one of the intro's two buttons has been pressed and its call is out
   let starting = $state(false);
 
@@ -44,7 +48,7 @@
     // "Empiezo de cero" is saving this moment: that one shows its result.
     if (again) return;
     void api.placementStatus().then((r) => {
-      if (r !== null && phase === "intro" && quiz === null && !starting) goto("/");
+      if (r !== null && phase === "intro" && quiz === null && !starting) void goto("/", { replaceState: true });
     });
   });
 
@@ -108,6 +112,7 @@
       });
       return;
     }
+    sent = true;
     // The last answer goes out at once, alongside the reveal: the result is
     // saved even if the player leaves before the reveal is over.
     void Promise.all([api.placementSubmit(given, again), reveal]).then(
@@ -124,6 +129,7 @@
         // player must know that the placement was not saved
         reportError(e);
         if (left) return;
+        sent = false;
         // back to the last question, unanswered, so it can be given again
         chosen = null;
         marks = marks.slice(0, idx);
@@ -138,7 +144,14 @@
   }
 </script>
 
+<PageTitle is="Tu punto de partida" />
+
 <svelte:window onkeydown={onKey} />
+
+<LeaveQuestion midway={phase === "quiz" && marks.length > 0 && !sent} title={{ es: "¿Dejar las preguntas?", en: "Leave the questions?" }}>
+  Estas respuestas solo cuentan si llegas al final. La próxima vez empiezas desde el principio.
+  <En text="These answers only count if you get to the end. The next time you start from the beginning." />
+</LeaveQuestion>
 
 <div class="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center gap-8 py-6 phone:min-h-[60dvh] phone:gap-5 phone:py-0">
   {#if phase === "intro"}
@@ -285,7 +298,7 @@
         class="pressable mt-8 rounded-3xl bg-gradient-to-r from-lime-500 to-emerald-500 px-10 py-4 text-2xl font-extrabold text-night-900 shadow-xl shadow-lime-500/40 hover:brightness-110"
         onclick={() => {
           sfx.click();
-          goto("/");
+          void goto("/", { replaceState: true });
         }}
       >
         ¡Empezamos! →<En text="Let's start" plain />

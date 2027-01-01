@@ -5,6 +5,7 @@
   import English from "$lib/components/English.svelte";
   import EnglishButton from "$lib/components/EnglishButton.svelte";
   import EnglishPart from "$lib/components/EnglishPart.svelte";
+  import PageTitle from "$lib/components/PageTitle.svelte";
   import type { Bilingual, StoryInfo } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
   import { sfx } from "$lib/sfx";
@@ -36,11 +37,13 @@
   }
 </script>
 
+<PageTitle is="Historias" />
+
 {#if stories}
   <div class="flex flex-col gap-6">
     <header class="flex items-start gap-4">
       <div class="min-w-0 flex-1">
-        <h1 class="text-3xl font-extrabold">Historias 📖<En text="Stories" /></h1>
+        <h1 class="text-4xl font-extrabold phone:text-3xl">Historias 📖<En text="Stories" /></h1>
         <p class="mt-2 text-lg text-white/70"><English text={INTRO} /></p>
       </div>
       <EnglishButton />
