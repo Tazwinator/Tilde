@@ -12,7 +12,7 @@ The app's code is MIT-licensed separately (see `LICENSE` at the repo root).
 | Spanish definitions | [Wikcionario](https://es.wiktionary.org/) (the Spanish Wiktionary) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
 | Example sentences | [Tatoeba](https://tatoeba.org/) contributors; the `sentences` table names the author and number of each | CC BY 2.0 FR |
 
-The glosses and definitions were shortened. About 1,700 glosses are written
+The glosses and definitions were shortened. About 1,800 glosses are written
 by hand, and so are many of the 3,200 or so Spanish definitions that were
 reviewed one by one
 (`crates/tilde-pipeline/curation/`); these are shared under CC BY-SA 4.0 too.

@@ -7,6 +7,8 @@ use crate::content::gloss_parts;
 use crate::tenses::TENSES;
 use std::collections::HashMap;
 
+mod readme;
+
 fn content() -> ContentDb {
     ContentDb::open(std::path::Path::new(concat!(
         env!("CARGO_MANIFEST_DIR"),
