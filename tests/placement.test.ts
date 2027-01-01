@@ -1,10 +1,10 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answerFor, DONT_KNOW, DONT_KNOW_CHOICE, DONT_KNOW_KEY, startFromScratch } from "../src/lib/placement.ts";
+import { answerFor, DONT_KNOW, DONT_KNOW_CHOICE, DONT_KNOW_KEY, isOver, startFromScratch } from "../src/lib/placement.ts";
 import { choiceFromKey } from "../src/lib/keys.ts";
 
-const item = (answerIndex, wordId = 40) => ({ wordId, lemma: "del", options: ["a", "b", "c", "d"], answerIndex, band: "A1" });
+const item = (answerIndex, wordId = 40) => ({ wordId, lemma: "del", options: ["a", "b", "c", "d"], answerIndex });
 
 // a key press as the window listener sees it
 const press = (key, over = {}) => ({ key, repeat: false, ctrlKey: false, altKey: false, metaKey: false, ...over });
@@ -23,6 +23,13 @@ test("a chosen option is right only if it is the answer", () => {
   assert.deepEqual(answerFor(item(2), 2), { wordId: 40, correct: true });
   assert.deepEqual(answerFor(item(2), 0), { wordId: 40, correct: false });
   assert.deepEqual(answerFor(item(0, 7), 0), { wordId: 7, correct: true });
+});
+
+test("the quiz is over after the last question, or once too many are missed", () => {
+  const quiz = { items: [1, 2, 3, 4, 5].map((id) => item(0, id)), stopAfterMisses: 3 };
+  const over = (marks) => isOver(quiz, [...marks].map((mark, i) => ({ wordId: i, correct: mark === "+" })));
+  for (const marks of ["", "--", "+-+-", "++++"]) assert.equal(over(marks), false, marks);
+  for (const marks of ["---", "-+--", "+++++", "+++--"]) assert.equal(over(marks), true, marks);
 });
 
 test("0 is «No lo sé» on every question, and 1 to 4 keep their meaning", () => {
@@ -58,11 +65,11 @@ test("a key held down or a shortcut answers no placement question", () => {
 
 test("«Empiezo de cero» sends no answers and never starts the quiz", async () => {
   const calls = [];
-  const result = { frontierRank: 1, wordsMarkedKnown: 0, cefrEstimate: "A1" };
+  const result = { frontierRank: 1, wordsMarkedKnown: 0, wordsNewAgain: 0 };
   const api = {
     placementStart: async () => {
       calls.push(["placementStart"]);
-      return [item(0)];
+      return { items: [item(0)], stopAfterMisses: 3 };
     },
     placementSubmit: async (answers) => {
       calls.push(["placementSubmit", answers]);

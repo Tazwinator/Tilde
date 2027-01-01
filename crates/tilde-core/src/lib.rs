@@ -4,17 +4,6 @@ pub mod srt;
 
 pub const APP_NAME: &str = "Tilde";
 
-/// CEFR band derived from a word's frequency rank.
-pub fn cefr_for_rank(rank: i64) -> &'static str {
-    match rank {
-        0..=1000 => "A1",
-        1001..=2500 => "A2",
-        2501..=5000 => "B1",
-        5001..=8000 => "B2",
-        _ => "C1",
-    }
-}
-
 /// The key a word is searched by: lowercase, with accents, diaeresis and ñ
 /// folded, so a query typed on any keyboard finds it. Answer checking keeps
 /// ñ apart (grading.ts); this is only for lookup. The content database

@@ -53,6 +53,11 @@ pub fn due(user: &Connection, content: &ContentDb) -> usize {
     words.into_iter().filter(|word| !mine.waits_word(*word)).count() + mine.due().len() + phrases::due(user, content, true)
 }
 
+/// How much of that one session goes over: the reviews, and a set phrase.
+pub fn planned_reviews(due: usize) -> usize {
+    due.min(REVIEWS + 1)
+}
+
 /// The sentence for the card of a word. One that the player can read if there
 /// is one, or else the one that they are nearest to reading: its English
 /// stands next to it, and most of these words are said by people who know more
@@ -99,8 +104,8 @@ pub(super) fn rounds(ctx: &mut GenCtx, can_speak: bool) -> Rounds {
 
     // what is due, and games with the rest
     let first_id = head.len() as i64;
-    let due: HashSet<i64> = ctx.due_words(REVIEWS).into_iter().collect();
-    let mut tail = ctx.reviews(first_id, REVIEWS);
+    let due = ctx.due_words(REVIEWS);
+    let mut tail = ctx.reviews(first_id, &due, REVIEWS);
     tail.truncate(REVIEWS);
     for phrase in set.known.into_iter().take(1) {
         tail.push(phrases::ask(ctx, first_id + tail.len() as i64, phrase));

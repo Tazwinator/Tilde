@@ -26,8 +26,8 @@ habits. So ask of every change:
 ## Rules
 
 - A fix comes with a test that fails without it, wherever a test can catch it.
-- Known problems have a test already, marked with their number (`LEARN-02`,
-  `PLAY-03`): `grep -rn "LEARN-02" crates tests`. When you mend one, take the
+- Known problems have a test already, marked with their number (`LOOK-03`,
+  `PLAY-03`): `grep -rn "PLAY-03" crates tests`. When you mend one, take the
   mark away and keep the test. Never make a test easier to get it to pass.
 - Run `scripts/check.sh` before you push, with `--server` if the server or
   `deploy/` changed.

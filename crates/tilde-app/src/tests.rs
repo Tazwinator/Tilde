@@ -146,7 +146,6 @@ fn round_wire_format_matches_contract_ts() {
         rank: 1,
         gloss_en: None,
         gloss_es: None,
-        level: "A1".into(),
         article: None,
         gender: None,
         ipa: None,
@@ -980,6 +979,34 @@ fn mined_words_are_the_ones_in_the_sentence_not_their_relatives() {
 }
 
 #[test]
+fn each_session_card_says_how_many_reviews_it_goes_over() {
+    const KINDS: [(&str, SessionKind); 4] =
+        [("quick", SessionKind::Quick), ("standard", SessionKind::Standard), ("deep", SessionKind::Deep), ("review_only", SessionKind::ReviewOnly)];
+    // LEARN-06: every card used to show all that was waiting
+    for waiting in [0, 3, 12, 150] {
+        with_app(move |app| {
+            let words: Vec<i64> = teachable(app)[..200].iter().map(|w| w.word_id).collect();
+            let (due, later) = words.split_at(waiting);
+            insert_cards(app, due, 2, 0);
+            insert_cards(app, later, 2, day::in_days(3) as i64);
+            let home = profile_get(app.state());
+            assert_eq!(home.reviews_due, waiting as i64);
+            for (key, kind) in KINDS {
+                let promised = home.reviews_by_kind[key] as usize;
+                assert_eq!(promised == 0, waiting == 0, "{key}");
+                for _ in 0..3 {
+                    let start = session_start(app.state(), kind);
+                    let asked: HashSet<i64> = start.rounds.iter().filter(|r| !matches!(r, Round::Article { .. } | Round::Conjugation { .. })).flat_map(quizzed).collect();
+                    let served = due.iter().filter(|word| asked.contains(word)).count();
+                    // a few more at most, in the places that nothing else took
+                    assert!((promised..=promised + 8).contains(&served), "{key} with {waiting} waiting: {promised} promised, {served} served");
+                }
+            }
+        });
+    }
+}
+
+#[test]
 fn each_session_card_says_how_many_new_words_it_brings() {
     with_app(|app| {
         let promised = |app: &TestApp| {
@@ -1498,13 +1525,14 @@ fn an_import_that_fails_midway_leaves_nothing_behind() {
 fn placement_that_cannot_be_saved_saves_nothing() {
     with_app(|app| {
         let answers: Vec<PlacementAnswer> = placement_start(app.state())
+            .items
             .iter()
             .map(|item| PlacementAnswer { word_id: item.word_id, correct: true })
             .collect();
         // room for a few known words, then the disk is full
         sql(app, "CREATE TEMP TRIGGER no_room BEFORE INSERT ON main.cards WHEN (SELECT COUNT(*) FROM cards) >= 5
                   BEGIN SELECT RAISE(ABORT, 'disk on fire'); END;");
-        let err = placement_submit(app.state(), answers.clone()).expect_err("most known words could not be written");
+        let err = placement_submit(app.state(), answers.clone(), false).expect_err("most known words could not be written");
         assert!(err.starts_with("No se pudo guardar tu progreso"), "{err}");
         assert!(placement_status(app.state()).is_none(), "placement was recorded as done");
         for table in ["settings", "cards", "badges"] {
@@ -1512,7 +1540,7 @@ fn placement_that_cannot_be_saved_saves_nothing() {
         }
 
         sql(app, "DROP TRIGGER no_room");
-        let result = placement_submit(app.state(), answers).unwrap();
+        let result = placement_submit(app.state(), answers, false).unwrap();
         assert!(result.words_marked_known > 0);
         assert_eq!(count(app, "cards"), result.words_marked_known);
         assert_eq!(placement_status(app.state()).map(|p| p.frontier_rank), Some(result.frontier_rank));
@@ -1559,23 +1587,25 @@ fn a_second_instance_cannot_take_the_lock() {
 
 // --- what gets taught, and when ------------------------------------------------
 
-/// Does the placement quiz. `right` says which questions are answered
-/// correctly, by how common their word is (0 = the commonest). Returns the
-/// result and the questions' word ranks, commonest first.
+/// Takes the placement quiz as its page does: easiest question first, until too
+/// many are missed. `right` says which questions are answered correctly (0 is
+/// the easiest). Returns the result and the questions' word ranks.
 fn place(app: &TestApp, right: impl Fn(usize) -> bool) -> (PlacementResult, Vec<i64>) {
-    let items = placement_start(app.state());
-    let rank_of = |word_id: i64| app.state().content.lock().unwrap().word(word_id).unwrap().rank;
-    let mut ranks: Vec<i64> = items.iter().map(|item| rank_of(item.word_id)).collect();
-    ranks.sort();
-    // answered in the order asked, which is shuffled
-    let answers = items
-        .iter()
-        .map(|item| {
-            let nth = ranks.iter().position(|r| *r == rank_of(item.word_id)).unwrap();
-            PlacementAnswer { word_id: item.word_id, correct: right(nth) }
-        })
-        .collect();
-    (placement_submit(app.state(), answers).unwrap(), ranks)
+    take_the_quiz(app, right, false)
+}
+
+fn take_the_quiz(app: &TestApp, right: impl Fn(usize) -> bool, again: bool) -> (PlacementResult, Vec<i64>) {
+    let quiz = placement_start(app.state());
+    let ranks = quiz.items.iter().map(|item| app.state().content.lock().unwrap().word(item.word_id).unwrap().rank).collect();
+    let (mut answers, mut misses) = (Vec::new(), 0);
+    for (nth, item) in quiz.items.iter().enumerate() {
+        answers.push(PlacementAnswer { word_id: item.word_id, correct: right(nth) });
+        misses += i32::from(!right(nth));
+        if misses == quiz.stop_after_misses {
+            break;
+        }
+    }
+    (placement_submit(app.state(), answers, again).unwrap(), ranks)
 }
 
 /// Which placement questions are answered right, by `place`'s numbering.
@@ -1583,7 +1613,7 @@ type Right = fn(usize) -> bool;
 
 #[test]
 fn placement_leaves_no_teachable_word_between_known_and_new() {
-    let answer_sets: [Right; 4] = [|_| false, |nth| nth < 2, |nth| nth < 6, |_| true];
+    let answer_sets: [Right; 4] = [|_| false, |nth| nth < 5, |nth| nth < 9, |_| true];
     for right in answer_sets {
         with_app(move |app| {
             let (result, ranks) = place(app, right);
@@ -1594,28 +1624,31 @@ fn placement_leaves_no_teachable_word_between_known_and_new() {
             }
             let below = words.iter().filter(|w| w.rank < result.frontier_rank).count() as i64;
             assert_eq!((result.words_marked_known, count(app, "cards")), (below, below), "{ranks:?}");
+            assert_eq!(profile_get(app.state()).words_known, below);
 
-            // new words start right where the known ones end
-            let next = words.iter().find(|w| w.rank >= result.frontier_rank).unwrap();
+            // New words start right where the known ones end: with one of the
+            // next 40, which is how far a session looks for one that has a
+            // sentence they can read, or for a noun.
+            let next: Vec<i64> = words.iter().filter(|w| w.rank >= result.frontier_rank).take(40).map(|w| w.word_id).collect();
             let start = session_start(app.state(), SessionKind::Standard);
             let Round::NewWord { word, .. } = &start.rounds[0] else { panic!("first round is an intro") };
-            assert_eq!((word.lemma.as_str(), word.rank), (next.lemma.as_str(), next.rank), "cut at {}", result.frontier_rank);
+            assert!(next.contains(&word.word_id), "cut at {}, and {} (rank {}) is taught first", result.frontier_rank, word.lemma, word.rank);
         });
     }
 }
 
 #[test]
 fn a_guess_level_placement_marks_nothing() {
-    // nothing right, one question right (as likely a guess as not), and the
-    // quiz skipped altogether
-    let answer_sets: [Option<Right>; 4] = [Some(|_| false), Some(|nth| nth == 0), Some(|nth| nth == 7), None];
+    // nothing right; as many right as a guesser gets, at the start or in
+    // between; and the quiz skipped altogether
+    let answer_sets: [Option<Right>; 4] = [Some(|_| false), Some(|nth| nth < 3), Some(|nth| matches!(nth, 1 | 3)), None];
     for right in answer_sets {
         with_app(move |app| {
             let result = match right {
                 Some(right) => place(app, right).0,
-                None => placement_submit(app.state(), vec![]).unwrap(),
+                None => placement_submit(app.state(), vec![], false).unwrap(),
             };
-            assert_eq!((result.frontier_rank, result.words_marked_known, result.cefr_estimate.as_str()), (1, 0, "A1"));
+            assert_eq!((result.frontier_rank, result.words_marked_known), (1, 0));
             assert_eq!(count(app, "cards"), 0);
             assert!(placement_status(app.state()).is_some(), "the quiz would be offered again");
             // so the first word taught is the commonest of all
@@ -1627,39 +1660,21 @@ fn a_guess_level_placement_marks_nothing() {
 }
 
 #[test]
-fn placement_credit_stops_at_the_second_miss() {
-    with_app(|app| {
-        // by rank: 1–3 right, 4 wrong, 5 right, 6 wrong, 7–10 right
-        let (result, ranks) = place(app, |nth| nth != 3 && nth != 5);
-        assert_eq!(ranks.len(), 10, "{ranks:?}");
-        // right answers count up to the 6th question (1, 2, 3 and 5), and the
-        // cut is just past the second-hardest of those: it is known as well
-        assert_eq!(result.frontier_rank, ranks[2] + 1);
-        let below = teachable(app).iter().filter(|w| w.rank <= ranks[2]).count() as i64;
-        assert!(below > 0);
-        assert_eq!(result.words_marked_known, below);
-        assert_eq!(count(app, "cards"), below);
-    });
-}
-
-#[test]
 fn placement_answers_are_taken_by_word_not_by_position() {
     with_app(|app| {
-        let items = placement_start(app.state());
-        let rank_of = |word_id: i64| app.state().content.lock().unwrap().word(word_id).unwrap().rank;
-        let mut by_rank: Vec<i64> = items.iter().map(|item| item.word_id).collect();
-        by_rank.sort_by_key(|id| rank_of(*id));
-        let right = |nth: usize| PlacementAnswer { word_id: by_rank[nth], correct: true };
-        let wrong = |nth: usize| PlacementAnswer { word_id: by_rank[nth], correct: false };
+        let words: Vec<_> = placement_start(app.state()).items.into_iter().map(|item| item.word_id).collect();
+        let right = |nth: usize| PlacementAnswer { word_id: words[nth], correct: true };
+        let wrong = |nth: usize| PlacementAnswer { word_id: words[nth], correct: false };
         // Sent hardest first; with an id that is no word; and with the
         // easiest word answered twice, where the first answer is the one
         // that counts.
         let orphan = orphan_ids(app, 1)[0];
         let answers = vec![right(3), PlacementAnswer { word_id: orphan, correct: true }, wrong(1), right(0), right(2), wrong(0)];
-        let result = placement_submit(app.state(), answers).unwrap();
-        // by rank: right, wrong, right, right. All three right answers
-        // count, and the cut is just past the second-hardest of them.
-        assert_eq!(result.frontier_rank, rank_of(by_rank[2]) + 1);
+        let result = placement_submit(app.state(), answers, false).unwrap();
+        // by rank: right, wrong, right, right. One miss, so the hardest right
+        // answer doesn't count, and the cut is just past the one before it.
+        let rank = app.state().content.lock().unwrap().word(words[2]).unwrap().rank;
+        assert_eq!(result.frontier_rank, rank + 1);
     });
 }
 
@@ -1677,31 +1692,119 @@ fn placement_runs_once_and_never_touches_met_words() {
         let cards = count(app, "cards");
         assert_eq!(cards, first.words_marked_known + 1);
 
-        // asked again, with other answers: the first result stands
-        let (again, _) = place(app, |nth| nth < 3);
-        assert_eq!(
-            (again.frontier_rank, again.words_marked_known, again.cefr_estimate.as_str()),
-            (first.frontier_rank, first.words_marked_known, first.cefr_estimate.as_str())
-        );
+        // sent again, with other answers: the first result stands
+        let (again, _) = place(app, |nth| nth < 5);
+        assert_eq!((again.frontier_rank, again.words_marked_known), (first.frontier_rank, first.words_marked_known));
         assert_eq!(count(app, "cards"), cards);
         assert_eq!(placement_status(app.state()).map(|p| p.frontier_rank), Some(first.frontier_rank));
     });
 }
 
+/// The quiz that Tilde had until January 2027 took nearly anybody to know
+/// 1,794 words. Whoever takes the new one gets back those that they don't.
 #[test]
-fn placement_level_matches_home() {
-    // the last two: seven right in a row, and six right after two misses.
-    // By the number of right answers those look alike; by what they show
-    // the player knows, they are a B2 and a beginner
-    let answer_sets: [Right; 5] = [|_| true, |nth| nth < 4, |nth| nth < 2, |nth| nth < 7, |nth| nth >= 4];
-    for right in answer_sets {
-        with_app(move |app| {
-            let (result, _) = place(app, right);
-            let home = profile_get(app.state());
-            assert_eq!(result.cefr_estimate, home.cefr_estimate, "{} words known", home.words_known);
-            assert_eq!(result.words_marked_known, home.words_known);
+fn placement_can_be_taken_again() {
+    with_app(|app| {
+        let words = teachable(app);
+        let (high, _) = place(app, |_| true);
+        assert_eq!((high.frontier_rank, high.words_new_again), (5_000, 0));
+        // they have answered about one of those words since, got another one
+        // wrong, and typed in a third themselves
+        let [answered, missed, typed] = [1_000, 1_001, 1_002].map(|nth| words[nth].word_id);
+        user(app, |conn| {
+            deck::grade(conn, deck::Subject::Word(answered), 3, None).unwrap();
+            deck::grade(conn, deck::Subject::Word(missed), 1, None).unwrap();
+            conn.execute("INSERT INTO own(word_id, es, added_ts) VALUES (?1, 'x', 0)", [typed]).unwrap();
         });
+        let theirs = [answered, missed, typed].map(|word| card(app, word));
+
+        let (low, ranks) = take_the_quiz(app, |nth| nth < 8, true);
+        // eight right and then three misses
+        assert_eq!(low.frontier_rank, ranks[4] + 1);
+        assert_eq!([answered, missed, typed].map(|word| card(app, word)), theirs, "their own answers count for more than the quiz");
+        let below = words.iter().filter(|w| w.rank < low.frontier_rank).count() as i64;
+        assert_eq!((low.words_marked_known, low.words_marked_known + low.words_new_again + 3), (below, high.words_marked_known));
+        assert_eq!(count(app, "cards"), below + 3);
+        assert_eq!(placement_status(app.state()).unwrap().frontier_rank, low.frontier_rank);
+        // and those are what they are taught next
+        let first = new_word_ids(&session_start(app.state(), SessionKind::Standard))[0];
+        assert!(words.iter().filter(|w| w.rank >= low.frontier_rank).take(40).any(|w| w.word_id == first));
+
+        // a third time, with more right: the words in between are known again
+        let (middle, _) = take_the_quiz(app, |nth| nth < 12, true);
+        assert!(middle.frontier_rank > low.frontier_rank && middle.words_new_again == 0);
+        let below = words.iter().filter(|w| w.rank < middle.frontier_rank && ![answered, missed, typed].contains(&w.word_id)).count() as i64;
+        assert_eq!(middle.words_marked_known, below);
+    });
+}
+
+#[test]
+fn a_placement_from_an_older_tilde_still_counts() {
+    with_app(|app| {
+        let old = r#"{"frontierRank":1800,"wordsMarkedKnown":1794,"cefrEstimate":"B2"}"#;
+        user(app, |conn| db::set_setting(conn, "placement", old)).unwrap();
+        let result = placement_status(app.state()).expect("the quiz would be asked for again");
+        assert_eq!((result.frontier_rank, result.words_marked_known, result.words_new_again), (1800, 1794, 0));
+    });
+}
+
+/// Every known word due on the same day, half a year away: what the placement
+/// quiz left behind until January 2027.
+fn an_old_placement(conn: &Connection, words: &[i64]) {
+    for word in words {
+        conn.execute(
+            "INSERT INTO cards(word_id, stability, difficulty, due_ts, last_review_ts, reps, lapses, state) VALUES (?1, 120, 4.5, ?2, ?3, 3, 0, 2)",
+            rusqlite::params![word, day::in_days(180), deck::now()],
+        )
+        .unwrap();
     }
+}
+
+/// How many words fall due on each of the next days, from tomorrow on.
+fn due_on_each_day(app: &TestApp, days: i64) -> Vec<i64> {
+    let by = |day| user(app, |conn| conn.query_row("SELECT COUNT(*) FROM cards WHERE due_ts <= ?1", [day::in_days(day)], |r| r.get::<_, i64>(0)).unwrap());
+    (1..=days).map(|day| by(day) - by(day - 1)).collect()
+}
+
+#[test]
+fn words_known_from_an_older_placement_no_longer_fall_due_on_one_day() {
+    with_app(|app| {
+        let words: Vec<i64> = teachable(app)[..1_794].iter().map(|w| w.word_id).collect();
+        // Forty more were marked in Explorar on another day. One of the many
+        // has been answered since, and one missed.
+        let marked: Vec<i64> = teachable(app)[2_000..2_040].iter().map(|w| w.word_id).collect();
+        user(app, |conn| {
+            an_old_placement(conn, &words);
+            marked.iter().try_for_each(|word| deck::mark_known_until(conn, *word, day::in_days(170))).unwrap();
+            deck::grade(conn, deck::Subject::Word(words[0]), 3, None).unwrap();
+            deck::grade(conn, deck::Subject::Word(words[1]), 1, None).unwrap();
+        });
+        let due = |word: i64| user(app, |conn| conn.query_row("SELECT due_ts FROM cards WHERE word_id = ?1", [word], |r| r.get::<_, f64>(0)).unwrap());
+        let answered = [words[0], words[1], marked[0]].map(due);
+
+        let backup = backup_export(app.state()).unwrap();
+        let mut conn = app.state().user.lock().unwrap();
+        super::spread_out(&mut conn, &app.state().content.lock().unwrap());
+        drop(conn);
+        let days = due_on_each_day(app, 700);
+        assert!((40..=43).contains(&days[169]), "a few together may stay so: {}", days[169]);
+        assert!(days.iter().enumerate().all(|(day, due)| day == 169 || *due <= 4), "{days:?}");
+        assert_eq!([words[0], words[1], marked[0]].map(due), answered, "what they have answered about keeps its day");
+        // the rarest, which they are the least likely to know, in a week
+        assert_eq!(due(words[1_793]), day::in_days(7));
+        assert!(due(words[2]) > day::in_days(500));
+        assert_eq!(profile_get(app.state()).words_known, 1_794 + 40 - 1, "all of them are still known");
+
+        // a second time there is nothing left to do
+        let content = app.state().content.lock().unwrap();
+        assert_eq!(user(app, |conn| session::spread_out(conn, &content)).unwrap(), 0);
+        drop(content);
+        assert_eq!(due_on_each_day(app, 700), days);
+
+        // and a backup from before is spread out as well
+        backup_restore(app.state(), backup).unwrap();
+        assert_eq!(due_on_each_day(app, 700), days);
+    });
 }
 
 #[test]
@@ -1715,6 +1818,58 @@ fn placement_does_not_award_learning_badges() {
         let learning: Vec<&str> = ids(&summary.new_badges).into_iter().filter(|id| id.starts_with("words-")).collect();
         assert!(learning.is_empty(), "words the quiz took as known were counted as learned: {learning:?}");
         assert!(earned(app).iter().all(|id| !id.starts_with("words-")));
+    });
+}
+
+#[test]
+fn a_session_asks_about_each_word_once() {
+    with_app(|app| {
+        let words: Vec<i64> = teachable(app)[..90].iter().map(|w| w.word_id).collect();
+        // Thirty are due, and the others soon. Answered by day 0, so all of
+        // them have stuck, or not, by chance of the round.
+        insert_cards(app, &words[..30], 2, 0);
+        insert_cards(app, &words[30..], 2, day::in_days(3) as i64);
+        for kind in [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::Standard, SessionKind::Deep] {
+            let start = session_start(app.state(), kind);
+            // articles and verb forms are learned apart from the words
+            let about_words = start.rounds.iter().filter(|r| !matches!(r, Round::Article { .. } | Round::Conjugation { .. }));
+            let mut times: HashMap<i64, usize> = HashMap::new();
+            about_words.flat_map(quizzed).for_each(|word| *times.entry(word).or_default() += 1);
+            for word in new_word_ids(&start) {
+                // on its card, and once more at the end
+                assert!(times.remove(&word).unwrap() <= 2, "{kind:?}");
+            }
+            let twice: Vec<_> = times.iter().filter(|(_, times)| **times > 1).collect();
+            assert!(twice.is_empty(), "{kind:?} asked about these more than once: {twice:?}");
+            assert!(times.len() >= 8, "{kind:?}: {}", times.len());
+        }
+    });
+}
+
+#[test]
+fn a_word_that_was_asked_three_times_today_is_left_alone_unless_it_was_missed() {
+    with_app(|app| {
+        let words: Vec<i64> = teachable(app)[..60].iter().map(|w| w.word_id).collect();
+        insert_cards(app, &words, 2, day::in_days(3) as i64);
+        // the first twenty have come up all evening; one of them was missed,
+        // and is due again
+        user(app, |conn| {
+            for word in &words[..20] {
+                for _ in 0..3 {
+                    conn.execute("INSERT INTO reviews(word_id, ts, grade) VALUES (?1, ?2, 3)", [*word, deck::now() as i64]).unwrap();
+                }
+            }
+            conn.execute("UPDATE cards SET due_ts = 0 WHERE word_id = ?1", [words[7]]).unwrap();
+        });
+        let mut asked: HashSet<i64> = HashSet::new();
+        for _ in 0..4 {
+            let start = session_start(app.state(), SessionKind::Deep);
+            let games = start.rounds.iter().filter(|r| !matches!(r, Round::Article { .. } | Round::Conjugation { .. }));
+            asked.extend(games.flat_map(quizzed));
+        }
+        let again: Vec<&i64> = words[..20].iter().filter(|word| asked.contains(word)).collect();
+        assert_eq!(again, [&words[7]]);
+        assert!(words[20..].iter().filter(|word| asked.contains(word)).count() > 10, "{asked:?}");
     });
 }
 
@@ -1820,7 +1975,7 @@ fn marking_known_never_weakens_a_card() {
             )
         })
         .unwrap();
-        assert_eq!(row, (120.0, 4.5, 2, true));
+        assert_eq!(row, (365.0, 4.5, 2, true));
     });
 }
 
@@ -1829,7 +1984,8 @@ fn a_word_due_tomorrow_is_a_whole_day_away() {
     with_app(|app| {
         let word = teachable(app)[0].word_id;
         let days = || word_detail(app.state(), word).unwrap().card.unwrap().due_in_days;
-        user(app, |conn| deck::grade(conn, deck::Subject::Word(word), 2, None)).unwrap();
+        user(app, |conn| deck::introduce(conn, word)).unwrap();
+        user(app, |conn| conn.execute("UPDATE cards SET due_ts = ?1", [day::in_days(1)])).unwrap();
         // whatever the time is now: some hours at night, more than a day never
         assert_eq!(days(), 1.0);
         user(app, |conn| conn.execute("UPDATE cards SET due_ts = 0", [])).unwrap();
@@ -1918,13 +2074,13 @@ fn an_intro_card_can_be_answered_i_already_know_it() {
         let feedback = submit(app, &start, 0, true, 1000, Some(4)).unwrap();
         assert_eq!((feedback.xp_gained, feedback.combo), (0, 0));
         submit(app, &start, 2, true, 1000, None).unwrap();
-        assert_eq!(card(app, known_id), Some((120.0, 2)));
+        assert_eq!(card(app, known_id), Some((365.0, 2)));
         assert_eq!(card(app, new_id), Some((0.0, 1)));
         assert!(word_detail(app.state(), known_id).unwrap().word.known);
 
         // its quiz still comes, and a right answer leaves it known
         answer(app, &start, 1, true);
-        assert!(card(app, known_id).unwrap().0 >= 120.0);
+        assert!(card(app, known_id).unwrap().0 >= 365.0);
         let summary = session_finish(app.state(), start.session_id);
         assert_eq!(summary.new_words, vec![new_lemma], "{known_lemma} was listed as a new word");
         assert_eq!(profile_get(app.state()).words_known, 1);
@@ -2174,13 +2330,11 @@ fn orphan_learning_cards_do_not_push_out_learning_words() {
 
         let start = session_start(app.state(), SessionKind::Standard);
         let new = new_word_ids(&start);
-        // the games, not the review cards (those come from the due list)
-        let games = start.rounds.iter().filter(|r| !matches!(r, Round::ReviewCard { .. }));
-        let played: HashSet<i64> = games.flat_map(quizzed).collect();
+        let played: HashSet<i64> = start.rounds.iter().flat_map(quizzed).collect();
         for id in &real {
-            assert!(played.contains(id), "a word in the deck got no game: {id}");
+            assert!(played.contains(id), "a word in the deck wasn't asked about: {id}");
         }
-        // the games are played with those and the session's new words, no others
+        // the session is about those and its own new words, and no others
         let expected: HashSet<i64> = real.iter().chain(&new).copied().collect();
         assert_eq!(played, expected);
         // Two words in the deck are not sixty-two: there are still too few to
@@ -2197,12 +2351,12 @@ fn orphan_cards_are_not_counted() {
         insert_cards(app, &real, 2, 0);
         let numbers = |app: &TestApp| {
             let p = profile_get(app.state());
-            (p.reviews_due, p.words_learning, p.words_known, p.cefr_estimate)
+            (p.reviews_due, p.words_learning, p.words_known)
         };
         let before = numbers(app);
-        assert_eq!(before, (3, 3, 3, "A1".to_string()));
+        assert_eq!(before, (3, 3, 3));
 
-        // enough to change the level estimate and earn a badge, were they counted
+        // enough to earn a badge, were they counted
         let orphans = orphan_ids(app, 130);
         insert_cards(app, &orphans, 2, 0);
         user(app, |conn| {
@@ -2244,7 +2398,7 @@ fn marking_an_unknown_word_known_does_nothing() {
         // real words are marked and reset as ever
         let real = teachable(app)[0].word_id;
         word_mark_known(app.state(), real).unwrap();
-        assert_eq!(card(app, real), Some((120.0, 2)));
+        assert_eq!(card(app, real), Some((365.0, 2)));
         word_reset(app.state(), real).unwrap();
         assert_eq!(card(app, real), None);
     });

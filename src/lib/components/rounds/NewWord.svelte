@@ -5,6 +5,7 @@
   import English from "$lib/components/English.svelte";
   import type { Round } from "$lib/contract";
   import { articleNote, fitWord, glossText, posLabel } from "$lib/defs";
+  import { commonness } from "$lib/format";
   import { playRoundAudio } from "$lib/audio";
   import { activates } from "$lib/keys";
   import { KNOWN_ALREADY, type OnAnswered } from "$lib/sessionFlow";
@@ -27,6 +28,7 @@
     round.own ? { es: "⭐ Palabra tuya", en: "A word of your own" } : (round.topic ?? { es: "✨ Palabra nueva", en: "A new word" }),
   );
   const note = $derived(articleNote(round.word));
+  const howCommon = $derived(commonness(round.word.rank));
 
   // the round's audio is the word itself; hear it as the card appears
   onMount(() => playRoundAudio(round.audioBase64, round.word.lemma));
@@ -63,7 +65,7 @@
   {/if}
   {#if round.word.pos}
     <p class="mb-2 text-sm font-semibold uppercase text-white/40">
-      {posLabel(round.word.pos, round.word.gender).es} · {round.word.level}<En text={posLabel(round.word.pos, round.word.gender).en} small />
+      {posLabel(round.word.pos, round.word.gender).es} · {howCommon.es}<En text={`${posLabel(round.word.pos, round.word.gender).en} · ${howCommon.en}`} small />
     </p>
   {/if}
   {#if note}

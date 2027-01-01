@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Profile, PlacementItem, PlacementResult, Round, SessionStart, TenseList } from "../../src/lib/contract.ts";
+import type { Profile, PlacementQuiz, PlacementResult, Round, SessionStart, TenseList } from "../../src/lib/contract.ts";
 import { wav } from "../../src/lib/voice.ts";
 import { made, startTilde, type Tilde } from "./server.ts";
 
@@ -31,14 +31,15 @@ async function playUnseen(tilde: Tilde) {
 /**
  * Progress to play with, made by Tilde itself, so that it is never older than
  * the tables it is kept in: placed high, every tense open, some words that
- * keep being missed, a few of the player's own, and many reviews waiting.
+ * keep being missed, a few of the player's own, and reviews waiting after some
+ * days away.
  */
 async function makeGrown(dir: string) {
   mkdirSync(dir);
   const tilde = await startTilde(dir);
-  const items = await tilde.call<PlacementItem[]>("placement_start");
+  const { items } = await tilde.call<PlacementQuiz>("placement_start");
   const answers = items.map((item) => ({ wordId: item.wordId, correct: true }));
-  const placed = await tilde.call<PlacementResult>("placement_submit", { answers });
+  const placed = await tilde.call<PlacementResult>("placement_submit", { answers, again: false });
   if (placed.wordsMarkedKnown < 500) throw new Error(`only ${placed.wordsMarkedKnown} words to play with`);
   for (const { key } of (await tilde.call<TenseList>("tenses_list")).tenses) await tilde.call("tense_open", { key, open: true });
   // until enough words have been missed twice, which is a matter of luck
@@ -50,9 +51,14 @@ async function makeGrown(dir: string) {
   await tilde.call("own_add_text", { es: "¡Qué va!", en: "No way!" });
   await tilde.call("srt_import", { title: "Una película", text: "No quiero ir a la escuela hoy.\n\n¿Dónde está la casa de tu madre?\n" });
   await tilde.stop();
-  // three weeks later
+  // a week and a day later: words are waiting, but not so many that no new ones come
   const progress = new DatabaseSync(join(dir, "tilde_user.db"));
-  progress.exec("UPDATE cards SET due_ts = 0 WHERE word_id % 3 = 0; UPDATE items SET due_ts = 0");
+  const times = progress.prepare(`SELECT t.name AS tbl, c.name AS col FROM sqlite_schema t, pragma_table_info(t.name) c
+    WHERE t.type = 'table' AND (c.name = 'ts' OR c.name GLOB '*_ts')`);
+  for (const { tbl, col } of times.all()) progress.exec(`UPDATE "${tbl}" SET "${col}" = "${col}" - 8 * 86400`);
+  progress.exec("UPDATE items SET due_ts = 0");
+  // some of those are words that they know well, which are asked in harder ways
+  progress.exec("UPDATE cards SET due_ts = last_review_ts + 86400 WHERE word_id IN (SELECT word_id FROM cards WHERE word_id NOT IN (SELECT word_id FROM reviews) ORDER BY word_id % 97 LIMIT 24)");
   progress.close();
 }
 

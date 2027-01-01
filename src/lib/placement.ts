@@ -2,7 +2,7 @@
  * The placement quiz: what can be chosen, and what is sent for it. No
  * runtime imports, so `node --test` can load it.
  */
-import type { PlacementAnswer, PlacementItem, PlacementResult } from "./contract";
+import type { PlacementAnswer, PlacementItem, PlacementQuiz, PlacementResult } from "./contract";
 
 /** "No lo sé", where a chosen option's index would be. */
 export const DONT_KNOW = -1;
@@ -18,13 +18,20 @@ export const DONT_KNOW_KEY = "0";
 export const DONT_KNOW_CHOICE = { key: DONT_KNOW_KEY, choice: DONT_KNOW } as const;
 
 /**
- * What is sent for a question. "No lo sé" is a miss for that word: the
- * placement credits right answers up to the second miss, so saying so costs
+ * What is sent for a question. "No lo sé" is a miss for that word: it costs
  * what a wrong guess does, and unlike a lucky guess it can't mark words the
  * player has never seen as known.
  */
 export function answerFor(item: Pick<PlacementItem, "wordId" | "answerIndex">, chosen: number): PlacementAnswer {
   return { wordId: item.wordId, correct: chosen !== DONT_KNOW && chosen === item.answerIndex };
+}
+
+/**
+ * Whether the quiz is over with these answers. The questions get harder, so
+ * whoever has missed a few of them would only be told so again and again.
+ */
+export function isOver(quiz: PlacementQuiz, answers: PlacementAnswer[]): boolean {
+  return answers.length >= quiz.items.length || answers.filter((answer) => !answer.correct).length >= quiz.stopAfterMisses;
 }
 
 /**

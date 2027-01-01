@@ -1,12 +1,22 @@
 // @ts-nocheck -- no @types/node in this project; Node strips the types when running it
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accuracyRing, dueIn, plural, sessionMinutes } from "../src/lib/format.ts";
+import { accuracyRing, commonness, dueIn, plural, sessionMinutes } from "../src/lib/format.ts";
 
 test("a count takes the singular only for one", () => {
   assert.equal(plural(0, "sesión", "sesiones"), "0 sesiones");
   assert.equal(plural(1, "sesión", "sesiones"), "1 sesión");
   assert.equal(plural(2, "sesión", "sesiones"), "2 sesiones");
+});
+
+test("how common a word is, in words and not as a level", () => {
+  assert.deepEqual(commonness(1), { es: "entre las 100 más usadas", en: "one of the 100 most used" });
+  assert.deepEqual(commonness(1000), { es: "entre las 1.000 más usadas", en: "one of the 1,000 most used" });
+  assert.deepEqual(
+    [100, 101, 500, 501, 1001, 2500, 2501, 5000].map((rank) => commonness(rank).es.split(" ")[2]),
+    ["100", "500", "500", "1.000", "2.500", "2.500", "5.000", "5.000"],
+  );
+  assert.deepEqual(commonness(5001), { es: "menos usada", en: "used less often" });
 });
 
 test("a due time is said in the unit that fits it, not as a raw number of days", () => {

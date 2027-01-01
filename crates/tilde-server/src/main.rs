@@ -163,7 +163,7 @@ commands! {
     piece_performed(id: String) Fallible,
     placement_status() Plain,
     placement_start() Plain,
-    placement_submit(answers: Vec<PlacementAnswer>) Fallible,
+    placement_submit(answers: Vec<PlacementAnswer>, again: bool) Fallible,
     word_search(query: String, limit: i64) Plain,
     phrase_search(query: String, limit: i64) Plain,
     word_detail(word_id: i64) Plain,

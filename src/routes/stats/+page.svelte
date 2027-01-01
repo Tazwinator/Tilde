@@ -57,7 +57,6 @@
     <p class="mt-1 text-lg text-white/60">Todo lo que has construido, semana a semana.<En text="All that you have built, week by week." /></p>
     {#if profile && !fresh}
       <p class="mt-3 flex flex-wrap gap-2 text-base font-bold">
-        <span class="rounded-full bg-tubo-500/20 px-4 py-1.5 text-tubo-500 max-sm:px-3">Tu vocabulario: más o menos nivel {profile.cefrEstimate}<En text={`Your vocabulary: about level ${profile.cefrEstimate}`} plain small /></span>
         <span class="rounded-full bg-lime-500/20 px-4 py-1.5 text-lime-500 max-sm:px-3">📖 {plural(profile.wordsKnown, "palabra que conoces", "palabras que conoces")}<En text={`${plural(profile.wordsKnown, "word", "words")} you know`} plain small /></span>
       </p>
     {/if}

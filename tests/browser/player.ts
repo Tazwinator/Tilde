@@ -164,11 +164,7 @@ export function player(page: Page, by: By) {
 /** What a miss of these is: they have an answer. */
 export const asks = (round: Round) => !["new_word", "new_phrase", "tricky_word", "speak"].includes(round.type);
 
-/**
- * The page as it is when it has come to rest. On a phone a card that pops up
- * makes it a few pixels wider for a moment, and it stays so for as long as
- * there is confetti.
- */
+/** The page as it is when it has come to rest: nothing moves, and no confetti falls. */
 export async function atRest(page: Page) {
   await page.evaluate(async () => {
     const frame = () => new Promise(requestAnimationFrame);

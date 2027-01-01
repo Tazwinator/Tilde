@@ -39,12 +39,18 @@
     { kind: "adults", emoji: "🤬", title: ADULTS, desc: { es: "5 min · solo para mayores de 18", en: "5 min · over 18s only" }, accent: "from-zinc-600 to-red-700" },
   ] as const;
 
-  /** what there is to go over again in the sessions of this kind */
-  function dueIn(kind: (typeof CARDS)[number]["kind"], profile: Profile): number {
-    if (kind === "articles_phrases") return profile.articlesPhrasesDue;
-    return kind === "adults" ? profile.adultsDue : profile.reviewsDue;
+  /** What a session of this kind brings, for its card: only what is in that session, and nothing that isn't. */
+  function brings(kind: (typeof CARDS)[number]["kind"], profile: Profile) {
+    const [tricky, due, fresh] = [kind === "tricky_words" ? profile.trickyWords : 0, profile.reviewsByKind[kind] ?? 0, profile.newWordsByKind[kind] ?? 0];
+    return [
+      { emoji: "🌶️", n: tricky, es: plural(tricky, "palabra", "palabras"), en: plural(tricky, "word", "words"), colour: "bg-white/10 text-white/70" },
+      { emoji: "🔁", n: due, es: plural(due, "repaso", "repasos"), en: plural(due, "review", "reviews"), colour: "bg-white/10 text-white/70" },
+      { emoji: "✨", n: fresh, es: plural(fresh, "nueva", "nuevas"), en: `${fresh} new`, colour: "bg-tubo-500/20 text-tubo-500" },
+    ].filter(({ n }) => n > 0);
   }
 
+  // there is something to go over again
+  const rusty = $derived((profile?.reviewsByKind.review_only ?? 0) > 0);
   const canSpeak = $derived(canRecord && (profile?.ttsAvailable ?? false));
 
   $effect(() => {
@@ -108,16 +114,16 @@
             <h2 class="text-2xl font-extrabold">¡Qué gusto verte!<En text="So good to see you!" /></h2>
             <p class="text-lg text-white/80">
               {profile.wordsKnown >= 2 ? `Tus ${profile.wordsKnown} palabras siguen aquí, esperándote.` : "Lo que has aprendido sigue aquí, esperándote."}
-              {profile.reviewsDue > 0 ? "Un repaso de 4 minutos y a tope." : "Una sesión rápida de 3 minutos y a tope."}
+              {rusty ? "Empieza con un repaso cortito: primero salen las palabras que más lo necesitan." : "Una sesión rápida de 3 minutos y a tope."}
               <En
                 text="{profile.wordsKnown >= 2 ? `Your ${profile.wordsKnown} words are still here, waiting for you.` : 'What you have learned is still here, waiting for you.'}
-                  {profile.reviewsDue > 0 ? "A 4-minute review and you're off again." : "A quick 3-minute session and you're off again."}"
+                  {rusty ? 'Start with a short review: the words that need it most come first.' : 'A quick 3-minute session and you are off again.'}"
               />
             </p>
           </div>
           <button
             class="pressable rounded-2xl bg-lime-500 px-6 py-3 text-lg font-extrabold text-night-900 shadow-lg shadow-lime-500/30 hover:brightness-110 max-sm:w-full"
-            onclick={() => play(profile!.reviewsDue > 0 ? "review_only" : "quick")}
+            onclick={() => play(rusty ? "review_only" : "quick")}
           >
             Empezar →<En text="Start" plain small />
           </button>
@@ -129,15 +135,16 @@
 
     <EnglishPart>
       <!-- Play cards -->
-      <section aria-label="Sesiones de juego">
+      <section aria-label="Sesiones de juego" class="@container">
         <div class="mb-4 flex items-start gap-3">
           <h2 class="min-w-0 flex-1 text-2xl font-extrabold">Elige tu aventura<En text="Choose your adventure" /></h2>
           <EnglishButton />
         </div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <!-- side by side where there is room beside the menu, which is not a
+          matter of how wide the window is -->
+        <div class="grid grid-cols-1 gap-4 @xl:grid-cols-2">
           {#each CARDS as c (c.kind)}
-            {@const fresh = profile.newWordsByKind[c.kind] ?? 0}
-            {@const due = dueIn(c.kind, profile)}
+            {@const inIt = brings(c.kind, profile)}
             <button
               class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4"
               onclick={() => play(c.kind)}
@@ -146,20 +153,14 @@
               <span class="min-w-0 flex-1">
                 <span class="block text-xl font-extrabold">{c.title.es}<En text={c.title.en} /></span>
                 <span class="block text-base text-white/60">{c.desc.es}<En text={c.desc.en} small /></span>
-                <span class="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
-                  {#if c.kind === "tricky_words"}
-                    <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🌶️ {plural(profile.trickyWords, "palabra", "palabras")}</span>
-                  {:else}
-                    <span class="whitespace-nowrap rounded-full bg-coral-500/20 px-2.5 py-0.5 text-coral-500">🔔 {plural(due, "repaso", "repasos")}</span>
-                  {/if}
-                  {#if fresh > 0}
-                    <span class="whitespace-nowrap rounded-full bg-tubo-500/20 px-2.5 py-0.5 text-tubo-500">✨ {plural(fresh, "nueva", "nuevas")}</span>
-                  {/if}
-                </span>
-                <En
-                  text={(c.kind === "tricky_words" ? plural(profile.trickyWords, "word", "words") : plural(due, "review", "reviews")) + (fresh > 0 ? ` · ${fresh} new` : "")}
-                  small
-                />
+                {#if inIt.length > 0}
+                  <span class="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
+                    {#each inIt as chip (chip.emoji)}
+                      <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 {chip.colour}">{chip.emoji} {chip.es}</span>
+                    {/each}
+                  </span>
+                  <En text={inIt.map((chip) => chip.en).join(" · ")} small />
+                {/if}
               </span>
               <span class="text-2xl text-white/30 transition-transform group-hover:translate-x-1" aria-hidden="true">→</span>
             </button>
@@ -178,7 +179,7 @@
           {/if}
 
           <button
-            class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4 {canSpeak ? '' : 'sm:col-span-2'}"
+            class="card card-hover pressable group flex items-center gap-4 p-5 text-left phone:p-4 {canSpeak ? '' : '@xl:col-span-2'}"
             onclick={() => {
               sfx.click();
               goto("/sidecar");

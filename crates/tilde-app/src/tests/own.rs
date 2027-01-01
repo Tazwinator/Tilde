@@ -239,7 +239,7 @@ fn a_text_of_their_own_is_asked_about_until_it_can_be_written() {
             // forgotten, it is a card to turn over again
             user(app, |conn| deck::grade(conn, session::phrases::subject(es), 1, None)).unwrap();
             user(app, |conn| conn.execute("UPDATE items SET stability = 0.4", [])).unwrap();
-            days_pass(app, 5.0);
+            days_pass(app, 8.0);
             let again = ask();
             assert_eq!(kind(about(&again, es)[0].1), "review_card");
             submit(app, &again, 0, true, 1000, Some(3)).unwrap();

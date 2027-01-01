@@ -7,11 +7,9 @@
 //! change to the scheduling should pass this as it is. If it doesn't, think
 //! about the player before the number.
 //!
-//! **Known problems.** A test with `#[should_panic(expected = "LEARN-02")]` is
-//! a promise that isn't kept yet; the number is the one it has in the review of
-//! December 2026. It passes for as long as the problem is there. Whoever
-//! mends it sees the test fail with "test did not panic as expected": take
-//! the line away, and it guards the promise from then on.
+//! The numbers in the messages (LEARN-02) are those of the review of December
+//! 2026, which found these promises broken. How they came to be kept, and at
+//! what price, is in `docs/STATUS.md` ("New words wait for reviews").
 
 use super::*;
 use std::sync::OnceLock;
@@ -34,11 +32,12 @@ struct Player {
 /// What a day came to. `reviewed` and `asked` say how many times for each
 /// word: a review is an answer that moves the word's next date, and being
 /// asked is any question with the word in the leading part.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Day {
     /// Words due when the day began.
     waiting: usize,
     played: bool,
+    minutes: f64,
     new: Vec<i64>,
     reviewed: HashMap<i64, usize>,
     asked: HashMap<i64, usize>,
@@ -64,7 +63,7 @@ fn play(player: &Player) -> Vec<Day> {
     let app = mock_app_speaking(|dir| tts::Tts::with_espeak(dir, dir.join("no-such-voice")));
     let state = app.state();
     let known: Vec<i64> = teachable(&app)[..player.knows].iter().map(|w| w.word_id).collect();
-    user(&app, |conn| known.iter().try_for_each(|id| deck::mark_known(conn, *id))).unwrap();
+    user(&app, |conn| session::take_as_known(conn, &known)).unwrap();
     let mut diary = Vec::new();
     let mut answered = 0;
     for number in 0..player.days {
@@ -76,7 +75,9 @@ fn play(player: &Player) -> Vec<Day> {
         let mut left = (player.minutes)(number) * 60.0;
         while left > 0.0 {
             today.played = true;
-            left -= play_a_session(&app, player, &mut today, &mut answered);
+            let seconds = play_a_session(&app, player, &mut today, &mut answered);
+            today.minutes += seconds / 60.0;
+            left -= seconds;
         }
         diary.push(today);
     }
@@ -125,7 +126,9 @@ fn a_year() -> &'static [Day] {
     })
 }
 
-/// Placed at the top of the quiz, and then a normal session a day.
+/// Placed high, and then a normal session a day. 1,794 words are the most that
+/// the quiz took as known until January 2027. It may be more now, but they are
+/// asked about at the same pace, three a day at most.
 fn placed_at_the_top() -> &'static [Day] {
     static DIARY: OnceLock<Vec<Day>> = OnceLock::new();
     DIARY.get_or_init(|| play(&Player { knows: 1_794, misses: 3, days: 200, minutes: |_| ONE_SESSION }))
@@ -184,25 +187,21 @@ fn check_half_an_hour_has_enough_in_it(days: &[Day]) {
 }
 
 #[test]
-#[should_panic(expected = "LEARN-03")]
 fn a_word_taught_today_is_asked_again_this_week() {
     check_new_words_come_back(a_year(), 0, "LEARN-03");
 }
 
 #[test]
-#[should_panic(expected = "LEARN-15")]
 fn reviews_do_not_pile_up_in_a_year() {
     check_reviews_never_pile_up(a_year(), "LEARN-15");
 }
 
 #[test]
-#[should_panic(expected = "LEARN-15")]
 fn reviews_do_not_pile_up_with_many_mistakes() {
     check_reviews_never_pile_up(&many_mistakes()[..100], "LEARN-15");
 }
 
 #[test]
-#[should_panic(expected = "LEARN-02")]
 fn the_words_of_the_placement_quiz_do_not_fall_due_together() {
     let diary = placed_at_the_top();
     for day in 28..diary.len() {
@@ -216,7 +215,6 @@ fn the_words_of_the_placement_quiz_do_not_fall_due_together() {
 /// A word that placement took for known by mistake is found out only if it is
 /// reviewed: one in five within half a year.
 #[test]
-#[should_panic(expected = "LEARN-05")]
 fn the_words_of_the_placement_quiz_are_asked_too() {
     let diary = &placed_at_the_top()[..180];
     let taught: HashSet<i64> = diary.iter().flat_map(|d| d.new.iter().copied()).collect();
@@ -228,11 +226,58 @@ fn the_words_of_the_placement_quiz_are_asked_too() {
 #[test]
 fn half_an_hour_a_day_from_the_start() {
     let diary = play(&Player { knows: 0, misses: 3, days: 6, minutes: |_| 30.0 });
-    // on the first day there is nothing else to ask yet
-    check_half_an_hour_has_enough_in_it(&diary[1..]);
+    check_half_an_hour_has_enough_in_it(&diary);
 }
 
 #[test]
 fn half_an_hour_a_day_with_many_words_waiting() {
     check_half_an_hour_has_enough_in_it(&many_mistakes()[100..]);
+}
+
+/// What the year comes to in numbers, to compare one way of scheduling with
+/// another. Run it with
+/// `cargo test -p tilde-app --lib -- year::show --ignored --nocapture`.
+#[test]
+#[ignore = "prints numbers, and checks nothing"]
+fn show() {
+    let half_an_hour = || play(&Player { knows: 0, misses: 3, days: 60, minutes: |_| 30.0 });
+    type Diary = fn() -> Vec<Day>;
+    let players: [(&str, Diary); 4] = [
+        ("a session a day", || a_year().to_vec()),
+        ("one in three wrong", || play(&Player { knows: 0, misses: 7, days: 365, minutes: |_| ONE_SESSION })),
+        ("placed at the top", || play(&Player { knows: 1_794, misses: 3, days: 365, minutes: |_| ONE_SESSION })),
+        ("half an hour a day", half_an_hour),
+    ];
+    std::thread::scope(|threads| {
+        for (name, diary) in players {
+            threads.spawn(move || println!("{}", table(name, &diary())));
+        }
+    });
+}
+
+/// A diary, a line for each month.
+fn table(name: &str, diary: &[Day]) -> String {
+    let mut out = format!("{name}\n  days     waiting  new/day  asked/day  back in 7 days  minutes  most often");
+    for (month, days) in diary.chunks(30).enumerate() {
+        let from = month * 30;
+        let played = days.iter().filter(|d| d.played).count().max(1);
+        let new: usize = days.iter().map(|d| d.new.len()).sum();
+        let asked: usize = days.iter().map(|d| d.reviewed.len()).sum();
+        let taught: Vec<(usize, i64)> = (from..from + days.len()).flat_map(|day| diary[day].new.iter().map(move |word| (day, *word))).collect();
+        let back = taught.iter().filter(|(day, word)| diary.iter().skip(day + 1).filter(|d| d.played).take(7).any(|d| d.reviewed.contains_key(word))).count();
+        let most = days.iter().flat_map(|d| d.asked.values()).max().unwrap_or(&0);
+        let waiting: Vec<usize> = days.iter().map(|d| d.waiting).collect();
+        out += &format!(
+            "\n  {from:>3}-{:<3}  {:>3}-{:<4} {:>7.1} {:>10.1} {:>9}/{:<5} {:>7.1} {most:>10}",
+            from + days.len() - 1,
+            waiting.iter().min().unwrap(),
+            waiting.iter().max().unwrap(),
+            new as f64 / played as f64,
+            asked as f64 / played as f64,
+            back,
+            taught.len(),
+            days.iter().map(|d| d.minutes).sum::<f64>() / played as f64,
+        );
+    }
+    out
 }

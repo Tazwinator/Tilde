@@ -19,7 +19,7 @@ mod tests;
 pub use conjugation::check_passed;
 pub use grammar::{lesson, Reads, LESSON_ROUNDS};
 pub use ladder::{Ladder, Rung};
-pub use placement::{cefr_estimate, placement_items, placement_result};
+pub use placement::{placement_quiz, placement_result, spread_out, take_as_known};
 pub use score::{answered_sql, award_badge, correct_answer_of, find_badge, is_answered, level_info, level_up, score_round, session_summary, ScoreOutcome};
 
 use crate::content::{ContentDb, Example};
@@ -48,7 +48,6 @@ pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool, adult: bool) 
         rank: w.rank,
         gloss_en: w.gloss_en.clone(),
         gloss_es: w.gloss_es.clone(),
-        level: w.level.clone(),
         article: w.article.clone(),
         gender: w.gender.clone(),
         ipa: w.ipa.clone(),
@@ -266,15 +265,88 @@ fn shape(kind: SessionKind) -> (usize, usize, usize, usize) {
     (n, n_review, n_new, n - n_review - n_new)
 }
 
-/// How many new words a session of this kind introduces for a player with
-/// `learning` words in the deck. Games only ever quiz words the player has
-/// met, so while the deck can't fill them the session introduces more words
-/// instead, at most twice the usual number, and is otherwise a little
-/// shorter. Home shows this number, so it and `gen_mixed` must both get it
-/// from here.
-pub fn planned_new_words(kind: SessionKind, learning: usize) -> usize {
-    let (_, _, n_new, n_games) = shape(kind);
-    n_new + n_new.min(n_games.saturating_sub(n_new + learning))
+/// What a player has on their plate, which decides how many new words they get.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Load {
+    /// Words that they have met.
+    pub learning: usize,
+    /// Those of them that are due.
+    pub due: usize,
+    /// Those that they met today.
+    pub met_today: usize,
+    /// What they typed in themselves and haven't been shown yet.
+    pub own_waiting: usize,
+    /// The texts that they typed in and that are due.
+    pub own_due: usize,
+}
+
+impl Load {
+    /// `live`: the words that the sessions are about (see `deck`).
+    pub fn read(user: &Connection, live: &HashSet<i64>, mine: &Mine) -> Load {
+        // what the player typed in and has still to be shown is new, though it
+        // is in the deck, and due
+        let met = |words: Vec<i64>| words.into_iter().filter(|word| !mine.waits_word(*word)).count();
+        Load {
+            learning: met(deck::learning_card_ids(user, live, usize::MAX)),
+            due: met(deck::due_card_ids(user, live, usize::MAX)),
+            met_today: deck::met_today(user, live),
+            own_waiting: mine.waiting.len(),
+            own_due: mine.due().len(),
+        }
+    }
+}
+
+/// How many new words a session of this kind introduces for a player with this
+/// much on their plate. Home shows this number, so it and `gen_mixed` must both
+/// get it from here.
+///
+/// Games only ever quiz words the player has met, so while the deck can't fill
+/// them the session introduces more words instead, at most twice the usual
+/// number, and is otherwise a little shorter.
+///
+/// The more there is to go over, the fewer: two thirds of them when it would
+/// take two sessions like this one, a third when it would take three, and none
+/// from five on. So new words slow down before reviews pile up, and are back
+/// as soon as those are played off, in the same sitting too. The words met
+/// today count, because they will all be back in a few days. What the player
+/// typed in is never held up: one always comes.
+pub fn planned_new_words(kind: SessionKind, load: &Load) -> usize {
+    let (n, _, n_new, n_games) = shape(kind);
+    let wanted = n_new + n_new.min(n_games.saturating_sub(n_new + load.learning));
+    let planned = match (load.due + load.met_today) / n {
+        0 | 1 => wanted,
+        2 => (wanted * 2).div_ceil(3),
+        3 | 4 => wanted.div_ceil(3),
+        _ => 0,
+    };
+    planned.max(load.own_waiting.min(wanted).min(1))
+}
+
+/// How many of the reviews that are waiting a mixed session or one of only
+/// reviews will go over, for Home to say. A mixed one may do a few more than
+/// this: its games have some places for verb forms, genders, set phrases,
+/// grammar and one of the player's own texts, and what those leave empty is
+/// for reviews too.
+pub fn planned_reviews(kind: SessionKind, load: &Load) -> usize {
+    let (n, n_review, n_new, n_games) = shape(kind);
+    if kind == SessionKind::ReviewOnly {
+        return n.min(load.due + load.own_due);
+    }
+    let others = most_extras(n_games) + 2 * most_practice(n_games) + 1;
+    let room = n_review + 2 * n_new.saturating_sub(planned_new_words(kind, load)) + n_games.saturating_sub(others);
+    room.min(load.due + load.own_due.min(n_review))
+}
+
+/// How many places for games in a mixed session may go to genders and set
+/// phrases.
+fn most_extras(n_games: usize) -> usize {
+    (n_games + 1) / 4
+}
+
+/// How many may go to verb forms, and as many again to points of grammar. It is
+/// also how many dictations there are at most, and sentences to say.
+fn most_practice(n_games: usize) -> usize {
+    (n_games / 6).max(1)
 }
 
 /// Any number, by chance (SplitMix64, started from the clock).
@@ -435,16 +507,16 @@ impl<'a> GenCtx<'a> {
         (Some(example.es), example.en)
     }
 
-    /// The `limit` words that are due soonest among those due now. A word
-    /// that the player typed in and has still to be shown isn't due: it is
-    /// new, though it is in the deck.
+    /// Up to `limit` words that are due, the one nearest to being forgotten
+    /// first. A word that the player typed in and has still to be shown isn't
+    /// due: it is new, though it is in the deck.
     fn due_words(&self, limit: usize) -> Vec<i64> {
         self.shown(deck::due_card_ids(self.user, self.live(), limit + self.mine.waiting.len()), limit)
     }
 
-    /// The same, due yet or not.
+    /// The same, and then those that aren't due yet.
     fn deck_words(&self, limit: usize) -> Vec<i64> {
-        self.shown(deck::learning_card_ids(self.user, self.live(), limit + self.mine.waiting.len()), limit)
+        self.shown(deck::learning_card_ids(self.user, self.live(), limit.saturating_add(self.mine.waiting.len())), limit)
     }
 
     fn shown(&self, mut words: Vec<i64>, limit: usize) -> Vec<i64> {
@@ -453,13 +525,12 @@ impl<'a> GenCtx<'a> {
         words
     }
 
-    /// Up to `n` reviews: of words, and of the texts that the player typed
-    /// in, which get half the places if as many are due, and more if there
-    /// are too few words.
-    fn reviews(&mut self, first_id: i64, n: usize) -> Rounds {
-        let words = self.due_words(n);
-        let texts: Vec<_> = self.mine.due().into_iter().take(n.div_ceil(2).max(n - words.len())).cloned().collect();
-        let mut words = words.into_iter().take(n - texts.len());
+    /// Up to `n` reviews: of these words, and of the texts that the player
+    /// typed in, which get half the places if as many are due, and more if
+    /// there are too few words.
+    fn reviews(&mut self, first_id: i64, words: &[i64], n: usize) -> Rounds {
+        let texts: Vec<_> = self.mine.due().into_iter().take(texts_among(n, words.len())).cloned().collect();
+        let mut words = words.iter().copied().take(n - texts.len());
         let mut texts = texts.into_iter();
         let mut rounds = Rounds::new();
         loop {
@@ -584,8 +655,15 @@ fn spoken_texts(round: &Round) -> Vec<String> {
 
 type Rounds = Vec<(Round, &'static str)>;
 
+/// How many of `n` reviews may be of the player's own texts, with this many
+/// words to review.
+fn texts_among(n: usize, words: usize) -> usize {
+    n.div_ceil(2).max(n.saturating_sub(words))
+}
+
 fn gen_reviews(ctx: &mut GenCtx, n: usize) -> Rounds {
-    ctx.reviews(0, n)
+    let due = ctx.due_words(n);
+    ctx.reviews(0, &due, n)
 }
 
 fn gen_sidecar(ctx: &mut GenCtx, n: usize) -> Rounds {
@@ -742,11 +820,24 @@ fn match_rounds(ctx: &GenCtx, first_id: i64, words: &[WordCard], n: usize) -> Ro
     chunks.zip(first_id..).map(|(chunk, id)| (Round::Match { id, pairs: chunk.iter().map(pair).collect() }, "match")).collect()
 }
 
-fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
-    let (n, n_review, _, n_games) = shape(kind);
+/// How many words more than it takes the match rounds are made from: some don't
+/// go together, as "ahí" and "allí".
+const SPARE: usize = 2;
 
-    // words to play games with: the ones in the deck
-    let learn_words: Vec<WordCard> = ctx.deck_words(n * 2).iter().filter_map(|id| ctx.content.word(*id)).collect();
+/// How many times a word is asked about on one day, unless it is due again
+/// because it was missed. Whoever has few words yet and plays for half an hour
+/// would go through the same ones over and over.
+const ENOUGH_FOR_A_DAY: usize = 3;
+
+fn words_matched(round: &Round) -> Vec<i64> {
+    match round {
+        Round::Match { pairs, .. } => pairs.iter().map(|pair| pair.word_id).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
+    let (_, n_review, n_new, n_games) = shape(kind);
 
     // New word blocks: intro + a first quiz, which is to recognise it. The
     // card is created when the intro is answered, so an abandoned session
@@ -754,19 +845,21 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
     let mut head: Rounds = Vec::new();
     // A few questions on genders and set phrases, out of the games' share.
     // Chosen before there are new words: a phrase made of those can wait.
-    let extras = (n_games + 1) / 4;
+    let extras = most_extras(n_games);
     let (met, asked) = articles_and_phrases(ctx, 0, extras, extras.div_ceil(3), false);
     let extras = met.len() / 2 + asked.len();
     let first_id = (met.len() + asked.len()) as i64;
-    let mut game_pool: Vec<WordCard> = Vec::new();
-    let planned = planned_new_words(kind, learn_words.len());
+    let mut new_words: Vec<WordCard> = Vec::new();
+    let planned = planned_new_words(kind, &Load::read(ctx.user, ctx.live(), &ctx.mine));
+    // each has a card and a question
+    let not_new = 2 * n_new.saturating_sub(planned);
     // What the player typed in comes first. The commonest words keep a place
     // in three: without them no sentence can be read.
     let theirs: Vec<_> = ctx.mine.waiting.iter().take(planned - planned / 3).cloned().collect();
     for own in &theirs {
         let id = first_id + head.len() as i64;
         head.extend(own::meet(ctx, id, own));
-        game_pool.extend(own.word_id.and_then(|word| ctx.content.word(word)));
+        new_words.extend(own.word_id.and_then(|word| ctx.content.word(word)));
     }
     let planned = planned - theirs.len();
     let (topics, share) = topics::on(ctx.user, ctx.content);
@@ -781,39 +874,62 @@ fn gen_mixed(ctx: &mut GenCtx, kind: SessionKind, can_speak: bool) -> Rounds {
         let audio_base64 = ctx.audio(&w.lemma);
         head.push((Round::NewWord { id, word: w.clone(), own: false, topic, adult_note: None, example_es, example_en, audio_base64 }, "new_word"));
         head.push(choice_round(ctx, id + 1, &w, Shown::Meaning));
-        game_pool.push(w);
+        new_words.push(w);
     }
 
-    // Games are played with the words just introduced and the ones in the
-    // deck, and no others: a quiz on a word the player was never shown is a
-    // guess, and its answer would be graded as if it weren't. A deck too
-    // small to fill the games makes a shorter session.
-    game_pool.extend(learn_words);
     let first_id = first_id + head.len() as i64;
     head.extend(met);
-    let mut tail = conjugation::practice(ctx, first_id, (n_games / 6).max(1));
+    let hardest = most_practice(n_games);
+    let mut tail = conjugation::practice(ctx, first_id, hardest);
     let next_id = first_id + tail.len() as i64;
-    tail.extend(grammar::practice(ctx, next_id, (n_games / 6).max(1)));
-    let hardest = (n_games / 6).max(1);
+    tail.extend(grammar::practice(ctx, next_id, hardest));
     // now and then the sentence to say is one of theirs
     let own_to_say = own::to_say(ctx).into_iter().next().filter(|_| can_speak && random().is_multiple_of(2));
     if let Some(own) = &own_to_say {
         tail.push(own::say(ctx, first_id + tail.len() as i64, own));
     }
     let to_say_left = if can_speak { hardest - usize::from(own_to_say.is_some()) } else { 0 };
+
+    // The rest is for the words that the player has met, each asked about once,
+    // in one way or another: first those that are due, then the others, the
+    // one nearest to being forgotten first. So whoever plays on gets words
+    // that they haven't seen for a while. No word comes up that was never
+    // shown: a quiz on that is a guess, and its answer would be graded as if
+    // it weren't. A deck too small to fill the games makes a shorter session.
+    let games = n_games.saturating_sub(extras + tail.len());
+    let matches = (n_games / 6).min(2);
+    let due = ctx.due_words(n_review + not_new + games);
+
+    // Of those that are due up to half are on a card to turn over, which they
+    // share with the player's own texts. The others are in a game, and there
+    // are more of those for them when there are fewer new words.
+    let on_cards = due.len().div_ceil(2).min(n_review);
+    let texts = ctx.mine.due().len().min(texts_among(n_review, on_cards));
+    let cards = pick(&due, on_cards.min(n_review - texts));
+    let in_games = (due.len() - cards.len()).clamp(games, games + not_new + n_review - cards.len() - texts);
+    let asked_today = deck::asked_today(ctx.user);
+    let mut words = ctx.deck_words(usize::MAX);
+    words.retain(|word| !cards.contains(word) && (due.contains(word) || asked_today.get(word).is_none_or(|times| *times < ENOUGH_FOR_A_DAY)));
+    words.truncate(in_games + 4 * matches);
+    let mut words: Vec<WordCard> = words.into_iter().filter_map(|id| ctx.content.word(id)).collect();
+
+    // One or two match rounds, for words that haven't stuck: they are multiple
+    // choice too. The new ones come up once more in them, or else in a game,
+    // if there is room.
+    let mut to_match = new_words.clone();
+    to_match.extend(words.iter().filter(|w| ctx.ladder.of(w.word_id) < Rung::Make).take((4 * matches + SPARE).saturating_sub(new_words.len())).cloned());
+    let matched = match_rounds(ctx, first_id + tail.len() as i64, &to_match, matches);
+    let in_a_match: HashSet<i64> = matched.iter().flat_map(|(round, _)| words_matched(round)).collect();
+    tail.extend(matched);
+    words.extend(new_words);
+    words.retain(|w| !in_a_match.contains(&w.word_id));
+
     let mut mix = Mix { dealt: HashMap::new(), dictations_left: hardest, to_say_left };
-    for w in pick(&game_pool, n_games.saturating_sub(extras + tail.len())) {
+    for w in words.iter().take(in_games) {
         let id = first_id + tail.len() as i64;
-        tail.extend(mix.deal(ctx, id, &w));
+        tail.extend(mix.deal(ctx, id, w));
     }
-
-    // match rounds (one or two), for words that haven't stuck: they are
-    // multiple choice too
-    game_pool.retain(|w| ctx.ladder.of(w.word_id) < Rung::Make);
-    tail.extend(match_rounds(ctx, first_id + tail.len() as i64, &game_pool, (n_games / 6).min(2)));
-
-    // review cards
-    tail.extend(ctx.reviews(first_id + tail.len() as i64, n_review));
+    tail.extend(ctx.reviews(first_id + tail.len() as i64, &cards, cards.len() + texts));
     tail.extend(asked);
 
     // the new words first, in their order; the rest in any

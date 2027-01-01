@@ -115,7 +115,6 @@ fn as_word(phrase: &SetPhrase, text: &str) -> WordCard {
         rank: phrase.phrase.id,
         gloss_en: Some(phrase.phrase.gloss_en.clone()),
         gloss_es: None,
-        level: String::new(),
         article: None,
         gender: None,
         ipa: None,

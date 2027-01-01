@@ -60,7 +60,7 @@ fn full_session_lifecycle() {
     let tts = Tts::off(&std::env::temp_dir());
 
     // placement
-    let items = session::placement_items(&content);
+    let items = session::placement_quiz(&content).items;
     assert!(!items.is_empty());
     let answers: Vec<tilde_core::types::PlacementAnswer> = items
         .iter()
@@ -70,7 +70,7 @@ fn full_session_lifecycle() {
             correct: true,
         })
         .collect();
-    let result = session::placement_result(&user, &content, &answers).unwrap();
+    let result = session::placement_result(&user, &content, &answers, None).unwrap();
     assert!(result.frontier_rank > 0);
     assert!(result.words_marked_known > 0);
 

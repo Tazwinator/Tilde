@@ -308,7 +308,9 @@ when the next session ends.
    up front from the deck and the content DB:
    - `gen_mixed` (Quick, Standard, Deep) mixes due reviews, new words (each
      an intro card followed by a first quiz), games, conjugation drills and
-     match rounds. The intro blocks come first; the rest is shuffled. Each
+     match rounds. The intro blocks come first; the rest is shuffled. A word
+     that the player has met is asked about once: up to half of those that are
+     due on a card to turn over, the others in a game. Each
      word gets a game that it is ready for (`ladder.rs`), of the kind that
      has come up least so far, and less often multiple choice the better it
      has stuck (`Mix`). One game in four is about an article
@@ -440,6 +442,19 @@ to both.
   deck is too small to fill the games, the session introduces more words
   instead, at most twice the usual number, and is otherwise shorter.
   `session::planned_new_words` is that number; Home shows it too.
+- **New words slow down while there is much to go over**
+  (`planned_new_words`, from `session::Load`). What is due counts, and what
+  was met today, which will be due in a few days. When that would take two
+  sessions like this one, two thirds of the new words come; when it would take
+  three or four, a third; from five on, none. The rounds that this frees go to
+  what is due. Whoever plays on works that off, and then the new words are
+  back, on the same evening too. Of what the player typed in one always comes.
+- **What is nearest to being forgotten comes first** (`deck::urgency`): not
+  what has been due for longest, but the word for which the most of the time
+  that it was expected to last has gone by. The games take their words in the
+  same order, so after those that are due come the ones not seen for longest.
+  A word that was asked three times on a day has a rest until tomorrow
+  (`ENOUGH_FOR_A_DAY`), unless it was missed and is due again.
 - **Each word climbs a ladder** (`session/ladder.rs`), which says what it can
   be asked in. A miss that weakens it takes it back down.
 
@@ -494,10 +509,13 @@ to both.
   question about the word offers. The two then share one card
   (`TrickyWord.mixed_up`).
 - **"Known"** has one definition, `deck::KNOWN`: the card is in review and
-  FSRS expects the word to be remembered three weeks from now. Home, the
-  level estimate, Explore and the stats all use it. `deck::mark_known`
+  FSRS expects the word to be remembered three weeks from now. Home, Explore
+  and the stats all use it. `deck::mark_known`
   (placement, "Marcar como conocida", "Ya me la sé") only ever strengthens
-  a card.
+  a card. If such a word is then missed, it isn't known any more, on the same
+  day too, which FSRS alone would take for a slip (`next_states`).
+- **How common a word is** is said in words, "entre las 500 más usadas"
+  (`commonness` in `format.ts`), and never as a level from A1 to C2.
 
 ### Grammar lessons
 
@@ -567,7 +585,8 @@ come up in no others. A card on Home starts one, and nothing asks for it.
   is never written, spoken, matched, offered as an answer or shown in a
   sentence. They come after all the other words, one a session.
 - **What is due there is counted apart** (`Profile::adults_due`), and the words
-  learned there are in no other number on Home. XP and minutes count as in
+  learned there are in no other number on Home, whose cards show what a session
+  of each kind goes over (`Profile::reviews_by_kind`), not all that waits. XP and minutes count as in
   any session.
 - **The dictionary has them all.** Explorar and "Mis palabras" find a rude word
   like any other, marked "+18" and with its note, but don't show one before
@@ -669,9 +688,10 @@ alone.
 
 ### Scheduling and progression
 
-- `deck.rs` uses the [`fsrs`](https://crates.io/crates/fsrs) crate at 90%
-  desired retention. FSRS copes with gaps, so time away never builds a
-  backlog the player is punished for.
+- `deck.rs` uses the [`fsrs`](https://crates.io/crates/fsrs) crate at 87%
+  desired retention (`DESIRED_RETENTION`). FSRS copes with gaps, and new words
+  wait for reviews (above), so time away never builds a backlog the player is
+  punished for. `tests/year.rs` plays a year to see that it stays so.
 - **A day is one of the calendar, and starts at 04:00** where the player is
   (`day.rs`). Whatever counts days asks there: the days since the last
   answer, which FSRS gets as a whole number; the day a card is due, from its
@@ -687,17 +707,35 @@ alone.
   - The "Aprende N palabras" badges count known words the player has
     answered at least once (`deck::learned_count`). Placement and "Marcar
     como conocida" say a word is known; they don't make it one learned here.
-- **Placement** asks one word from each of ten frequency bands, in English
-  (`placement_items`), and runs once: `placement_submit` asked again
-  returns the stored result.
-  - Right answers count up to the second miss, and the cut is just past
-    the second-hardest of them, at most 1800 (`placement_cut`). With four
-    options a guess is right one time in four, so where the right answers
-    fall says more than how many there are.
-  - Every teachable word commoner than the cut that has no card is marked
-    as known. Fewer than two right answers mark nothing.
+- **Placement** asks up to 18 words (`placement_quiz`), each less common than
+  the one before by the same factor, from about the 60th to the 6,000th. The
+  word at each step is any noun, verb or adjective that is about as common,
+  unless it looks like its English (`looks_english`), so that knowing English
+  isn't taken for knowing Spanish. With the third miss it is over: the server
+  says how many (`PlacementQuiz.stop_after_misses`), and the page stops.
+  - Each miss takes away the hardest right answer that is left, and the cut is
+    just past the hardest one that then remains, at most 5,000
+    (`placement_cut`). With four options a guess is right one time in four, so
+    where the right answers fall says more than how many there are.
+  - Every teachable word commoner than the cut that has no card is taken as
+    known. Up to three right answers before the third miss mark nothing.
+  - **Those words are asked about bit by bit** (`take_as_known`): from a week
+    later on, the rarest first, spread over at least half a year and at most
+    three a day. That finds the ones that they don't know after all, and
+    leaves room for the words they are learning.
   - "No lo sé" is sent as a miss. "Empiezo de cero" skips the questions and
     submits no answers, so nothing is marked.
+  - It happens once: `placement_submit` sent again returns the stored result.
+    With `again`, from Ajustes (`/placement?again`), it is taken anew. Then
+    words that the quiz took as known the last time and doesn't now lose their
+    card and are new, but only those the player never answered about
+    (`deck::never_asked`) or typed in.
+- **Fifty or more known words due on one day are spread out**
+  (`session::spread_out`), if they were never asked about. That is what the
+  quiz left behind until January 2027: every word it took as known was due on
+  the same day, half a year later. It is looked for whenever progress is
+  opened or a backup restored, not in a migration, so an older Tilde can still
+  open the file. Done once, it finds nothing the next time.
 
 ### What the player can do
 
@@ -1006,7 +1044,7 @@ deletes it in one transaction.
 | `/progress` | "Lo que ya es tuyo": all of that: the situations, the words by how long they have lasted, and the gifts. The card on Home leads here |
 | `/play?kind=` | A session. `+page.svelte` gives every session a `PlaySession.svelte` of its own, with one component per round type in `lib/components/rounds/` |
 | `/sidecar` | "Modo secundario": a dimmed quiz on words already met, to run next to a film and answer by keyboard or by touch. A page of the main window without the app chrome, not a window of its own |
-| `/placement` | The placement quiz, which the player can skip |
+| `/placement` | The placement quiz, which the player can skip. With `?again`, from Ajustes, it is taken another time |
 | `/play?tense=` | The check of a verb tense, on the same page |
 | `/play?lesson=` | The questions of a grammar lesson, on the same page |
 | `/grammar` | "Gramática": the lessons, and the verb tenses: what each is for, which are open, and the ways to open one |
@@ -1020,7 +1058,7 @@ deletes it in one transaction.
 | `/explore` | Word search and detail, with conjugation tables. A word is marked as known, as being learned (it has a card: `WordHit.inDeck`) or as new |
 | `/sentences` | Subtitle import and mined sentences. Reached from "Mis palabras" |
 | `/stats` | Minutes, XP and vocabulary over time |
-| `/settings` | Definitions language, session length, sound, the pace of the voice, speaking, missions on Home, backups, unfair questions, credits |
+| `/settings` | Definitions language, session length, sound, the pace of the voice, speaking, missions on Home, backups, unfair questions, credits, the placement quiz once more |
 
 Shared pieces in `src/lib/`:
 
@@ -1058,7 +1096,7 @@ Shared pieces in `src/lib/`:
 | `sfx.ts` | Sound effects, muted until the saved setting has been read |
 | `speaker.ts` | The one audio element that every spoken clip is played on, and the tap that unlocks it on an iPhone |
 | `confetti.ts` | The celebrations |
-| `format.ts` | Spanish wording: plurals, due times, a session's minutes, the accuracy ring |
+| `format.ts` | Spanish wording: plurals, how common a word is, due times, a session's minutes, the accuracy ring |
 | `chart.ts` | Where the stats charts put their points and labels |
 | `screen.ts` | Whether this is a phone, for scripts |
 | `pace.ts` | The three speeds of the voice, their names, and which one a press on the 🐢 brings |
@@ -1066,7 +1104,7 @@ Shared pieces in `src/lib/`:
 | `motion.ts` | Transition durations that respect reduced motion |
 | `wordCard.ts` | Which word's card Explore shows when answers come back out of order |
 | `deal.ts` | How a match round's columns are dealt: never both in the same order |
-| `placement.ts` | What the placement quiz sends for an answer, for "No lo sé" and for "Empiezo de cero" |
+| `placement.ts` | What the placement quiz sends for an answer, for "No lo sé" and for "Empiezo de cero", and when the quiz is over |
 | `overflow.ts` | Whether a box that scrolls inside the page has more below; the session summary packs itself tighter by it |
 
 Most of these have no runtime imports (types only), so that `node --test`
@@ -1387,8 +1425,8 @@ About the robot player (`tests/browser/`):
   what sticks out, lies behind something else or says "undefined", with the
   English put away and with all of it shown. It reads the screens from
   `src/routes`, so a new one is looked at without a line being added.
-- `first.spec.ts` is a new player's first five minutes. `keys.spec.ts` presses
-  keys that are meant for something else.
+- `first.spec.ts` is a new player's first five minutes, and the placement quiz
+  taken again. `keys.spec.ts` presses keys that are meant for something else.
 - Progress to play with is made by Tilde itself before the tests (`setup.ts`),
   so there is no file of it to keep up to date. The voice is a beep.
 - Each test has a Tilde of its own over a copy of that progress, so what one
@@ -1397,11 +1435,11 @@ About the robot player (`tests/browser/`):
 
 **A known problem has a test before it has a fix.** The test says what Tilde
 should do, and is marked with the number the problem has in the review of
-December 2026: `#[should_panic(expected = "LEARN-02")]` in Rust,
+December 2026: `#[should_panic(expected = "PLAY-03")]` in Rust,
 `stillBroken("PLAY-03", …)` in the browser. It passes while the problem is
 there, so the checks stay green, and fails when it is mended. Then the mark
 goes and the test stays. So look for the number before you mend something:
-`grep -rn "LEARN-02" crates tests`.
+`grep -rn "PLAY-03" crates tests`.
 
 CI (`.github/workflows/ci.yml`) runs all of these on Ubuntu, plus a build
 of the UI, `cargo clippy -D warnings` and a `rustfmt` check of the pipeline
