@@ -25,7 +25,7 @@
 set -euo pipefail
 
 ROOT=/opt/tilde
-DATA=/var/lib/tilde
+DATA=/var/lib/tilde # and nowhere else, see `elsewhere`
 BUILDER=/var/cache/tilde-build # the home of the user that builds
 WAIT=60 # seconds to come up healthy
 cd "$ROOT"
@@ -39,6 +39,15 @@ builder() { # runs a command as the user that builds, in its home
   runuser -u tilde-build "${terminal[@]}" -- env -C "$BUILDER" HOME="$BUILDER" "$@" 9>&-
 }
 player() { runuser -u tilde -- "$@"; } # as the user that runs Tilde
+progress() { # progress ACTION: what `find` is to do with each file of the progress
+  # notice.json says what happened to it, if something did
+  player find "$DATA" -maxdepth 1 \( -name 'tilde_user.db*' -o -name notice.json \) "$@"
+}
+elsewhere() { # whether /etc/tilde.env has the progress in another place
+  local dir
+  dir=$(setting TILDE_DATA_DIR)
+  [ "${dir%/}" != "$DATA" ] && [ -n "$dir" ]
+}
 
 activate() { # activate VERSION: what is started from now on
   ln -sfn "releases/$1" current
@@ -97,9 +106,15 @@ old=''
 back() { # to $old, with the progress it had
   switching "$old back" || return 1 # nothing is deleted before this is written
   systemctl stop tilde || true
-  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -delete
-  # without all of it Tilde would start on nothing; the next run tries again
-  player find "$DATA/before-update" -type f -exec cp -p -t "$DATA" {} + || return 1
+  if player test -e "$DATA/before-update/tilde_user.db"; then
+    progress -delete
+    # without all of it Tilde would start on nothing; the next run tries again
+    player find "$DATA/before-update" -type f -exec cp -p -t "$DATA" {} + || return 1
+  else
+    # There was no progress yet, or the copy is gone. Nobody can tell which,
+    # so what is there now isn't deleted.
+    player mkdir -p -m 700 "$DATA/set-aside" && progress -exec mv -t "$DATA/set-aside" {} + || return 1
+  fi
   # Its progress is there before it is `current` again: after that it may be
   # played, and must never be put back a second time.
   sync
@@ -220,6 +235,12 @@ main() {
     return 1
   fi
 
+  if elsewhere; then
+    note data
+    echo "/etc/tilde.env has TILDE_DATA_DIR, and your progress isn't in $DATA. An update couldn't copy it, nor put it back, so this one has to wait. docs/SERVER.md says how to have it on another disk." >&2
+    return 1
+  fi
+
   note build "$new"
   git -C src checkout --quiet --force --detach "$new"
   release=releases/$new
@@ -281,7 +302,7 @@ main() {
   systemctl stop tilde
   player rm -rf "$DATA/before-update"
   player mkdir -m 700 "$DATA/before-update"
-  player find "$DATA" -maxdepth 1 -name 'tilde_user.db*' -exec cp -p -t "$DATA/before-update" {} +
+  progress -exec cp -p -t "$DATA/before-update" {} +
   switching "$old"
   trap 'back && systemctl start tilde' EXIT
   activate "$new"
@@ -352,6 +373,7 @@ reason() { # reason WHAT: why there was no update. Spanish, and then English
     fetch) echo "No se ha podido mirar si hay una versión nueva."; echo "It couldn't check for a new version." ;;
     build) echo "No se ha podido preparar la versión nueva."; echo "The new version couldn't be built." ;;
     start) echo "La versión nueva no arranca."; echo "The new version doesn't start." ;;
+    data) echo "Tu progreso está en otro sitio (TILDE_DATA_DIR) y no se puede copiar antes de actualizar."; echo "Your progress is somewhere else (TILDE_DATA_DIR), and can't be copied before an update." ;;
     down) echo "No había nada nuevo."; echo "There was nothing new." ;;
     switch) echo "Algo ha fallado al cambiar de versión."; echo "Something went wrong while changing versions." ;;
     *) echo "Algo ha fallado al actualizar Tilde."; echo "Something went wrong while updating Tilde." ;;
@@ -384,7 +406,7 @@ tell() {
   if is_up; then
     if grep -qxF "$problem" told 2>/dev/null; then return 0; fi
     case $what in
-      fetch | build | start)
+      fetch | build | start | data)
         spanish+=" Sigues con la que tenías y tu progreso está a salvo."
         english+=" You're still on the one you had, and your progress is safe."
         ;;

@@ -249,9 +249,17 @@ builds "$SAME"
 publish 'Merge pull request #1 from somebody/ñ' 'La "ñ" \ y más'
 publish 'Without a pull request' 'and more about it'
 second=$newest
+# Not while the progress is where the update wouldn't copy it from.
+before=$(started)
+echo 'TILDE_DATA_DIR="/srv/tilde"' >>/etc/tilde.env
+if tilde-update 2>/tmp/update.log; then fail "updated without a copy of the progress"; fi
+grep -q "couldn't copy it" /tmp/update.log || fail "didn't say why: $(cat /tmp/update.log)"
+[ "$before" = "$(started)" ] || fail "restarted all the same"
+sed -i 's|^TILDE_DATA_DIR=.*|TILDE_DATA_DIR=/var/lib/tilde/|' /etc/tilde.env
 night
 is_on "$second"
 progress
+sed -i '/^TILDE_DATA_DIR=/d' /etc/tilde.env
 told 2 '"title":"Tilde tiene una versión nueva"' '\n\n• Without a pull request\n• La \"ñ\" \\ y más"'
 
 step "A version that breaks the progress and dies"
