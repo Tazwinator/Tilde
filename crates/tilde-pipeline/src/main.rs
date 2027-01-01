@@ -124,6 +124,10 @@ fn or_exit<T>(result: Result<T, String>) -> T {
     })
 }
 
+fn written(path: &Path, result: std::io::Result<()>) -> Result<(), String> {
+    result.map_err(|e| format!("write {}: {e}", path.display()))
+}
+
 /// "2026-12-30", in UTC.
 fn today() -> String {
     // days since 1970 to a date, by Howard Hinnant's method
@@ -153,9 +157,13 @@ fn main() {
     if args.check {
         return or_exit(sources::check(&or_exit(sources::Pins::load(&pins_path))));
     }
-    std::fs::create_dir_all(&args.data).expect("create data dir");
-    if let Some(parent) = args.out.parent() {
-        std::fs::create_dir_all(parent).expect("create output dir");
+    for folder in [Some(args.data.as_path()), args.out.parent()] {
+        let Some(folder) = folder else { continue };
+        or_exit(written(folder, std::fs::create_dir_all(folder)));
+    }
+    if let Some(path) = &args.credits {
+        // now, and not after everything else was done
+        or_exit(written(path, std::fs::write(path, "")));
     }
 
     // read first: without the registry every word would get a new id
@@ -210,11 +218,11 @@ fn main() {
     let tatoeba_path = fetch(&sources::TATOEBA);
 
     println!("[2/5] indexing Wiktionary");
-    let index = lexicon::Index::build(sources::read_gz(&wiktionary_path));
+    let index = lexicon::Index::build(or_exit(sources::read_gz(&wiktionary_path)));
 
     println!("[3/5] lemmatizing and ranking the frequency lists");
     let rank = |path: &Path| {
-        let counts = frequency::read(sources::read_gz(path));
+        let counts = frequency::read(or_exit(sources::read_gz(path)));
         or_exit(audit::at_least(
             50_000,
             "forms in a frequency list",
@@ -228,7 +236,7 @@ fn main() {
             .iter()
             .map(|(w, c)| format!("{w}\t{c:.3}\n"))
             .collect();
-        std::fs::write(path, lines).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+        or_exit(written(path, std::fs::write(path, lines)));
     }
     // a word that was ever in the list, or that we want in it whatever its rank
     let stays = |w: &str| registry.knows(w) || lexicon::wanted(w);
@@ -240,14 +248,14 @@ fn main() {
         .collect();
 
     println!("[4/5] glosses, inflections and conjugation tables");
-    let tatoeba = sentences::load_tatoeba(sources::read_gz(&tatoeba_path));
+    let tatoeba = sentences::load_tatoeba(or_exit(sources::read_gz(&tatoeba_path)));
     or_exit(audit::at_least(
         100_000,
         "pairs of sentences from Tatoeba",
         tatoeba.len(),
     ));
     let mut details = lexicon::details(
-        sources::read_gz(&wiktionary_path),
+        or_exit(sources::read_gz(&wiktionary_path)),
         &shortlist,
         &index,
         &overrides,
@@ -292,7 +300,7 @@ fn main() {
         })
     };
     let definitions = definiciones::spanish_definitions(
-        sources::read_gz(&wikcionario_path),
+        or_exit(sources::read_gz(&wikcionario_path)),
         &wanted,
         &curated,
         &says,

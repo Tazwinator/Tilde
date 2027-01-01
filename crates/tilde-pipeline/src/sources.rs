@@ -582,9 +582,10 @@ fn tatoeba_pairs(from: &[PathBuf], to: &Path) -> Result<(), String> {
 }
 
 /// A snapshot, unpacked.
-pub fn read_gz(path: &Path) -> BufReader<impl Read> {
-    let file = File::open(path).unwrap_or_else(|e| panic!("open {}: {e}", path.display()));
-    BufReader::with_capacity(1 << 20, flate2::read::GzDecoder::new(BufReader::new(file)))
+pub fn read_gz(path: &Path) -> Result<BufReader<impl Read>, String> {
+    let file = BufReader::new(open(path)?);
+    let text = flate2::read::GzDecoder::new(file);
+    Ok(BufReader::with_capacity(1 << 20, text))
 }
 
 #[cfg(test)]
@@ -600,7 +601,7 @@ mod tests {
 
     fn unpacked(path: &Path) -> String {
         let mut text = String::new();
-        read_gz(path).read_to_string(&mut text).unwrap();
+        read_gz(path).unwrap().read_to_string(&mut text).unwrap();
         text
     }
 
