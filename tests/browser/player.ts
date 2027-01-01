@@ -146,8 +146,8 @@ export function player(page: Page, by: By) {
     speakUp,
     answer,
     goOn,
-    /** Plays a session as it comes, to its end, and misses one in four. */
-    async playAll(rounds: Round[]) {
+    /** Plays a session as it comes, to its end, and misses one in four. `patience`: for the summary, in ms. */
+    async playAll(rounds: Round[], patience?: number) {
       for (const [i, round] of rounds.entries()) {
         const box = await page.locator(".round-box > *").elementHandle();
         expect(await flaws(page)).toEqual([]);
@@ -156,7 +156,7 @@ export function player(page: Page, by: By) {
         if (!right) await goOn();
         await box!.waitForElementState("hidden");
       }
-      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible({ timeout: patience });
     },
   };
 }

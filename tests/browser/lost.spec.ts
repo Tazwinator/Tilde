@@ -69,7 +69,9 @@ test.describe("on a phone", () => {
       await route.fulfill({ response });
     });
 
-    await player(page, "touch").playAll(rounds);
+    // Each time something is lost there is a pause before the next try, and a
+    // quick player is done long before the last of them.
+    await player(page, "touch").playAll(rounds, 45_000);
     await expect(page.locator(WAITING)).toHaveCount(0);
 
     expect([...given.keys()]).toEqual(rounds.map((round) => round.id));
