@@ -249,9 +249,17 @@ builds "$SAME"
 publish 'Merge pull request #1 from somebody/ñ' 'La "ñ" \ y más'
 publish 'Without a pull request' 'and more about it'
 second=$newest
+# Not while the progress is where the update wouldn't copy it from.
+before=$(started)
+echo 'TILDE_DATA_DIR="/srv/tilde"' >>/etc/tilde.env
+if tilde-update 2>/tmp/update.log; then fail "updated without a copy of the progress"; fi
+grep -q "couldn't copy it" /tmp/update.log || fail "didn't say why: $(cat /tmp/update.log)"
+[ "$before" = "$(started)" ] || fail "restarted all the same"
+sed -i 's|^TILDE_DATA_DIR=.*|TILDE_DATA_DIR=/var/lib/tilde/|' /etc/tilde.env
 night
 is_on "$second"
 progress
+sed -i '/^TILDE_DATA_DIR=/d' /etc/tilde.env
 told 2 '"title":"Tilde tiene una versión nueva"' '\n\n• Without a pull request\n• La \"ñ\" \\ y más"'
 
 step "A version that breaks the progress and dies"
@@ -349,6 +357,22 @@ for cut in "$second" "$newest back"; do # just after the new one started, and ju
   is_on "$newest"
   call word_detail '{"wordId":63}' | grep -q '"known":true' || fail "a day's progress is gone"
 done
+: >/tmp/ntfy
+
+step "Cut off, and the copy is gone"
+systemctl stop tilde
+mkdir /tmp/mine && cp -p /var/lib/tilde/tilde_user.db* /tmp/mine
+rm -rf /var/lib/tilde/before-update
+echo "$second back" >/opt/tilde/switching
+night
+is_on "$newest"
+cmp /tmp/mine/tilde_user.db /var/lib/tilde/set-aside/tilde_user.db || fail "what there was of the progress was thrown away"
+systemctl stop tilde
+rm /var/lib/tilde/tilde_user.db* /var/lib/tilde/notice.json
+mv /var/lib/tilde/set-aside/* /var/lib/tilde
+systemctl start tilde
+for _ in $(seq 30); do curl -fs "$URL/healthz" >/dev/null && break; sleep 1; done
+progress
 : >/tmp/ntfy
 
 step "Down, with nothing new"

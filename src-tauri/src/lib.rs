@@ -8,9 +8,9 @@ use std::sync::OnceLock;
 use tauri::{Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tilde_app::content::ContentDb;
-use tilde_app::{backup, lock_instance, open_progress, set_aside_message, tts, AppState};
+use tilde_app::{lock_instance, open_progress, tts, AppState};
 use tilde_core::types::{
-    BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, OwnAdded, OwnLookup, OwnWord, Phrase,
+    BackupFolder, Badge, Disputed, Gift, ImportReport, LessonInfo, LessonText, LifeDone, Missions, Notice, OwnAdded, OwnLookup, OwnWord, Phrase,
     Piece, PieceLine, PlacementAnswer, PlacementQuiz, PlacementResult, Profile, Progress, RoundFeedback, RoundResult, SaidWord, SentencePage,
     SessionKind, SessionStart, SessionSummary, Settings, StatsData, Story, StoryDone, StoryInfo, StuckWord, TenseList, TopicDetail, TopicShare,
     Topics, TtsInfo, UndoReason, WordDetail, WordHit,
@@ -46,7 +46,7 @@ fn round_undo(
 }
 
 #[tauri::command(async)]
-fn session_finish(state: State<AppState>, session_id: i64) -> SessionSummary {
+fn session_finish(state: State<AppState>, session_id: i64) -> Result<SessionSummary, String> {
     tilde_app::session_finish(&state, session_id)
 }
 
@@ -361,8 +361,8 @@ fn backup_export(state: State<AppState>) -> Result<String, String> {
 }
 
 #[tauri::command(async)]
-fn backup_import(state: State<AppState>, bytes: Vec<u8>) -> Result<(), String> {
-    tilde_app::backup_import(&state, bytes)
+fn backup_import(state: State<AppState>, data: String) -> Result<(), String> {
+    tilde_app::backup_import(&state, data)
 }
 
 #[tauri::command(async)]
@@ -373,6 +373,16 @@ fn backup_restore(state: State<AppState>, path: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn progress_reset(state: State<AppState>) -> Result<(), String> {
     tilde_app::progress_reset(&state)
+}
+
+#[tauri::command(async)]
+fn notice_get(state: State<AppState>) -> Option<Notice> {
+    tilde_app::notice_get(&state)
+}
+
+#[tauri::command(async)]
+fn notice_seen(state: State<AppState>) -> Result<(), String> {
+    tilde_app::notice_seen(&state)
 }
 
 // ---------------------------------------------------------------------------
@@ -467,32 +477,19 @@ pub fn run() {
                     return Ok(());
                 }
             };
-            let opened = match open_progress(&app_dir) {
-                Ok(opened) => opened,
+            let progress = match open_progress(&app_dir) {
+                Ok(progress) => progress,
                 Err(e) => {
                     cannot_start(app, format!("No se pudo abrir tu progreso.\n\n{e}"));
                     return Ok(());
                 }
             };
-            if let Some(aside) = &opened.set_aside {
-                app.dialog()
-                    .message(set_aside_message(aside, opened.recovered.as_ref()))
-                    .title("Tilde")
-                    .kind(MessageDialogKind::Warning)
-                    .show(|_| {});
-            }
             let tts = tts::Tts::discover(&app_dir);
-            let state = AppState::new(content, opened.conn, tts, app_dir.clone());
+            let state = AppState::new(content, progress, tts, app_dir);
             state.warm_up();
             app.manage(state);
-            // What a killed run left half-written. In the background: the
-            // backup folder may be a slow network or synced one.
-            std::thread::spawn(move || {
-                let hour = std::time::Duration::from_secs(3600);
-                if let Some(hour_ago) = std::time::SystemTime::now().checked_sub(hour) {
-                    backup::sweep_stale(&app_dir, &tts::cache_dir(&app_dir), &backup::folder(&app_dir), hour_ago);
-                }
-            });
+            let handle = app.handle().clone();
+            std::thread::spawn(move || handle.state::<AppState>().tidy_up());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -566,7 +563,16 @@ pub fn run() {
             backup_import,
             backup_restore,
             progress_reset,
+            notice_get,
+            notice_seen,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            // The window was closed, or the computer is being shut down. Not
+            // with a dialog about why it can't start: then there is no state.
+            if let (tauri::RunEvent::Exit, Some(state)) = (event, app.try_state::<AppState>()) {
+                state.close();
+            }
+        });
 }

@@ -41,11 +41,11 @@ fn a_copy_is_kept_for_good_before_the_progress_is_changed() {
     let before = rows(&old, 2);
     drop(old);
 
-    let opened = open_progress(&dir).unwrap();
-    assert!(opened.set_aside.is_none());
-    assert_eq!(db::schema_version(&opened.conn).unwrap(), db::SCHEMA_VERSION);
-    assert_eq!(rows(&opened.conn, 2), before);
-    drop(opened);
+    let conn = open_progress(&dir).unwrap();
+    assert!(recovery::notice(&dir).is_none());
+    assert_eq!(db::schema_version(&conn).unwrap(), db::SCHEMA_VERSION);
+    assert_eq!(rows(&conn, 2), before);
+    drop(conn);
 
     // the copy is the file as it was, for the Tilde that made it
     let copy = copies(&backup::default_folder(&dir)).pop().expect("a copy");
@@ -83,14 +83,14 @@ fn without_a_copy_the_progress_is_not_changed() {
     // where the folder should be there is a file
     let folder = backup::default_folder(&dir);
     std::fs::write(&folder, b"in the way").unwrap();
-    let error = open_progress(&dir).err().expect("it was opened");
+    let error = open_progress(&dir).expect_err("it was opened");
     assert!(error.contains("Tu progreso sigue como estaba"), "{error}");
     let conn = Connection::open(user_db_path(&dir)).unwrap();
     assert_eq!(db::schema_version(&conn).unwrap(), 2);
     drop(conn);
     // and with the trouble gone, the next start does it all
     std::fs::remove_file(&folder).unwrap();
-    assert_eq!(db::schema_version(&open_progress(&dir).unwrap().conn).unwrap(), db::SCHEMA_VERSION);
+    assert_eq!(db::schema_version(&open_progress(&dir).unwrap()).unwrap(), db::SCHEMA_VERSION);
     assert_eq!(copies(&folder).len(), 1);
 }
 
@@ -124,7 +124,7 @@ fn a_backup_from_before_the_newest_tables_restores() {
     for version in 1..db::SCHEMA_VERSION {
         let dir = fresh_app_dir();
         let conn = progress_of_version(&dir, version, 5);
-        let bytes = std::fs::read(backup::write(&conn, &dir.join("out"), backup::Kind::Manual).unwrap()).unwrap();
+        let bytes = std::fs::read(backup::write(&conn, &dir, backup::Kind::Manual).unwrap().path).unwrap();
         with_app(move |app| {
             backup_import(app.state(), bytes).unwrap();
             assert_eq!(count(app, "cards"), 5, "version {version}");

@@ -146,8 +146,8 @@ export function player(page: Page, by: By) {
     speakUp,
     answer,
     goOn,
-    /** Plays a session as it comes, to its end, and misses one in four. */
-    async playAll(rounds: Round[]) {
+    /** Plays a session as it comes, to its end, and misses one in four. `patience`: for the summary, in ms. */
+    async playAll(rounds: Round[], patience?: number) {
       for (const [i, round] of rounds.entries()) {
         const box = await page.locator(".round-box > *").elementHandle();
         expect(await flaws(page)).toEqual([]);
@@ -156,7 +156,7 @@ export function player(page: Page, by: By) {
         if (!right) await goOn();
         await box!.waitForElementState("hidden");
       }
-      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "¡Sesión completada!" })).toBeVisible({ timeout: patience });
     },
   };
 }
@@ -180,9 +180,11 @@ export async function atRest(page: Page) {
   });
 }
 
-/** Asks for all the English there is on the screen. */
+/** Asks for all the English there is on the screen, or in the dialog over it: what is behind that can't be tapped. */
 export async function showEnglish(page: Page, by: By = "mouse") {
-  const hidden = page.getByRole("button", { name: "En inglés", pressed: false });
+  const dialog = page.getByRole("dialog");
+  const on = (await dialog.count()) > 0 ? dialog : page;
+  const hidden = on.getByRole("button", { name: "En inglés", pressed: false });
   for (let left = await hidden.count(); left > 0; left--) {
     await (by === "touch" ? hidden.first().tap() : hidden.first().click());
     await expect(hidden).toHaveCount(left - 1);
@@ -190,16 +192,18 @@ export async function showEnglish(page: Page, by: By = "mouse") {
 }
 
 /**
- * What is wrong with this screen at a glance: it scrolls sideways, a control
- * sticks out of the window or lies behind something else, something sticks out
- * of the card or the button it is in, or a text says "undefined".
+ * What is wrong with this screen at a glance, or with the dialog over it: it
+ * scrolls sideways, a control sticks out of the window or lies behind
+ * something else, something sticks out of the card or the button it is in, or
+ * a text says "undefined".
  */
 export async function flaws(page: Page): Promise<string[]> {
   await atRest(page);
   return page.evaluate(() => {
     const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const on = document.querySelector('[role="dialog"]') ?? document;
     const out = wide > 0 ? [`the page is ${wide} px too wide`] : [];
-    for (const control of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")) {
+    for (const control of on.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")) {
       const { left, right, width } = control.getBoundingClientRect();
       if (width === 0 || !control.checkVisibility({ visibilityProperty: true })) continue;
       if (left < -1 || right > innerWidth + 1) out.push(`"${control.textContent?.trim().slice(0, 40)}" is at ${Math.round(left)} to ${Math.round(right)} of ${innerWidth} px`);
@@ -215,7 +219,9 @@ export async function flaws(page: Page): Promise<string[]> {
     out.push(...(document.body.innerText.match(/.*(\[object |\b(undefined|null|NaN)\b).*/g) ?? []));
 
     const scrolled = [...document.querySelectorAll("*")].filter((e) => e.scrollHeight > e.clientHeight).map((e) => [e, e.scrollTop] as const);
-    for (const control of document.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")) {
+    for (const control of on.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")) {
+      // the dark around a dialog, which closes it
+      if (control.tabIndex === -1 && control.getAttribute("aria-label") === "Cerrar") continue;
       if (!control.checkVisibility({ visibilityProperty: true }) || getComputedStyle(control).pointerEvents === "none") continue;
       control.scrollIntoView({ block: "center", behavior: "instant" });
       const { left, top, width, height } = control.getBoundingClientRect();

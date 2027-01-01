@@ -66,6 +66,10 @@
     at = next;
   }
 
+  // What the first try told. Told again word for word, Tilde knows that it is
+  // the same rehearsal, if it had heard it already (http.ts).
+  let told: { help: Help; ms: number } | null = null;
+
   async function goOn() {
     if (done || saving) return;
     most = Math.min(most, help) as Help;
@@ -74,8 +78,9 @@
     stopAudio();
     recording = false;
     watch.pause();
+    if (told?.help !== most) told = { help: most, ms: watch.ms() };
     try {
-      const earned = await api.rehearsedPiece(piece.id, most, watch.ms());
+      const earned = await api.rehearsedPiece(piece.id, most, told.ms);
       done = earned;
       if (earned.levelUp) sfx.levelUp();
       else sfx.fanfare();

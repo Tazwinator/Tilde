@@ -4,10 +4,10 @@
 use super::*;
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc;
-use std::time::Duration;
 
 mod adults;
 mod articles_phrases;
+mod backups;
 mod lessons;
 mod life;
 mod own;
@@ -25,6 +25,25 @@ mod year;
 /// A session on a page without a microphone, as nearly every test wants one.
 fn session_start(state: &AppState, kind: SessionKind) -> SessionStart {
     super::session_start(state, kind, None)
+}
+
+// Backups are written by a thread of their own. A test that looks at them has
+// to wait until it is done.
+
+fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
+    let summary = super::session_finish(state, session_id).unwrap();
+    state.keeper.wait(Duration::from_secs(20));
+    summary
+}
+
+fn backup_folder(state: &AppState) -> BackupFolder {
+    state.keeper.wait(Duration::from_secs(20));
+    super::backup_folder(state)
+}
+
+/// Restores these bytes, as the screen sends them.
+fn backup_import(state: &AppState, bytes: Vec<u8>) -> Result<(), String> {
+    super::backup_import(state, base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
 /// What the tests drive: the same `AppState` a shell would hold, with the
@@ -602,6 +621,8 @@ fn a_finished_session_leaves_a_snapshot_that_restores_after_a_reset() {
 
         backup_restore(app.state(), autos[0].path.clone()).unwrap();
         assert_eq!(count(app, "cards"), cards);
+        assert!(backups_of_kind(app, "before-restore").is_empty(), "there was nothing to lose");
+        backup_restore(app.state(), autos[0].path.clone()).unwrap();
         assert_eq!(backups_of_kind(app, "before-restore").len(), 1);
         // the restored connection is the live one: writes still land
         play_one_round(app);
@@ -673,11 +694,14 @@ fn backups_go_to_the_chosen_folder_and_it_survives_a_restore() {
         assert!(backup_folder(app.state()).is_default);
         assert!(backup_folder_set(app.state(), Some("relative/path".into())).is_err());
 
+        play_one_round(app);
         let synced = state.app_dir.join("Sync").join("Tilde");
         let folder = backup_folder_set(app.state(), Some(synced.to_string_lossy().into_owned())).unwrap();
         assert!(!folder.is_default);
         assert_eq!(std::path::PathBuf::from(&folder.dir), synced);
-        assert_eq!(folder.backups.len(), 1, "the new folder starts with a snapshot");
+        let there = |folder: &BackupFolder| folder.backups.iter().filter(|b| Path::new(&b.path).starts_with(&synced)).count();
+        assert_eq!(there(&folder), 1, "the new folder starts with a snapshot");
+        assert_eq!(folder.backups.len(), 2, "those in Tilde's own folder are still there to choose from");
 
         let exported = backup_export(app.state()).unwrap();
         assert!(std::path::Path::new(&exported).starts_with(&synced));
@@ -689,20 +713,77 @@ fn backups_go_to_the_chosen_folder_and_it_survives_a_restore() {
 }
 
 #[test]
-fn a_stale_session_or_a_repeat_submit_grades_nothing() {
+fn an_answer_that_comes_twice_is_graded_once_and_told_the_same() {
     with_app(|app| {
         let start = session_start(app.state(), SessionKind::Standard);
-        let ghost = SessionStart { session_id: 9_999, ..start.clone() };
-        let feedback = answer(app, &ghost, 0, true);
-        assert_eq!(feedback.xp_gained, 0);
-
-        let i = start.rounds.iter().position(|r| !matches!(r, Round::NewWord { .. } | Round::NewPhrase { .. } | Round::TrickyWord { .. })).unwrap();
-        assert!(answer(app, &start, i, true).xp_gained > 0);
-        assert_eq!(answer(app, &start, i, true).xp_gained, 0, "second submit was graded");
+        let i = first_quiz(&start);
+        let first = answer(app, &start, i, true);
+        assert!(first.xp_gained > 0);
+        // The screen didn't hear back, and sends it again. Perhaps it is the
+        // combo or a new level that it has still to show.
+        let again = answer(app, &start, i, true);
+        assert_eq!(serde_json::to_value(&first).unwrap(), serde_json::to_value(&again).unwrap());
         assert_eq!(count(app, "round_log"), 1);
         assert_eq!(count(app, "reviews"), 1);
-        // the sessions mutex wasn't poisoned by a panic
+        assert_eq!(profile_get(app.state()).xp, i64::from(first.xp_gained));
+
+        let summary = session_finish(app.state(), start.session_id);
+        let events = count(app, "events");
+        let summary_again = session_finish(app.state(), start.session_id);
+        assert_eq!(serde_json::to_value(&summary).unwrap(), serde_json::to_value(&summary_again).unwrap());
+        assert_eq!(ids(&summary_again.new_badges), ["first-session"], "the badge is only shown here");
+        assert_eq!((count(app, "events"), count(app, "badges")), (events, 1));
+    });
+}
+
+#[test]
+fn an_answer_to_a_session_that_is_gone_is_never_taken_for_saved() {
+    with_app(|app| {
+        let start = session_start(app.state(), SessionKind::Standard);
+        let gone = session_gone();
+        let ghost = SessionStart { session_id: start.session_id + 1, ..start.clone() };
+        assert_eq!(try_answer(app, &ghost, 0, true).unwrap_err(), gone);
+        let round = match_round_id(&start.rounds[0]);
+        assert_eq!(round_undo(app.state(), ghost.session_id, round, None).unwrap_err(), gone);
+        assert_eq!(super::session_finish(app.state(), ghost.session_id).unwrap_err(), gone);
+        assert_eq!(count(app, "round_log"), 0);
+
+        // one that has ended takes no more answers either
+        answer(app, &start, 0, true);
         session_finish(app.state(), start.session_id);
+        assert_eq!(try_answer(app, &start, 1, true).unwrap_err(), gone);
+        assert_eq!(count(app, "round_log"), 1);
+    });
+}
+
+#[test]
+fn no_session_has_the_number_of_one_from_before_a_restart() {
+    let id = || with_app(|app| session_start(app.state(), SessionKind::Quick).session_id);
+    let (one, other) = (id(), id());
+    assert_ne!(one, other);
+    for id in [one, other] {
+        assert!(id > 1_700_000_000_000_000 && id < 9_007_199_254_740_991, "{id} doesn't fit into a JavaScript number");
+    }
+}
+
+#[test]
+fn a_session_that_cannot_be_finished_is_still_there_to_be_finished() {
+    with_app(|app| {
+        let start = session_start(app.state(), SessionKind::Quick);
+        for i in 0..start.rounds.len() {
+            answer(app, &start, i, true);
+        }
+        sql(app, "CREATE TEMP TRIGGER no_badge BEFORE INSERT ON main.badges WHEN NEW.id = 'perfect-session'
+                  BEGIN SELECT RAISE(ABORT, 'disk on fire'); END;");
+        let err = super::session_finish(app.state(), start.session_id).unwrap_err();
+        assert!(err.starts_with("No se pudo guardar tu progreso"), "{err}");
+        assert!(earned(app).iter().all(|id| id.starts_with("combo")), "part of it was saved: {:?}", earned(app));
+
+        sql(app, "DROP TRIGGER no_badge");
+        let summary = session_finish(app.state(), start.session_id);
+        for badge in ["first-session", "perfect-session"] {
+            assert!(ids(&summary.new_badges).contains(&badge), "{badge} is never shown");
+        }
     });
 }
 
@@ -1105,7 +1186,7 @@ fn progress_of_version(app_dir: &Path, version: i64, cards: i64) -> Connection {
 fn backup_with_cards(cards: i64) -> Vec<u8> {
     let dir = fresh_app_dir();
     let conn = progress_with_cards(&dir, cards);
-    std::fs::read(backup::write(&conn, &dir.join("out"), backup::Kind::Manual).unwrap()).unwrap()
+    std::fs::read(backup::write(&conn, &dir, backup::Kind::Manual).unwrap().path).unwrap()
 }
 
 /// An app whose progress went bad while it was running: `object`'s root page
@@ -1119,80 +1200,6 @@ fn app_with_damaged(object: &'static str) -> impl FnOnce() -> TestApp {
         let tts = tts::Tts::off(&app_dir);
         mock_app_over(app_dir, user, tts)
     }
-}
-
-/// A data directory whose progress is damaged, with `backups` (file name,
-/// number of cards; `None` for a file that isn't a backup at all) in its
-/// backup folder.
-fn damaged_app_dir(backups: &[(&str, Option<i64>)]) -> PathBuf {
-    let app_dir = fresh_app_dir();
-    let folder = backup::folder(&app_dir);
-    std::fs::create_dir_all(&folder).unwrap();
-    for (name, cards) in backups {
-        let bytes = cards.map(backup_with_cards).unwrap_or_else(|| b"not a zip at all".to_vec());
-        std::fs::write(folder.join(name), bytes).unwrap();
-    }
-    drop(progress_with_cards(&app_dir, 50));
-    db::damage_page(&user_db_path(&app_dir), "reviews");
-    app_dir
-}
-
-#[test]
-fn startup_recovers_the_newest_backup_after_setting_damaged_progress_aside() {
-    let app_dir = damaged_app_dir(&[
-        ("tilde-auto-20260101-120000.zip", Some(7)),
-        ("tilde-auto-20260102-120000.zip", Some(3)),
-    ]);
-    let opened = open_progress(&app_dir).unwrap();
-    let aside = opened.set_aside.expect("the damaged progress was set aside");
-    assert!(aside.exists());
-    let recovered = opened.recovered.expect("the newest backup was recovered");
-    assert_eq!(recovered.name, "tilde-auto-20260102-120000.zip");
-    assert_eq!(cards_in(&opened.conn), 3);
-
-    let message = set_aside_message(&aside, Some(&recovered));
-    assert!(message.contains(&aside.display().to_string()), "{message}");
-    assert!(message.contains("Hemos recuperado tu copia de seguridad del 02/01/2026 12:00."), "{message}");
-    assert!(set_aside_message(&aside, None).contains("restaura una copia en Ajustes"));
-
-    // it is in the file, not just in that connection; and nothing is set aside twice
-    drop(opened.conn);
-    let again = open_progress(&app_dir).unwrap();
-    assert!(again.set_aside.is_none() && again.recovered.is_none());
-    assert_eq!(cards_in(&again.conn), 3);
-    assert!(aside.exists());
-    // nothing was used up or left lying about
-    assert_eq!(backup::list(&backup::folder(&app_dir)).len(), 2);
-    assert!(!app_dir.join("tilde_user.db.restore").exists());
-}
-
-#[test]
-fn startup_recovery_never_undoes_a_reset() {
-    for deliberate in ["tilde-before-reset-20260102-120000.zip", "tilde-before-restore-20260102-120000.zip"] {
-        let app_dir = damaged_app_dir(&[("tilde-auto-20260101-120000.zip", Some(7)), (deliberate, Some(3))]);
-        let opened = open_progress(&app_dir).unwrap();
-        assert!(opened.set_aside.is_some());
-        assert!(opened.recovered.is_none(), "recovered a backup from before {deliberate}");
-        assert_eq!(cards_in(&opened.conn), 0);
-    }
-    // with no backups at all, it's a fresh start too
-    let opened = open_progress(&damaged_app_dir(&[])).unwrap();
-    assert!(opened.set_aside.is_some() && opened.recovered.is_none());
-}
-
-#[test]
-fn startup_recovery_skips_a_bad_backup() {
-    let app_dir = damaged_app_dir(&[
-        ("tilde-backup-20260101-120000.zip", Some(7)),
-        ("tilde-auto-20260102-120000.zip", None),
-    ]);
-    // newest of all: a real zip, but the database inside is junk
-    let junk = zip_with(r#"{"app":"tilde","format":1}"#, b"SQLite format 3\0 but then nonsense");
-    std::fs::write(backup::folder(&app_dir).join("tilde-auto-20260103-120000.zip"), junk).unwrap();
-
-    let opened = open_progress(&app_dir).unwrap();
-    assert_eq!(opened.recovered.map(|b| b.name).as_deref(), Some("tilde-backup-20260101-120000.zip"));
-    assert_eq!(cards_in(&opened.conn), 7);
 }
 
 #[test]
@@ -1356,7 +1363,8 @@ fn a_round_that_cannot_be_saved_reports_an_error_and_can_be_retried() {
         let feedback = try_answer(app, &start, i, true).unwrap();
         assert!(feedback.xp_gained > 0, "the retry was taken for a repeat");
         assert_eq!(feedback.combo, 1);
-        assert_eq!(answer(app, &start, i, true).xp_gained, 0, "graded twice");
+        answer(app, &start, i, true);
+        assert_eq!(count(app, "round_log"), 1, "graded twice");
         let summary = session_finish(app.state(), start.session_id);
         assert_eq!((summary.rounds, summary.correct), (1, 1), "the failed attempt was counted");
         assert_eq!(summary.xp, i64::from(feedback.xp_gained));
@@ -1424,54 +1432,6 @@ fn a_round_whose_transaction_sqlite_ends_early_saves_nothing() {
         let (rows, xp) = saved(app);
         assert_eq!(rows[3], rows_before[3] + 1, "the round is in the log {} times", rows[3] - rows_before[3]);
         assert_eq!(xp, xp_before + i64::from(feedback.xp_gained));
-    });
-}
-
-#[test]
-fn a_failing_automatic_backup_shows_in_the_backup_folder() {
-    with_app(|app| {
-        let state = app.state();
-        let synced = state.app_dir.join("Sync");
-        let folder = backup_folder_set(app.state(), Some(synced.to_string_lossy().into_owned())).unwrap();
-        assert!(folder.last_error.is_none());
-
-        // the folder goes away (a drive unplugged) and can't be made again
-        std::fs::remove_dir_all(&synced).unwrap();
-        std::fs::write(&synced, b"not a folder").unwrap();
-        let before = deck::now() as i64;
-        play_one_round(app);
-        let problem = backup_folder(app.state()).last_error.expect("the failed backup is reported");
-        assert!(problem.message.starts_with("No se pudo crear la carpeta de copias"), "{}", problem.message);
-        assert!(problem.at >= before);
-        // as contract.ts has it: `lastError: { message, at } | null`
-        let wire = serde_json::to_value(backup_folder(app.state())).unwrap();
-        assert_eq!(wire["lastError"]["message"], problem.message.as_str());
-        assert_eq!(wire["lastError"]["at"], problem.at);
-        // asking for one by hand fails out loud, and doesn't clear the warning
-        assert!(backup_export(app.state()).is_err());
-        assert!(backup_folder(app.state()).last_error.is_some());
-
-        std::fs::remove_file(&synced).unwrap();
-        play_one_round(app);
-        let folder = backup_folder(app.state());
-        assert!(folder.last_error.is_none(), "{:?}", folder.last_error);
-        assert_eq!(folder.backups.len(), 1);
-        assert!(serde_json::to_value(&folder).unwrap()["lastError"].is_null());
-
-        // a manual backup that works, or a change of folder, clears it as well
-        for clear in [0, 1] {
-            std::fs::remove_dir_all(&synced).unwrap();
-            std::fs::write(&synced, b"not a folder").unwrap();
-            play_one_round(app);
-            assert!(backup_folder(app.state()).last_error.is_some());
-            std::fs::remove_file(&synced).unwrap();
-            if clear == 0 {
-                backup_export(app.state()).unwrap();
-                assert!(backup_folder(app.state()).last_error.is_none());
-            } else {
-                assert!(backup_folder_set(app.state(), None).unwrap().last_error.is_none());
-            }
-        }
     });
 }
 
@@ -2181,7 +2141,7 @@ fn an_abandoned_session_is_dropped_when_a_new_one_starts() {
         // what the abandoned one earned was saved as it went
         assert_eq!(profile_get(app.state()).sessions_total, 1);
         // answering it now is like answering any session that is gone
-        assert_eq!(answer(app, &abandoned, 1, true).xp_gained, 0);
+        assert_eq!(try_answer(app, &abandoned, 1, true).unwrap_err(), session_gone());
 
         // an answer keeps a session alive however long ago it started
         app.state().sessions.lock().unwrap().get_mut(&long.session_id).unwrap().last_active -= 5.9 * 3600.0;
@@ -2972,8 +2932,14 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
     // a field added to one of these types changes contract.ts, not this test.
     with_app(|app| {
         // as after an automatic backup that failed, so that `lastError` is filled in
-        app.state().backup_failed("disk on fire".into());
+        let in_the_way = backup::default_folder(&app.state().app_dir);
+        std::fs::write(&in_the_way, b"a file").unwrap();
+        play_one_round(app);
+        sql(app, "DELETE FROM cards");
+        std::fs::remove_file(&in_the_way).unwrap();
         let folder = serde_json::to_value(backup_folder(app.state())).unwrap();
+        backup_export(app.state()).unwrap();
+        let backup = serde_json::to_value(&backup_folder(app.state()).backups[0]).unwrap();
         // a word with synonyms and set phrases
         let pasar = word_search(app.state(), "pasar".into(), 1).remove(0).word_id;
         let detail = serde_json::to_value(word_detail(app.state(), pasar).unwrap()).unwrap();
@@ -3047,7 +3013,10 @@ fn stats_word_and_sentence_wire_formats_match_contract_ts() {
             ("SentencePage", serde_json::to_value(sentences_list(app.state(), None, None)).unwrap()),
             ("StatsData", serde_json::to_value(stats_get(app.state())).unwrap()),
             ("Disputed", disputed),
+            ("RoundFeedback", serde_json::to_value(answer(app, &start, i, false)).unwrap()),
+            ("Notice", serde_json::to_value(Notice { what: "damaged".into(), at: 0, aside: None, recovered: None, others: false }).unwrap()),
             ("BackupProblem", folder["lastError"].clone()),
+            ("BackupInfo", backup),
             ("BackupFolder", folder),
         ];
         for (name, value) in samples {

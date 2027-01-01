@@ -9,6 +9,8 @@ async function over(progress: string | null, page: Page, use: (tilde: Tilde) => 
   if (progress) cpSync(progress, dir, { recursive: true });
   const tilde = await startTilde(dir);
   await use(tilde);
+  // the same for what a test did to its requests
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   // first, or it complains that Tilde has gone
   await page.close();
   await tilde.stop();
@@ -18,20 +20,22 @@ async function over(progress: string | null, page: Page, use: (tilde: Tilde) => 
  * A test over a Tilde of its own, so that no test depends on what another one
  * played: `grown` has months of progress (see setup.ts), `fresh` was never
  * opened. A test fails if the page threw an error or a request went wrong,
- * whatever else it looked at.
+ * whatever else it looked at. What has to go wrong in a test is in its
+ * `expected`: "422 round_submit", or the message of an error.
  */
-export const test = base.extend<{ grown: Tilde; fresh: Tilde; noErrors: void }>({
+export const test = base.extend<{ grown: Tilde; fresh: Tilde; expected: string[]; noErrors: void }>({
+  expected: [[], { option: true }],
   grown: ({ page }, use) => over(made().grown, page, use),
   fresh: ({ page }, use) => over(null, page, use),
   noErrors: [
-    async ({ page }, use) => {
+    async ({ page, expected }, use) => {
       const errors: string[] = [];
-      page.on("pageerror", (e) => errors.push(String(e)));
+      page.on("pageerror", (e) => errors.push(e.message));
       page.on("response", (r) => {
-        if (r.status() >= 400) errors.push(`${r.status()} for ${r.url()}`);
+        if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname.replace("/api/", "")}`);
       });
       await use();
-      expect(errors).toEqual([]);
+      expect(errors.filter((e) => !expected.includes(e))).toEqual([]);
     },
     { auto: true },
   ],

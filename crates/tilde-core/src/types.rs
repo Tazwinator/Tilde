@@ -1187,6 +1187,15 @@ pub struct BackupInfo {
     /// Unix seconds.
     pub created_at: i64,
     pub size_bytes: i64,
+    /// The computer whose progress it holds: "this" | "other" | "unknown".
+    /// Until January 2027 a backup didn't say.
+    pub from: String,
+    /// What the other computer is called, if the backup says.
+    pub computer: Option<String>,
+    /// How many words are in it, if it says.
+    pub words: Option<i64>,
+    /// A copy of damaged progress, kept before a restore. It can't be restored.
+    pub damaged: bool,
 }
 
 /// A backup that could not be written, for Settings to show.
@@ -1196,6 +1205,9 @@ pub struct BackupProblem {
     pub message: String,
     /// Unix seconds.
     pub at: i64,
+    /// Only the folder the player chose wouldn't take it: the backup is in
+    /// Tilde's own.
+    pub elsewhere: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1203,8 +1215,28 @@ pub struct BackupProblem {
 pub struct BackupFolder {
     pub dir: String,
     pub is_default: bool,
-    /// Newest first.
+    /// Newest first. Those in Tilde's own folder too, if another was chosen.
     pub backups: Vec<BackupInfo>,
     /// Set while the latest automatic backup into this folder has failed.
     pub last_error: Option<BackupProblem>,
+    /// Why Tilde can't get at the folder that was chosen, if it can't.
+    pub unreachable: Option<String>,
+}
+
+/// Something happened to the progress file while Tilde was closed, and the
+/// player has to be told.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    /// "damaged" | "missing": what Tilde found in place of the progress.
+    pub what: String,
+    /// When it was found, in Unix seconds.
+    pub at: i64,
+    /// Where the damaged file is kept.
+    pub aside: Option<String>,
+    /// When the backup was made that took its place, in Unix seconds. None
+    /// if none did, and the player starts with nothing.
+    pub recovered: Option<i64>,
+    /// There are backups to choose from in Settings.
+    pub others: bool,
 }

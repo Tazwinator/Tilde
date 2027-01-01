@@ -38,7 +38,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use teach::{Next, NextWords};
-use tilde_core::types::{MatchPair, Pace, Round, SessionKind, WordCard};
+use tilde_core::types::{MatchPair, Pace, Round, RoundFeedback, SessionKind, WordCard};
 
 pub fn to_hit(w: &WordCard, known: bool, in_deck: bool, own: bool, adult: bool) -> tilde_core::types::WordHit {
     tilde_core::types::WordHit {
@@ -143,6 +143,8 @@ pub struct Session {
     pub check: Option<&'static Tense>,
     /// The lesson this session is the practice of, if it is one.
     pub lesson: Option<&'static Lesson>,
+    /// Which progress it was made from (`AppState::replaced`).
+    pub progress: u64,
     pub rounds: Vec<Round>,
     pub round_types: Vec<&'static str>,
     /// What each round grades, by its index.
@@ -164,8 +166,8 @@ pub struct Session {
     pub total_graded: i64,
     /// This session's row in `events`, created on the first answer.
     pub event_id: Option<i64>,
-    /// Round indices already graded; a repeat submit is ignored.
-    pub answered: HashSet<usize>,
+    /// The rounds already graded, by their index, and what the player was told.
+    pub answered: HashMap<usize, RoundFeedback>,
     /// The last round answered, if it was a miss.
     pub last_miss: Option<Miss>,
 }
@@ -223,7 +225,7 @@ impl Session {
     /// How many sentences the player has said aloud. One they skipped was
     /// never sent.
     pub fn spoken(&self) -> i64 {
-        self.answered.iter().filter(|i| self.round_types[**i] == "speak").count() as i64
+        self.answered.keys().filter(|i| self.round_types[**i] == "speak").count() as i64
     }
 }
 

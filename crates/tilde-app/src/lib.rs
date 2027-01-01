@@ -8,15 +8,18 @@ pub mod content;
 pub mod day;
 pub mod db;
 pub mod deck;
+pub mod device;
 pub mod ear;
 pub mod gifts;
 pub mod hearing;
+pub mod keeper;
 pub mod lessons;
 pub mod life;
 pub mod own;
 pub mod phrases;
 pub mod progress;
 pub mod reading;
+pub mod recovery;
 pub mod said;
 pub mod session;
 pub mod stories;
@@ -29,6 +32,7 @@ mod tests;
 
 use base64::Engine;
 use content::ContentDb;
+use keeper::Keeper;
 use lessons::Lesson;
 use jiff::tz::TimeZone;
 use life::{missions, pieces};
@@ -37,11 +41,12 @@ use session::{Generated, Grades, Miss, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tenses::Tense;
 use tilde_core::types::{
-    BackupFolder, BackupInfo, BackupProblem, Badge, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
+    BackupFolder, Badge, Notice, Profile, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, Settings, WordHit,
     TtsInfo, WordDetail, ExSentence, Phrase, CardStateInfo, ImportReport, MinedSentence,
     PlacementAnswer, PlacementQuiz, PlacementResult, StatsData, SeriesPoint, Disputed, UndoReason,
     OwnAdded, OwnLookup, OwnWord, TopicDetail, TopicInfo, Topics, TopicShare, WordCard, TenseCheck, TenseInfo, TenseList, LessonDone, LessonInfo, LessonText, Story, StoryDone, StoryInfo,
@@ -53,8 +58,9 @@ use tilde_core::types::{
 // shell (src-tauri) runs them on Tauri's thread pool and the web server
 // (crates/tilde-server) on Tokio's blocking pool, so a slow one (TTS, a big
 // subtitle file, a backup) never holds up anything else. Locks are always
-// taken in the order sessions → user → content.
-// `backup_error` is a leaf: held for a moment, never while taking another.
+// taken in the order backup folder (`Keeper::turn`) → sessions → user →
+// content. Nothing that can take long is done under one of the last three: a
+// backup is copied out of the progress under `user`, and written without it.
 pub struct AppState {
     pub content: Mutex<ContentDb>,
     pub user: Mutex<Connection>,
@@ -63,10 +69,23 @@ pub struct AppState {
     pub hearing: hearing::Hearing,
     pub app_dir: PathBuf,
     pub sessions: Mutex<HashMap<i64, Session>>,
+    /// The summaries of the last sessions that ended, for a screen that asks
+    /// again because the answer never reached it. A leaf: held for a moment,
+    /// never while taking another lock.
+    finished: Mutex<Vec<(i64, SessionSummary)>>,
     pub next_session: AtomicI64,
-    /// Why the latest automatic backup failed, until a write into the backup
-    /// folder works again. In memory only: the next session end sets it anew.
-    pub backup_error: Mutex<Option<BackupProblem>>,
+    /// Goes up, under the `user` lock, when the whole progress is replaced by
+    /// another: what was made from the old one doesn't count for the new.
+    replaced: AtomicU64,
+    pub keeper: Arc<Keeper>,
+}
+
+/// How many of `finished` are kept. There is one player.
+const KEPT_SUMMARIES: usize = 8;
+
+/// What a screen gets that goes on with a session Tilde doesn't have.
+fn session_gone() -> String {
+    "Esta sesión ya no está abierta: Tilde se ha reiniciado o has cambiado de progreso. Empieza otra.".into()
 }
 
 impl AppState {
@@ -77,10 +96,16 @@ impl AppState {
             user: Mutex::new(user),
             tts: Arc::new(tts),
             hearing: hearing::Hearing::off(),
+            keeper: Keeper::new(&app_dir),
             app_dir,
             sessions: Mutex::new(HashMap::new()),
-            next_session: AtomicI64::new(1),
-            backup_error: Mutex::new(None),
+            finished: Mutex::new(Vec::new()),
+            // Never a number that an earlier run has given out: a screen may
+            // still be going on with a session of that one's. The time, and
+            // something to add in case the clock has been set back. All of it
+            // fits into a JavaScript number.
+            next_session: AtomicI64::new(deck::now() as i64 * 1_000_000 + (device::random() % 1_000_000) as i64),
+            replaced: AtomicU64::new(0),
         }
     }
 
@@ -90,30 +115,41 @@ impl AppState {
         self.content.locked().warm_up();
     }
 
-    /// A backup into the current folder worked, so whatever stopped the last
-    /// automatic one is over.
-    fn backup_worked(&self) {
-        *self.backup_error.locked() = None;
-    }
-
-    /// An automatic backup failed. Nobody asked for it, so nobody is waiting
-    /// for an answer: keep the reason for Settings to show.
-    fn backup_failed(&self, message: String) {
-        eprintln!("automatic backup failed: {message}");
-        *self.backup_error.locked() = Some(BackupProblem { message, at: deck::now() as i64 });
-    }
-
-    /// The backup that everything played ends with.
-    fn back_up(&self, user: &Connection) {
-        match backup::write(user, &backup::folder(&self.app_dir), backup::Kind::Auto) {
-            Ok(_) => self.backup_worked(),
-            Err(e) => self.backup_failed(e),
+    /// Looks into the backup folder once Tilde is running: takes away what a
+    /// killed run left half-written there, and makes the backup it owed. In
+    /// the background: the folder may be on a slow network, or a synced one.
+    pub fn tidy_up(&self) {
+        let turn = self.keeper.turn();
+        if let Some(hour_ago) = std::time::SystemTime::now().checked_sub(Duration::from_secs(3600)) {
+            backup::sweep_stale(&self.app_dir, &tts::cache_dir(&self.app_dir), hour_ago);
         }
+        self.keeper.found(backup::newest_mark(&self.app_dir));
+        drop(turn);
+        self.keeper.back_up_if_owed(&self.user.locked());
+    }
+
+    /// The last thing a shell does before it ends. A session left halfway is
+    /// over, with the badges it earned and its backup. Gives up on a folder
+    /// that doesn't answer; the next start makes up for it.
+    pub fn close(&self) {
+        let played: Vec<i64> = self.sessions.locked().iter().filter(|(_, s)| s.event_id.is_some()).map(|(id, _)| *id).collect();
+        for id in played {
+            if let Err(e) = session_finish(self, id) {
+                eprintln!("could not finish a session: {e}");
+            }
+        }
+        let user = self.user.locked();
+        self.keeper.back_up_if_owed(&user);
+        // Into the one file: the player may copy it now, without the log that
+        // SQLite keeps beside it.
+        let _ = user.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+        drop(user);
+        self.keeper.wait(Duration::from_secs(5));
     }
 
     fn backup_folder(&self) -> BackupFolder {
         let mut folder = backup::describe(&self.app_dir);
-        folder.last_error = self.backup_error.locked().clone();
+        folder.last_error = self.keeper.problem();
         folder
     }
 }
@@ -262,31 +298,34 @@ pub fn profile_get(state: &AppState) -> Profile {
 /// `can_record`: the page has a microphone, so the session may ask the player
 /// to say something. Not given is no.
 pub fn session_start(state: &AppState, kind: SessionKind, can_record: Option<bool>) -> SessionStart {
-    let generated = {
-        let conn = state.user.locked();
-        let s = settings(&conn);
-        let content = state.content.locked();
+    begin(state, kind, None, None, |conn, content| {
+        let s = settings(conn);
         let can_speak = can_record == Some(true) && s.speaking_enabled;
-        session::generate(kind, can_speak, &content, &conn, &state.tts, &s.definition_lang)
-    };
-    begin(state, kind, None, None, generated)
+        session::generate(kind, can_speak, content, conn, &state.tts, &s.definition_lang)
+    })
 }
 
-/// Opens a session with these rounds, for the player to play. It may be the
-/// check of a tense, or the practice of a lesson.
+/// Opens a session with the rounds that `generate` makes, for the player to
+/// play. It may be the check of a tense, or the practice of a lesson.
 fn begin(
     state: &AppState,
     kind: SessionKind,
     check: Option<&'static Tense>,
     lesson: Option<&'static Lesson>,
-    generated: Generated,
+    generate: impl FnOnce(&Connection, &ContentDb) -> Generated,
 ) -> SessionStart {
+    let (generated, pace, progress) = {
+        let conn = state.user.locked();
+        // the last session may have been left halfway, without a backup
+        state.keeper.back_up_if_owed(&conn);
+        let generated = generate(&conn, &state.content.locked());
+        (generated, pace(&conn), state.replaced.load(Ordering::SeqCst))
+    };
     // synthesize the audio the rounds will want, in play order, while the
     // player gets going; rounds fetch anything not ready yet on demand
     if !generated.to_speak.is_empty() {
         let tts = Arc::clone(&state.tts);
         let texts = generated.to_speak;
-        let pace = pace(&state.user.locked());
         std::thread::spawn(move || {
             for text in texts {
                 tts.speak(&text, pace);
@@ -299,6 +338,7 @@ fn begin(
         kind,
         check,
         lesson,
+        progress,
         rounds: generated.rounds.clone(),
         round_types: generated.round_types,
         grades: generated.grades,
@@ -312,7 +352,7 @@ fn begin(
         correct: 0,
         total_graded: 0,
         event_id: None,
-        answered: HashSet::new(),
+        answered: HashMap::new(),
         last_miss: None,
     };
     let mut sessions = state.sessions.locked();
@@ -329,6 +369,8 @@ fn begin(
     }
 }
 
+/// Grades an answer. The screen sends one again if it doesn't hear back, so
+/// the same round twice is graded once, and gets the same feedback.
 pub fn round_submit(
     state: &AppState,
     session_id: i64,
@@ -336,22 +378,22 @@ pub fn round_submit(
     result: RoundResult,
 ) -> Result<RoundFeedback, String> {
     let mut sessions = state.sessions.locked();
-    // Gone after a restore or reset, or already finished: nothing to grade.
-    let Some(session) = sessions.get_mut(&session_id) else {
-        return Ok(no_feedback(0));
-    };
+    let session = sessions.get_mut(&session_id).ok_or_else(session_gone)?;
     let index = match session.rounds.get(result.round_index) {
         Some(r) if match_round_id(r) == round_id => Some(result.round_index),
         _ => session.rounds.iter().position(|r| match_round_id(r) == round_id),
     };
-    // A double Enter or a late click must not grade the same round twice.
-    let Some(index) = index.filter(|i| !session.answered.contains(i)) else {
-        return Ok(no_feedback(session.combo));
-    };
+    let index = index.ok_or_else(session_gone)?;
+    if let Some(feedback) = session.answered.get(&index) {
+        return Ok(feedback.clone());
+    }
     // whether or not the answer can be saved, the player is here
     session.last_active = deck::now();
     let before = session.mark();
     let mut user = state.user.locked();
+    if session.progress != state.replaced.load(Ordering::SeqCst) {
+        return Err(session_gone());
+    }
     let content = state.content.locked();
     let graded = db::in_transaction(&mut user, |tx| {
         grade_round(tx, content.word_ids(), session, session_id, index, &result)
@@ -359,7 +401,7 @@ pub fn round_submit(
     match graded {
         // Answered only now that it is saved...
         Ok(RoundGraded { feedback, graded, log_id, missed }) => {
-            session.answered.insert(index);
+            session.answered.insert(index, feedback.clone());
             session.last_miss = missed.then_some(Miss {
                 index,
                 before,
@@ -381,7 +423,7 @@ pub fn round_submit(
     }
 }
 
-/// What to answer when there was nothing to grade.
+/// What a miss that was taken back is answered with.
 fn no_feedback(combo: i32) -> RoundFeedback {
     RoundFeedback {
         correct_answer: None,
@@ -526,16 +568,18 @@ pub fn round_undo(
     reason: Option<UndoReason>,
 ) -> Result<RoundFeedback, String> {
     let mut sessions = state.sessions.locked();
-    let session = sessions.get_mut(&session_id);
-    let Some((session, mut miss)) = session.and_then(|s| {
-        let miss = s.last_miss.take_if(|m| match_round_id(&s.rounds[m.index]) == round_id)?;
-        Some((s, miss))
-    }) else {
-        return Err("Esta respuesta ya no se puede deshacer.".into());
-    };
+    let too_late = || "Esta respuesta ya no se puede deshacer.".to_string();
+    let session = sessions.get_mut(&session_id).ok_or_else(|| {
+        let ended = state.finished.locked().iter().any(|(id, _)| *id == session_id);
+        if ended { too_late() } else { session_gone() }
+    })?;
+    let mut user = state.user.locked();
+    if session.progress != state.replaced.load(Ordering::SeqCst) {
+        return Err(session_gone());
+    }
+    let mut miss = session.last_miss.take_if(|m| match_round_id(&session.rounds[m.index]) == round_id).ok_or_else(too_late)?;
     session.last_active = deck::now();
     let now = session.mark();
-    let mut user = state.user.locked();
     let content = state.content.locked();
     let undone = db::in_transaction(&mut user, |tx| {
         if !miss.undone {
@@ -694,62 +738,66 @@ fn match_round_id(r: &Round) -> i64 {
     }
 }
 
-pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
+/// Ends a session: the badges it earned, the tense or the lesson it was for,
+/// and the summary. All of that is saved or none of it, and then the session is
+/// still there to be finished again. The screen asks again if it doesn't hear
+/// back: a session that has ended has the same summary as the first time.
+pub fn session_finish(state: &AppState, session_id: i64) -> Result<SessionSummary, String> {
     let mut sessions = state.sessions.locked();
-    let Some(mut session) = sessions.remove(&session_id) else {
-        return SessionSummary {
-            xp: 0,
-            rounds: 0,
-            correct: 0,
-            minutes: 0.0,
-            new_words: vec![],
-            accuracy: 0.0,
-            level_up: None,
-            new_badges: vec![],
-            best_combo: 0,
-            spoken: 0,
-            tense_check: None,
-            lesson: None,
-            stuck: vec![],
-            situations: vec![],
-        };
+    let Some(session) = sessions.get(&session_id) else {
+        let finished = state.finished.locked();
+        return finished.iter().find(|(id, _)| *id == session_id).map(|(_, summary)| summary.clone()).ok_or_else(session_gone);
     };
-    let user = state.user.locked();
+    let mut user = state.user.locked();
+    if session.progress != state.replaced.load(Ordering::SeqCst) {
+        return Err(session_gone());
+    }
+    let summary = {
+        let content = state.content.locked();
+        db::in_transaction(&mut user, |tx| finish(tx, &content, session)).map_err(|e| db::user_error(&e))?
+    };
     // A session has its row in `events` from the first round the player got
     // through, an intro card included; one without was opened and left, and
-    // has nothing to save or back up.
+    // there is nothing new to back up.
     let played = session.event_id.is_some();
-    let (words_learned, (stuck, situations)) = {
-        let content = state.content.locked();
-        if played {
-            // Nothing new rides on this: the session's XP and length were
-            // saved round by round. Not worth failing the summary for.
-            if let Err(e) = save_session_event(&user, content.word_ids(), &mut session) {
-                eprintln!("could not update the session's row: {e}");
-            }
-        }
-        let stuck = if played { progress::stuck_since(&user, &content, session.started) } else { Default::default() };
-        (deck::learned_count(&user, content.word_ids()), stuck)
-    };
+    sessions.remove(&session_id);
+    {
+        let mut finished = state.finished.locked();
+        finished.push((session_id, summary.clone()));
+        let old = finished.len().saturating_sub(KEPT_SUMMARIES);
+        finished.drain(..old);
+    }
+    drop(sessions);
+    if played {
+        state.keeper.back_up(&user);
+    }
+    Ok(summary)
+}
 
-    // badge checks. No transaction here: a badge that can't be written just
-    // isn't earned yet, and is checked for again when the next session ends.
-    let award = |id: &str| session::award_badge(&user, id).unwrap_or(false);
+/// The writes of `session_finish`, for use in its transaction, and what the
+/// summary shows.
+fn finish(tx: &Connection, content: &ContentDb, session: &Session) -> rusqlite::Result<SessionSummary> {
+    let (stuck, situations) = match session.event_id {
+        Some(_) => progress::stuck_since(tx, content, session.started),
+        None => Default::default(),
+    };
+    let words_learned = deck::learned_count(tx, content.word_ids());
+    let award = |id: &str| session::award_badge(tx, id);
     let mut badges = Vec::new();
     // Here and not on the first answer: the badge is for finishing, and this
     // is where the summary can show it. It takes an answer or a sentence said,
     // though: new words looked at and nothing more is a summary of nothing.
-    if session.total_graded + session.spoken() > 0 && award("first-session") {
+    if session.total_graded + session.spoken() > 0 && award("first-session")? {
         badges.push(session::find_badge("first-session"));
     }
-    let sessions_total: i64 = user
+    let sessions_total: i64 = tx
         .query_row(
             "SELECT COUNT(*) FROM events WHERE kind IN ('session','sidecar')",
             [],
             |r| r.get(0),
         )
         .unwrap_or(0);
-    let minutes_total: i64 = user
+    let minutes_total: i64 = tx
         .query_row("SELECT COALESCE(SUM(duration_s),0)/60 FROM events", [], |r| r.get(0))
         .unwrap_or(0);
     for (cond, id) in [
@@ -764,67 +812,65 @@ pub fn session_finish(state: &AppState, session_id: i64) -> SessionSummary {
         (minutes_total >= 900, "minutes-900"),
         (minutes_total >= 1800, "minutes-1800"),
     ] {
-        if cond && award(id) {
+        if cond && award(id)? {
             badges.push(session::find_badge(id));
         }
     }
     // return-trip: played again after >= 7 days away
-    let days_since: i64 = user
+    let days_since: i64 = tx
         .query_row(
             &format!("SELECT MAX(ts) FROM events WHERE {PRACTICE} AND ts < (SELECT MAX(ts) FROM events)"),
             [],
             |r| r.get(0),
         )
         .map_or(0, day::since);
-    if days_since >= 7 && award("return-trip") {
+    if days_since >= 7 && award("return-trip")? {
         badges.push(session::find_badge("return-trip"));
     }
     // skill counters
-    let conjugation_correct: i64 = user
+    let conjugation_correct: i64 = tx
         .query_row(
             "SELECT COUNT(*) FROM round_log WHERE round_type='conjugation' AND correct=1",
             [],
             |r| r.get(0),
         )
         .unwrap_or(0);
-    if conjugation_correct >= 100 && award("conjugation-master") {
+    if conjugation_correct >= 100 && award("conjugation-master")? {
         badges.push(session::find_badge("conjugation-master"));
     }
-    let listening_correct: i64 = user
+    let listening_correct: i64 = tx
         .query_row(
             "SELECT COUNT(*) FROM round_log WHERE round_type IN ('listen','listen_type') AND correct=1",
             [],
             |r| r.get(0),
         )
         .unwrap_or(0);
-    if listening_correct >= 200 && award("listener") {
+    if listening_correct >= 200 && award("listener")? {
         badges.push(session::find_badge("listener"));
     }
-    let sidecar_minutes: i64 = user
+    let sidecar_minutes: i64 = tx
         .query_row(
             "SELECT COALESCE(SUM(duration_s),0)/60 FROM events WHERE kind='sidecar'",
             [],
             |r| r.get(0),
         )
         .unwrap_or(0);
-    if sidecar_minutes >= 60 && award("sidecar-hour") {
+    if sidecar_minutes >= 60 && award("sidecar-hour")? {
         badges.push(session::find_badge("sidecar-hour"));
     }
     // the session's XP is already in the total; compare with where it started
-    let total = total_xp(&user);
+    let total = total_xp(tx);
     let level_up = session::level_up(total - session.xp, total);
-    let mut summary = session::session_summary(&user, &session, level_up, badges);
-    summary.tense_check = session.check.map(|tense| TenseCheck {
-        key: tense.key.into(),
-        passed: finish_check(&user, &session, tense),
-    });
-    summary.lesson = session.lesson.and_then(|lesson| finish_lesson(&user, &session, lesson));
+    let mut summary = session::session_summary(tx, session, level_up, badges)?;
+    if let Some(tense) = session.check {
+        summary.tense_check = Some(TenseCheck { key: tense.key.into(), passed: finish_check(tx, session, tense)? });
+    }
+    if let Some(lesson) = session.lesson {
+        summary.lesson = finish_lesson(tx, session, lesson)?;
+    }
     summary.stuck = stuck;
     summary.situations = situations;
-    if played {
-        state.back_up(&user);
-    }
-    summary
+    Ok(summary)
 }
 
 // --- progress ---
@@ -852,16 +898,13 @@ pub fn gifts_list(state: &AppState) -> Vec<Gift> {
 
 /// Opens the tense if the session, which was its check, was passed. One left
 /// half-way is not.
-fn finish_check(user: &Connection, session: &Session, tense: &Tense) -> bool {
+fn finish_check(tx: &Connection, session: &Session, tense: &Tense) -> rusqlite::Result<bool> {
     let (correct, answered) = (session.correct, session.total_graded);
     if session.answered.len() < session.rounds.len() || !session::check_passed(correct, answered) {
-        return false;
+        return Ok(false);
     }
-    let opened = tenses::set_open(user, tense, Some(correct as f64 / answered as f64));
-    if let Err(e) = &opened {
-        eprintln!("could not open a tense: {e}");
-    }
-    opened.is_ok()
+    tenses::set_open(tx, tense, Some(correct as f64 / answered as f64))?;
+    Ok(true)
 }
 
 fn tense(key: &str) -> Result<&'static Tense, String> {
@@ -902,31 +945,22 @@ pub fn tense_open(state: &AppState, key: String, open: bool) -> Result<TenseList
 /// that `session_finish` opens the tense for, if they go well.
 pub fn tense_check_start(state: &AppState, key: String) -> Result<SessionStart, String> {
     let tense = tense(&key)?;
-    let generated = {
-        let conn = state.user.locked();
-        session::tense_check(&state.content.locked(), &conn, tense)
-    };
     // to everything else it is a session like any other, and a short one
-    Ok(begin(state, SessionKind::Quick, Some(tense), None, generated))
+    Ok(begin(state, SessionKind::Quick, Some(tense), None, |conn, content| session::tense_check(content, conn, tense)))
 }
 
 // --- lessons ---
 
 /// Notes that the lesson the session was the practice of is finished, however
 /// it went. One left half-way is not.
-fn finish_lesson(user: &Connection, session: &Session, lesson: &Lesson) -> Option<LessonDone> {
+fn finish_lesson(tx: &Connection, session: &Session, lesson: &Lesson) -> rusqlite::Result<Option<LessonDone>> {
     if session.answered.len() < session.rounds.len() {
-        return None;
+        return Ok(None);
     }
     // of the answers that count: all of them may have been taken back
     let score = session.correct as f64 / session.total_graded.max(1) as f64;
-    match lessons::finish(user, lesson, score) {
-        Ok(opened) => Some(LessonDone { id: lesson.id.clone(), opened: opened.map(|tense| tense.key.into()) }),
-        Err(e) => {
-            eprintln!("could not save that a lesson is finished: {e}");
-            None
-        }
-    }
+    let opened = lessons::finish(tx, lesson, score)?;
+    Ok(Some(LessonDone { id: lesson.id.clone(), opened: opened.map(|tense| tense.key.into()) }))
 }
 
 fn lesson(id: &str) -> Result<&'static Lesson, String> {
@@ -968,11 +1002,7 @@ pub fn lesson_get(_state: &AppState, id: String) -> Result<LessonText, String> {
 /// the lesson as finished for, and opens its tense, if it teaches one.
 pub fn lesson_start(state: &AppState, id: String) -> Result<SessionStart, String> {
     let lesson = lesson(&id)?;
-    let generated = {
-        let conn = state.user.locked();
-        session::lesson(&state.content.locked(), &conn, &state.tts, lesson)
-    };
-    Ok(begin(state, SessionKind::Quick, None, Some(lesson), generated))
+    Ok(begin(state, SessionKind::Quick, None, Some(lesson), |conn, content| session::lesson(content, conn, &state.tts, lesson)))
 }
 
 // --- stories ---
@@ -1025,7 +1055,7 @@ pub fn story_finish(state: &AppState, id: String, correct: usize, duration_ms: i
         Ok(session::level_up(before, total_xp(tx)))
     })
     .map_err(|e| db::user_error(&e))?;
-    state.back_up(&conn);
+    state.keeper.back_up(&conn);
     Ok(StoryDone { xp, level_up })
 }
 
@@ -1138,7 +1168,7 @@ fn life_done(
         Ok(LifeDone { xp, level_up: session::level_up(before, total_xp(tx)), new_badges })
     })
     .map_err(|e| db::user_error(&e))?;
-    state.back_up(&conn);
+    state.keeper.back_up(&conn);
     Ok(done)
 }
 
@@ -1919,43 +1949,67 @@ pub fn backup_folder(state: &AppState) -> BackupFolder {
 
 /// `dir: None` goes back to the default folder inside the app's data dir.
 pub fn backup_folder_set(state: &AppState, dir: Option<String>) -> Result<BackupFolder, String> {
-    let dir = backup::set_folder(&state.app_dir, dir.as_deref())?;
+    let turn = state.keeper.turn();
+    backup::set_folder(&state.app_dir, dir.as_deref())?;
     // whatever went wrong was about the old folder
-    state.backup_worked();
+    state.keeper.no_problem();
     // Start the new folder off with today's progress rather than waiting for
     // the next session, so a freshly synced folder is useful straight away.
-    let conn = state.user.locked();
-    if let Err(e) = backup::write(&conn, &dir, backup::Kind::Auto) {
-        state.backup_failed(e);
-    }
-    drop(conn);
+    state.keeper.back_up(&state.user.locked());
+    turn.flush();
     Ok(state.backup_folder())
 }
 
 pub fn backup_export(state: &AppState) -> Result<String, String> {
-    let conn = state.user.locked();
-    let path = backup::write(&conn, &backup::folder(&state.app_dir), backup::Kind::Manual)?;
-    state.backup_worked();
-    Ok(path.to_string_lossy().into_owned())
+    let turn = state.keeper.turn();
+    let copy = {
+        let conn = state.user.locked();
+        turn.flush();
+        backup::copy(&conn, backup::Kind::Manual)?
+    };
+    let written = backup::put(&copy, &state.app_dir)?;
+    turn.worked(&written);
+    Ok(written.path.to_string_lossy().into_owned())
 }
 
-fn restore_from(state: &AppState, bytes: &[u8]) -> Result<(), String> {
-    // Rounds in flight belong to the progress being replaced.
-    state.sessions.locked().clear();
+/// Something to go in the place of the whole progress. The sessions being
+/// played belong to what it replaces: they end, but not if it fails.
+fn replace(
+    state: &AppState,
+    with: impl FnOnce(&mut Connection, &keeper::Turn) -> Result<(), String>,
+) -> Result<(), String> {
+    let turn = state.keeper.turn();
+    let mut sessions = state.sessions.locked();
     let mut conn = state.user.locked();
-    backup::restore(
-        &mut conn,
-        &user_db_path(&state.app_dir),
-        bytes,
-        &backup::folder(&state.app_dir),
-    )?;
-    // the safety copy went into the backup folder
-    state.backup_worked();
+    // a backup still on its way holds the progress of before
+    turn.flush();
+    with(&mut conn, &turn)?;
+    state.replaced.fetch_add(1, Ordering::SeqCst);
+    sessions.clear();
+    state.finished.locked().clear();
+    drop(sessions);
     spread_out(&mut conn, &state.content.locked());
+    drop(turn);
+    // So that there is a backup of what is there now: the newest one is the
+    // safety copy of what it replaced. (Nothing, after a reset.)
+    state.keeper.back_up(&conn);
     Ok(())
 }
 
-pub fn backup_import(state: &AppState, bytes: Vec<u8>) -> Result<(), String> {
+fn restore_from(state: &AppState, bytes: &[u8]) -> Result<(), String> {
+    replace(state, |conn, turn| {
+        if let Some(safety) = backup::restore(conn, &user_db_path(&state.app_dir), bytes, &state.app_dir)? {
+            turn.worked(&safety);
+        }
+        Ok(())
+    })
+}
+
+/// Restores a backup the player has as a file. `data` is the file in base64:
+/// a list of numbers, which JSON would make of it otherwise, is four times as
+/// much to send.
+pub fn backup_import(state: &AppState, data: String) -> Result<(), String> {
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "El archivo no ha llegado entero. Inténtalo otra vez.")?;
     restore_from(state, &bytes)
 }
 
@@ -1966,69 +2020,49 @@ pub fn backup_restore(state: &AppState, path: String) -> Result<(), String> {
 }
 
 pub fn progress_reset(state: &AppState) -> Result<(), String> {
-    state.sessions.locked().clear();
-    let mut conn = state.user.locked();
-    backup::write(&conn, &backup::folder(&state.app_dir), backup::Kind::BeforeReset)
-        .map_err(|e| format!("No se pudo guardar una copia antes de reiniciar: {e}"))?;
-    state.backup_worked();
-    // One transaction, so a failure leaves everything as it was rather than
-    // half-deleted. Backwards: a table that refers to another comes after it.
-    db::in_transaction(&mut conn, |tx| {
-        for (table, _) in db::TABLES.iter().rev() {
-            tx.execute(&format!("DELETE FROM {table}"), [])?;
+    replace(state, |conn, turn| {
+        let safety = backup::anything_in(conn)
+            .then(|| backup::write(conn, &state.app_dir, backup::Kind::BeforeReset))
+            .transpose()
+            .map_err(|e| format!("No se pudo guardar una copia antes de reiniciar: {e}"))?;
+        // One transaction, so a failure leaves everything as it was rather than
+        // half-deleted. Backwards: a table that refers to another comes after it.
+        let deleted = db::in_transaction(conn, |tx| {
+            for (table, _) in db::TABLES.iter().rev() {
+                tx.execute(&format!("DELETE FROM {table}"), [])?;
+            }
+            Ok(())
+        });
+        if let Err(e) = deleted {
+            // Nothing was reset, so it is no copy "from before a reset", which
+            // would stop a recovery from going further back.
+            if let Some(safety) = safety {
+                let _ = std::fs::remove_file(&safety.path);
+            }
+            return Err(db::user_error(&e));
+        }
+        if let Some(safety) = safety {
+            turn.worked(&safety);
         }
         Ok(())
     })
-    .map_err(|e| db::user_error(&e))
+}
+
+/// What happened to the progress while Tilde was closed, until the player has
+/// seen it.
+pub fn notice_get(state: &AppState) -> Option<Notice> {
+    recovery::notice(&state.app_dir)
+}
+
+pub fn notice_seen(state: &AppState) -> Result<(), String> {
+    recovery::seen(&state.app_dir)
 }
 
 // ---------------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------------
 
-/// The progress database as startup leaves it.
-pub struct Opened {
-    pub conn: Connection,
-    /// Where the damaged database went, if there was one.
-    pub set_aside: Option<PathBuf>,
-    /// The backup that then took its place, if one could.
-    pub recovered: Option<BackupInfo>,
-}
-
-/// Opens the player's progress. A damaged database is set aside and the
-/// newest backup recovered in its place straight away, not left for the
-/// player to restore later: every session played on the empty database in
-/// between would push an automatic backup of real progress out of the
-/// newest `KEEP_AUTO`. Before a new Tilde changes the schema, a copy of the
-/// progress as it was goes to the backups, for good.
-pub fn open_progress(app_dir: &Path) -> Result<Opened, String> {
-    let (mut conn, set_aside) = db::open_or_set_aside(&user_db_path(app_dir), &|conn| backup::before_update(conn, app_dir))?;
-    let recovered = match set_aside {
-        Some(_) => backup::recover_newest(&mut conn, &backup::folder(app_dir)),
-        None => None,
-    };
-    Ok(Opened { conn, set_aside, recovered })
-}
-
-/// What to tell the player after their progress was set aside at startup.
-pub fn set_aside_message(aside: &Path, recovered: Option<&BackupInfo>) -> String {
-    let kept = format!(
-        "Tu progreso estaba dañado y no se podía leer. Lo hemos guardado aparte, sin borrar nada:\n{}",
-        aside.display()
-    );
-    match recovered {
-        Some(backup) => {
-            let when = backup_time(backup);
-            format!("{kept}\n\nHemos recuperado tu copia de seguridad del {when}. Lo que jugaste después de esa fecha no está en la copia.")
-        }
-        None => format!("{kept}\n\nEmpiezas con un progreso nuevo; para recuperar el anterior, restaura una copia en Ajustes → Copias de seguridad."),
-    }
-}
-
-/// When a backup was made, as the player's clock has it.
-pub fn backup_time(backup: &BackupInfo) -> String {
-    day::clock(backup.created_at, &TimeZone::system()).strftime("%d/%m/%Y %H:%M").to_string()
-}
+pub use recovery::open_progress;
 
 /// Takes this data directory for one running Tilde. `Err` means another one
 /// has it. `Ok(None)` means the lock couldn't be tried at all (some network
@@ -2041,12 +2075,11 @@ pub fn backup_time(backup: &BackupInfo) -> String {
 // `()` is all there is to say: the shells word "already open" themselves.
 #[allow(clippy::result_unit_err)]
 pub fn lock_instance(app_dir: &Path) -> Result<Option<std::fs::File>, ()> {
-    let file = match std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(app_dir.join("tilde.lock"))
-    {
+    let path = app_dir.join("tilde.lock");
+    let opened = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&path);
+    // One that somebody else made (Tilde was once started as the
+    // administrator) can't be written, but locked all the same.
+    let file = match opened.or_else(|e| std::fs::File::open(&path).map_err(|_| e)) {
         Ok(file) => file,
         Err(e) => {
             eprintln!("could not open the instance lock: {e}");

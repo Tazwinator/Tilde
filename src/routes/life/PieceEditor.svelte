@@ -8,7 +8,8 @@
   import Modal from "$lib/components/Modal.svelte";
   import type { Bilingual, Piece, PieceLine } from "$lib/contract";
   import { ownEnglish } from "$lib/english.svelte";
-  import { describe, reportError } from "$lib/errors.svelte";
+  import { describe } from "$lib/errors";
+  import { reportError } from "$lib/errors.svelte";
   import { errorInEnglish } from "$lib/errors";
   import { emptyLine, pastedLines, withPasted } from "$lib/life";
   import { sfx } from "$lib/sfx";

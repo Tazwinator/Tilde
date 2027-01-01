@@ -99,8 +99,10 @@ Tauri in the desktop app and shared by the request handlers in the server:
 - `hearing`: the speech recogniser's process, if there is one. Off in the
   desktop app.
 - `sessions`: sessions in progress, by id, in memory only.
-- `backup_error`: why the latest automatic backup failed, if it did. In
-  memory only.
+- `finished`: the summaries of the last few sessions that ended, for a page
+  that didn't hear its own.
+- `keeper`: writes the automatic backups on a thread of its own, and knows
+  why the latest one failed, if it did (`keeper.rs`).
 - `app_dir`: the per-user data directory.
 
 Every command is a plain blocking function over `&AppState`. The desktop
@@ -109,11 +111,12 @@ thread pool; the server runs it with `spawn_blocking`. A slow command
 (speech, a large subtitle file, a backup) never blocks the window or other
 requests. Two rules keep this safe:
 
-- **Lock order is sessions → user → content.** A command that needs more
-  than one lock takes them in that order. `backup_error` is a leaf: it is
-  held for a moment, and nothing else is locked while it is. Helpers take
-  `&Connection` rather than `&AppState`, because `std::sync::Mutex`
-  deadlocks if the same thread locks it twice.
+- **Lock order is backup folder → sessions → user → content.** A command
+  that needs more than one lock takes them in that order. The first is
+  `Keeper::turn`, the right to write into the backup folder: waiting for it
+  takes as long as the drive does, so it is asked for before anything else
+  is locked. Helpers take `&Connection` rather than `&AppState`, because
+  `std::sync::Mutex` deadlocks if the same thread locks it twice.
 - **Locks are taken with `.locked()`**, which recovers a poisoned mutex. A
   command that panics mid-way (SQLite rolls its statement back) must not
   take every later command down with it.
@@ -129,28 +132,44 @@ resolves the app data directory, and:
    If another Tilde holds it, a native dialog says so and the app exits.
 2. Opens `content.db`. If it is missing or unreadable, a native dialog
    explains that reinstalling fixes it, and the app exits.
-3. Opens `tilde_user.db` with `open_progress`. `db::open_or_set_aside`
-   checks the whole file (`PRAGMA quick_check`) before it migrates it. A
-   damaged file is renamed to `tilde_user.db.damaged-<time>`, a fresh
-   database is started in its place, and `backup::recover_newest` fills
-   that from the newest backup that restores. A dialog says where the old
-   file is and the date of the backup recovered, so nothing is deleted.
+3. Opens `tilde_user.db` with `recovery::open_progress`. `db::find` checks
+   the whole file (`PRAGMA quick_check`) before it migrates it. If the file is
+   damaged, this computer's newest backup that can be read takes its place,
+   and the damaged one is kept as `tilde_user.db.damaged-<time>`. A file that
+   is gone, or empty, is the same if there are signs that it was there: this
+   computer has made backups, or there are some in Tilde's own folder. If
+   not, it is a first start.
+   - The new file is made whole beside the old one, `notice.json` says what is
+     about to happen, and only then is anything moved. So the power can go
+     at any step, and the next start goes on from there. A test cuts it at
+     each one.
+   - `notice.json` also tells the player, on whatever screen comes up
+     (`RecoveryNotice.svelte`), until they say that they have read it, and on
+     a server their phone.
    - A file is set aside only on proof of damage. One from a newer Tilde is
-     refused with a message and left as it is; a check that couldn't run
-     proves nothing.
+     refused with a message and left as it is, and so is one that can't be
+     opened or written to: a check that couldn't run proves nothing.
    - Before a new Tilde changes the schema (`db::migrate`), a copy of the
      progress as it was goes to the backups (`backup::before_update`). If it
      can't be written, nothing is changed and Tilde doesn't start.
-   - Recovery recovers nothing if the newest backup is one made before a
-     reset or a restore. The player's last act was deliberate, and undoing
-     it is theirs to choose in Settings; they start fresh and are told so.
+   - Recovery recovers nothing if this computer's newest backup is one made
+     before a reset or a restore. The player's last act was deliberate, and
+     undoing it is theirs to choose in Settings; they start fresh and are told
+     so. If a backup can't be unpacked because of the disk, Tilde doesn't
+     start: a full disk is no reason to begin with nothing.
 4. Discovers the speech engines (`Tts::discover`).
-5. In the background, deletes the temporary files a killed run left behind
-   (`backup::sweep_stale`): in the data directory, the audio cache and the
-   backup folder, by exact name, and only those over an hour old. Also in the
-   background, `AppState::warm_up` reads what every example sentence takes
+5. In the background (`AppState::tidy_up`), deletes the temporary files a
+   killed run left behind (`backup::sweep_stale`): in the data directory, the
+   audio cache and the backup folder, by exact name, and only those over an
+   hour old. Then it makes the backup that the last run owed, if what was
+   played isn't in one. Also in the background, `AppState::warm_up` reads what every example sentence takes
    to be understood (about half a second), which the first session would
    otherwise wait for.
+
+Both shells call `AppState::close` as the last thing they do, when the window
+is closed or systemd stops the server: a session left halfway is finished,
+what is owed is backed up, and the log that SQLite keeps beside the progress
+goes into the file.
 
 ### Commands
 
@@ -177,6 +196,7 @@ The UI sees only these commands, all in `lib.rs` and wrapped in
 | Sentence mining | `srt_import`, `sentences_list`, `sentence_add_to_deck` |
 | Stats and credits | `stats_get`, `content_credits` |
 | Backups | `backup_folder`, `backup_folder_set`, `backup_export`, `backup_import`, `backup_restore`, `progress_reset` |
+| What happened while Tilde was closed | `notice_get`, `notice_seen` |
 
 Their argument and result types live in `crates/tilde-core/src/types.rs`
 (serde, camelCase on the wire) and are mirrored by hand in
@@ -184,7 +204,7 @@ Their argument and result types live in `crates/tilde-core/src/types.rs`
 drift apart: `round_wire_format_matches_contract_ts` for the `Round`
 variants, and `stats_word_and_sentence_wire_formats_match_contract_ts` for
 `Progress`, `WordHit`, `SentencePage`, `StatsData`, `SessionSummary`, `TenseList`,
-`Story`, `Disputed`, `BackupFolder` and the like.
+`Story`, `Disputed`, `RoundFeedback`, `BackupFolder`, `Notice` and the like.
 
 Where there is nothing to say yet, the wire says `null` and not a zero that
 would read as an answer: `StatsData.accuracyAllTime` is null until a round
@@ -193,8 +213,14 @@ has been answered.
 A command that can fail to save returns a `Result`. Its error is a sentence
 in Spanish for the player, which the UI shows as it is: `db::user_error`
 words a failed write to the progress, and `backup.rs` a failed backup.
-`session_finish` is the exception and always returns its summary: what the
-session earned was saved round by round.
+
+**An answer can get lost on the way back, and then the page asks again.** It
+must not count twice. `round_submit`, `round_undo` and `session_finish` know
+by themselves what they have done before, and say the same again. For every
+other command that saves something the server sees to it: the page gives each
+question a name (`Idempotency-Key`), keeps it if no answer comes
+(`src/lib/http.ts`), and the server remembers what it answered to the last 32
+(`Answered`). So what is sent again has to be word for word the same.
 
 ## Data
 
@@ -300,10 +326,7 @@ are saved or, on any error, none. While it runs, nothing else can be
 committed on the connection. A full disk or an I/O error makes SQLite end
 the transaction by itself, and without that guard whatever the command
 wrote next would be saved on its own. So nothing that commits by itself
-(`VACUUM`, a nested `BEGIN`) may run inside it. `session_finish` is the
-one exception: the session's row and each badge are writes of their own. A
-badge that can't be written is not earned yet, and is checked for again
-when the next session ends.
+(`VACUUM`, a nested `BEGIN`) may run inside it.
 
 ## How a session works
 
@@ -352,11 +375,13 @@ when the next session ends.
    anything still missing.
 
 3. **`round_submit`** grades one round:
-   - It finds the round by index and id. A repeat (double Enter, late
-     click) or an unknown session gets a neutral reply and changes nothing.
+   - It finds the round by index and id. A repeat gets the feedback it got
+     the first time, and changes nothing. A session that isn't open any more
+     (Tilde has restarted, or other progress was restored) is an error, and
+     the page ends the session there (`SESSION_GONE` in `src/lib/errors.ts`).
    - Everything it writes is one transaction (`grade_round`). If that
      fails, nothing is saved, the session in memory is put back as it was
-     (`Session::mark` and `rewind`), and the round can be answered again.
+     (`Session::mark` and `rewind`), and the page sends the answer again.
    - What a round grades is kept beside it (`session::Grades`): nothing,
      one `deck::Subject` (a word, or a row of `items`), or each pair of a
      match round on its own, so that one slip doesn't fail all four.
@@ -395,11 +420,25 @@ when the next session ends.
      reason: "my answer is right too" and "I couldn't hear it" put the
      question in `disputed`, a slip of the finger stores nothing.
 
-5. **`session_finish`** checks badges and returns the summary. If the
+5. **`session_finish`** checks badges, opens what the session was for and
+   returns the summary, all in one transaction. If it can't be saved the
+   session stays open, to be finished again. If the
    player got through at least one round, an intro card included, it also
-   writes an automatic backup. The UI calls it when the last round is
+   has an automatic backup made. The UI calls it when the last round is
    answered, when the player leaves, and at once for a session that
    arrives with no rounds.
+
+**An answer that doesn't arrive waits** (`src/lib/outbox.ts`). Answers, undos
+and the finish go through one queue for the whole app, in order, one at a
+time. What fails is sent again after a pause, or as soon as the next answer
+is given, until Tilde has it. Meanwhile the player plays on: nobody waits
+more than five seconds for a reply, and the score follows when it comes. A
+strip above the page says how many answers aren't saved and why
+(`Unsent.svelte`), and the end of the session waits for them ("Guardando tu
+sesión…") before it shows the summary. Answers still waiting when the page is
+closed are kept in the browser's storage and sent the next time. They are
+lost only with their session, when Tilde restarts before they arrive, and
+then the screen says how many.
 
 **Answer checking** for typed answers is in the UI (`src/lib/grading.ts`).
 "ñ" is always its own letter, and each round decides whether an answer that
@@ -1002,28 +1041,52 @@ a backup, and decides whether it is ever deleted:
 | Prefix | Made by | Kept |
 | --- | --- | --- |
 | `tilde-backup-` | "Exportar ahora" in Settings | always |
-| `tilde-auto-` | the end of every session played, and choosing a backup folder | the newest 10 |
+| `tilde-auto-` | the end of every session and story, choosing a backup folder, and a start or an end of Tilde with something in the progress that no backup has | the newest 10, one of each of the last 7 days, and one of each of the last 8 weeks |
 | `tilde-before-reset-` | "Reiniciar progreso" | always |
 | `tilde-before-restore-` | a restore | always |
 | `tilde-before-update-` | the first start of a Tilde with a newer schema | always |
+
+After that the name says when, in UTC, which one of its computer's it is, and
+which computer that was: `tilde-auto-20270101-150400Z-000123-1a2b3c4d.zip`.
 
 **Where backups go.** They go to `backups/` in the app data directory, or to
 a folder the player picks, such as a Syncthing or Nextcloud folder. That
 choice is stored in `device.json` next to the database rather than in it,
 because it describes this machine and must not travel inside a backup.
+If the folder can't take a backup, it goes to `backups/` after all. Tilde
+never makes the chosen folder anew, and looks for its own backups in it
+first: what is on that path may be the empty place where a drive belongs.
+
+**Whose a backup is.** Several computers may put theirs in one synced
+folder, and each has its own progress. `device.json` holds a random id and a
+count, and both go in the name. So:
+
+- Only a backup with this computer's id is ever deleted, or recovered from
+  without asking. Settings lists all of them, and says whose each one is.
+- The count and not the time says which is the newest: a clock can be wrong,
+  and goes back an hour every October.
+- Backups from before January 2027 say neither. In Tilde's own folder they
+  are this computer's; in any other nobody can tell, so they are left alone.
+- Whoever copies the whole data directory to another computer copies the id
+  with it. That is right for a move. If both are played on and share a
+  folder, delete `device.json` on one of them and choose the folder again.
+
+**They are written in the background** (`keeper.rs`). The copy is taken at
+once, in memory, and a thread puts it in the folder: a network drive that
+takes a minute holds up no session.
 
 **When one fails.** Nobody is waiting for an automatic backup, so a failed
-one interrupts nothing. The reason is kept in `backup_error` and Settings
-shows it (`BackupFolder.lastError`) until a backup into the folder works
-again. A damaged database is never written as a backup: `VACUUM INTO` reads
-every row and refuses it. The one exception is the copy taken before a
-restore, which is how a player gets out of a damaged database: what is
-being replaced is kept page by page, marked `"damaged": true` in its
-description.
+one interrupts nothing. Settings shows why (`BackupFolder.lastError`) until a
+backup into the folder works again. A damaged database is never written as a
+backup: `VACUUM INTO` reads every row and refuses it. The one exception is
+the copy taken before a restore, which is how a player gets out of a damaged
+database: what is being replaced is kept page by page, marked
+`"damaged": true` in its description.
 
 **Restoring.** A restore checks the backup before touching anything:
 
-1. The zip must contain a Tilde database.
+1. The zip must contain a Tilde database, in a folder or not, of at most
+   512 MB. A bare `tilde_user.db` will do too.
 2. That database must pass `integrity_check` and have the tables of its own
    schema version (`db::tables_at`).
 3. Its schema must not be newer than the app's. An older one is migrated
@@ -1033,8 +1096,8 @@ Only then does the app back up the current progress and copy the checked
 database into the open one through SQLite's backup API, as one transaction.
 The connection and the file stay the same ones. If any step fails, the old
 progress stays as it was, and the safety copy just written is removed
-again. Sessions in progress are dropped first: their rounds belong to the
-progress being replaced.
+again. Once it has worked, the sessions being played end: their rounds belong
+to the progress that was replaced.
 
 **Resetting.** "Reiniciar progreso" backs up the current progress first, then
 deletes it in one transaction.
@@ -1361,24 +1424,30 @@ every couple of weeks.
 | What goes wrong | What happens |
 | --- | --- |
 | `content.db` missing or damaged | A native dialog, then the app exits; progress untouched |
-| User DB damaged, anywhere in the file | Set aside under a new name; the newest backup is recovered in its place, and a dialog says where the old file is. On a server the log says it, and a message to the player's phone |
+| User DB damaged, anywhere in the file, or gone | This computer's newest backup takes its place. The first screen says so, with the backup's date and where the damaged file is kept. On a server, a message to the player's phone too |
+| The power goes while that is being done | The next start goes on where it stopped |
+| User DB can't be opened or written to (permissions) | Tilde doesn't start and says why; the file is left as it is |
 | User DB from a newer Tilde | Refused, with a message; the file is left as it is |
 | User DB from an older Tilde, and no room for a copy of it | Tilde doesn't start and says why; the file is left as it is |
 | Tilde is started twice | The window already open comes forward; failing that, the lock file refuses the second one with a dialog |
-| A write fails (full disk, busy file, damage) | Nothing of the command is saved, the player is told why in plain words, and the round or action can be tried again. `session_finish` is the exception: its summary always comes |
-| An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too |
+| A write fails (full disk, busy file, damage) | Nothing of the command is saved, and the player is told why in plain words. An answer is sent again by itself; anything else can be tried again |
+| The connection goes, or an answer is lost on the way | Play goes on. Answers wait, in order, and are sent again until they arrive, also after the page was closed. None counts twice |
+| Tilde restarts in the middle of a session | The session ends there. What was answered is saved, and the screen says how many of the last answers aren't |
+| An automatic backup fails | Play goes on; Settings shows why until a backup works. On a server, a message to the player's phone too, tried again for as long as it takes |
+| The backup folder is slow, full or not there | The backup is made in the background, and goes to Tilde's own folder if it has to; Settings says so |
+| Two computers share a backup folder | Each deletes and recovers only its own; Settings says whose each backup is |
 | A nightly update of the server fails | The version before it goes on; a message to the player's phone, once |
 | The server was updated while a page was open | The page loads itself again as soon as the player goes to another one or starts a session: an old page doesn't know the rounds a newer server sends |
 | The speech recogniser fails | The player is told that it wasn't their fault, and can say it again; after two failures in a row Tilde no longer listens, until it starts again |
-| ntfy doesn't answer | The log says so, and nothing waits for it |
+| ntfy doesn't answer | The log says so, nothing waits for it, and the message is sent again, later and later, up to an hour apart |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
-| A command never answers | The UI gives up after 30 s and shows an error |
+| A command never answers | The UI gives up after 30 s and shows an error; after 10 minutes if it is a whole backup |
 | A speech engine hangs or breaks | Killed after 10 s; Piper is dropped after two failures |
 | The speech recogniser is missing, hangs or breaks | Speaking goes on without saying what was understood; it is dropped after two failures |
 | No speech engine at all | Rounds carry no audio, listening rounds become written ones, and nothing is asked for aloud |
 | The microphone is refused, missing or in use, or hears nothing | The round says which in plain words and can be tried again or skipped. Once it is refused in the browser, sessions stop asking |
-| A session is never finished | What it earned was saved round by round; it is dropped from memory once it is six hours stale |
+| A session is never finished | What it earned was saved round by round; it is finished when Tilde ends, or dropped from memory once it is six hours stale |
 | A bad or foreign backup | Rejected before anything is replaced |
 | A crash mid-write | Backups, the content DB and audio files are written under temporary names and renamed; what a killed run left behind is swept at the next start |
 
@@ -1387,7 +1456,7 @@ every couple of weeks.
 | Command | Covers |
 | --- | --- |
 | `cargo test --workspace` | Unit tests in each module, command-level tests and smoke tests |
-| `npm test` | The modules of `src/lib` that run without a browser: the session flow, answer checking, key handling, the toast queue, the clip player, the recorder, what is done to a recording and what is said about it, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
+| `npm test` | The modules of `src/lib` that run without a browser: the session flow, the answers that wait to be sent, commands over HTTP, answer checking, key handling, the toast queue, the clip player, the recorder, what is done to a recording and what is said about it, text decoding, wording, text sizes, chart geometry, the match deal, placement answers, Explore's card, the texts about the tenses, the lessons, the stories, the topics, the missions, the party pieces and the player's own words, reading aloud, the overflow watch, the sound switch, and source checks of `src/app.css` and of the English of [every text](#interface-text) |
 | `npm run check` | Svelte and TypeScript types |
 | `npm run test:browser` | The robot player, in a real browser over a real `tilde-server`. Wants `npm run build` and `cargo build -p tilde-server` first, and once `npx playwright install chromium` |
 
@@ -1406,6 +1475,9 @@ About the Rust tests:
   promised (a new word is asked again within a week, what waits can be played
   off in a week, half an hour has enough in it), not how. Time passes by
   moving the clock of the test (`deck::AHEAD`), which nothing else may do.
+- `backups.rs` has two computers in one folder, drives that come and go, and
+  a start of Tilde with the power cut at every step of it
+  (`recovery::POWER`).
 - SQLite and a few other packages are optimised in debug builds too
   (`Cargo.toml`). Without that the tests take more than twice as long.
 - The smoke tests are in `crates/tilde-app/tests/smoke.rs`.
@@ -1428,13 +1500,17 @@ About the robot player (`tests/browser/`):
   what sticks out, lies behind something else or says "undefined", with the
   English put away and with all of it shown. It reads the screens from
   `src/routes`, so a new one is looked at without a line being added.
+- `lost.spec.ts` takes the connection away, loses Tilde's answers, restarts it
+  in the middle of a session and damages the progress file. Every answer has
+  to be counted once, or the screen has to say that it is lost. It also goes
+  through the backups in Ajustes.
 - `first.spec.ts` is a new player's first five minutes, and the placement quiz
   taken again. `keys.spec.ts` presses keys that are meant for something else.
 - Progress to play with is made by Tilde itself before the tests (`setup.ts`),
   so there is no file of it to keep up to date. The voice is a beep.
 - Each test has a Tilde of its own over a copy of that progress, so what one
   plays never matters to another. Any error on the page, and any request that
-  fails, fails the test.
+  fails, fails the test, unless the test says which one it `expected`.
 
 **A known problem has a test before it has a fix.** The test says what Tilde
 should do, and is marked with the number the problem has in the review of
@@ -1463,13 +1539,17 @@ there a known security hole in them? What the weekly run finds is in an issue.
   Going back to an older Tilde afterwards takes the `before-update` copy:
   reverting the commit doesn't undo a migration.
 - **A command that writes more than one row does it in one transaction**
-  (`db::in_transaction`), `session_finish` aside, and a write that fails is
+  (`db::in_transaction`), and a write that fails is
   reported in the player's language (`db::user_error`).
+- **A command that saves may be sent twice.** Word for word the same, it must
+  count once: see [Commands](#commands).
+- **Only this computer's backups are this computer's** to delete, or to
+  recover from without asking.
 - **A word's id never changes.** `curation/word_ids.tsv` is committed with
   the database it was written for.
 - **Wire types change in two places.** `tilde-core/src/types.rs` and
   `src/lib/contract.ts` must agree.
-- **Locks go sessions → user → content.** They are taken with `.locked()`.
+- **Locks go backup folder → sessions → user → content.** They are taken with `.locked()`.
 - **Nothing slow runs while holding a lock**, if it can be avoided: speech
   is made after the locks are released, or in the background.
 - **A fix for one word goes in a curation file, not in code.** Code holds

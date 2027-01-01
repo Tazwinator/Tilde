@@ -48,7 +48,6 @@ const ALLOWED: Record<string, string[]> = {
 const NOT_ON_A_SCREEN = [
   // the system's own windows, before Tilde's
   "src-tauri/src/lib.rs",
-  "Tu progreso estaba dañado y no se podía leer.",
   // to the phone, always in both languages
   "crates/tilde-server/src/ntfy.rs",
 ];
@@ -307,7 +306,7 @@ test("every error has its English", () => {
       const text = inQuotes.replace(/\\\r?\n\s*/g, "").replace(/\{[^}]*\}/g, "{}");
       strings.add(text);
       // a sentence, from a capital to its end; the rest is SQL, keys and tests
-      const isMessage = /^\p{Lu}\p{Ll}[^]*(\.|\{\})$/u.test(text) && isSpanishPhrase(text);
+      const isMessage = /^\p{Lu}\p{Ll}[^]*([.?!]|\{\})$/u.test(text) && isSpanishPhrase(text);
       if (isMessage && !(text in ERRORS) && !NOT_ON_A_SCREEN.some((start) => text.startsWith(start))) found.push(`${path} ${text}`);
     }
   }

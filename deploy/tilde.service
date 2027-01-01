@@ -3,7 +3,10 @@
 [Unit]
 Description=Tilde, the Spanish trainer
 Documentation=https://github.com/Tazwinator/Tilde/blob/master/docs/SERVER.md
-After=network.target
+# The network itself, and not only what makes it: after a power cut Tilde may
+# have to tell the player's phone what became of their progress.
+Wants=network-online.target
+After=network-online.target
 # never give up on starting it
 StartLimitIntervalSec=0
 

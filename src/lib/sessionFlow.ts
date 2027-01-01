@@ -4,9 +4,12 @@
  * screen) and every side effect; `node --test` drives the same code with a
  * fake clock. Play and the sidecar both run on it.
  *
- * It must stay loadable by `node --test` as it is: no runtime imports, and
- * only TypeScript that can be stripped (no enums, no parameter properties).
+ * It must stay loadable by `node --test` as it is: no runtime imports but of
+ * files that can be loaded too, by their full names, and only TypeScript that
+ * can be stripped (no enums, no parameter properties).
  */
+import { describe, LOST_ANSWERS, SESSION_GONE } from "./errors.ts";
+import type { Outbox } from "./outbox";
 import type { Badge, Pace, Round, RoundFeedback, RoundResult, SessionKind, SessionStart, SessionSummary, UndoReason } from "./contract";
 
 /** The kinds the play page can run. */
@@ -126,7 +129,12 @@ export interface Flash {
 }
 
 export interface FlowView {
-  phase: "loading" | "playing" | "empty" | "done" | "error";
+  /**
+   * `saving`: all is answered, and not all of it has arrived. It goes on to
+   * `done` by itself. `error`: the session couldn't start, or, if there is a
+   * `session`, it isn't open any more.
+   */
+  phase: "loading" | "playing" | "saving" | "empty" | "done" | "error";
   kind: SessionKind | null;
   definitionLang: string;
   /** how fast Tilde speaks */
@@ -151,6 +159,8 @@ export interface FlowView {
   undoing: boolean;
   /** what the player said had happened, once it is saved */
   reason: UndoReason | null;
+  /** answers that will never be saved: the session was gone before they arrived */
+  lost: number;
 }
 
 export function initialView(): FlowView {
@@ -172,6 +182,7 @@ export function initialView(): FlowView {
     undo: "none",
     undoing: false,
     reason: null,
+    lost: 0,
   };
 }
 
@@ -180,10 +191,11 @@ export interface FlowDeps {
     /** Left out by a page that shows no definitions and has a fixed kind. */
     getSettings?(): Promise<{ definitionLang: string; sessionLength: string; speechPace: Pace }>;
     startSession(kind: SessionKind): Promise<SessionStart>;
-    submitRound(sessionId: number, roundId: number, result: RoundResult): Promise<RoundFeedback>;
-    undoRound(sessionId: number, roundId: number, reason: UndoReason | null): Promise<RoundFeedback>;
+    /** Closes a session that nobody has played. What has been played goes to the outbox. */
     finishSession(sessionId: number): Promise<SessionSummary>;
   };
+  /** Takes what is answered to Tilde, however often it has to try. */
+  outbox: Pick<Outbox, "answer" | "undo" | "finish">;
   clock: {
     setTimeout(fn: () => void, ms: number): unknown;
     clearTimeout(id: unknown): void;
@@ -231,11 +243,18 @@ export interface Flow {
   undo(reason?: UndoReason): Promise<void>;
   /** While paused (the exit dialog is open) neither the next round nor the summary appears. */
   setPaused(paused: boolean): void;
-  /** Finishes the session and announces its badges; the caller then navigates away. */
+  /**
+   * Finishes the session and announces its badges; the caller then navigates
+   * away. It doesn't wait for a connection that is gone: what hasn't arrived
+   * is sent when it can be.
+   */
   exit(): Promise<void>;
   /** The page is going away: go quiet now, finish the session in the background. Safe to call twice. */
   leave(): void;
 }
+
+/** How a session ends on the screen. */
+type End = { phase: "saving" } | { phase: "done"; summary: SessionSummary } | { phase: "error" };
 
 // an api call that throws instead of returning a promise is still just a failed call
 function attempt<T>(call: () => Promise<T>): Promise<T> {
@@ -247,26 +266,23 @@ function attempt<T>(call: () => Promise<T>): Promise<T> {
 }
 
 export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): Flow {
-  const { api, clock } = deps;
+  const { api, clock, outbox } = deps;
 
   let session: SessionStart | null = null;
   let started = false;
   // Set by leave() and exit(). From then on nothing here writes to the view,
   // starts a timer or calls back into the page: it may already be gone.
   let left = false;
-  // finishSession has been sent, or is about to be: it goes exactly once
+  // the session has been finished, or is gone: nothing more is asked of it
   let finished = false;
   let paused = false;
   let advancePending = false;
-  // The finish came back while paused: what it brought (null when it
-  // failed) goes on screen when the pause is over.
-  let ending: { summary: SessionSummary | null } | null = null;
+  // how the session ended while paused: it goes on screen when that is over
+  let ending: End | null = null;
   let advanceTimer: unknown = null;
   let flashTimer: unknown = null;
   let flashSeq = 0;
   let roundStart = 0;
-  // the submit or undo in flight; it never rejects, so a finish can be chained after it
-  let pending: Promise<void> = Promise.resolve();
   // a right answer, for the pill once its round makes way for the next
   let praised: RoundFeedback | null = null;
 
@@ -369,37 +385,26 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
       wordCorrect: details.wordCorrect ?? null,
     };
 
-    let fb: RoundFeedback | null = null;
+    let feedback: RoundFeedback | null = null;
+    let late = false;
     // Sent at once, whatever happens next: an answer given is always graded,
     // also when the player leaves during the reveal.
-    pending = attempt(() => api.submitRound(sessionId, round.id, result)).then(
-      (feedback) => {
-        fb = feedback;
-      },
-      // The round is already showing its answer and can't be given again, so
-      // the session carries on without this grade.
-      (e) => deps.reportError(e),
-    );
-    await pending;
-    const feedback = fb as RoundFeedback | null;
-
-    if (feedback) celebrate(feedback.newBadges);
-    if (left) return;
-    if (feedback) {
-      const comboBefore = view.combo;
-      view.xp += feedback.xpGained;
-      view.combo = feedback.combo;
-      view.roundBadges = mergeBadges(view.roundBadges, feedback.newBadges);
-      const onFeedback = deps.onFeedback;
-      if (onFeedback) extra(() => onFeedback(feedback, comboBefore));
-    }
-    // no feedback means the submit failed: the error toast says so, and
-    // there is no praise and nothing to take back
+    const sent = outbox.answer(sessionId, round.id, result);
+    const heard = sent.done.then((fb) => {
+      feedback = fb;
+      score(fb, late);
+    }, lostAnswer);
+    // Without a connection the game goes on, and the score follows when
+    // there is one again.
+    await Promise.race([heard, sent.delayed]);
+    late = true;
+    if (left || finished) return;
+    // with no feedback there is nothing to praise it with yet
     praised = correct ? feedback : null;
 
     // The right answer takes a while to read, and to see what went wrong.
     if (missed || details.hold) {
-      view.undo = missed && feedback ? "offered" : "none";
+      view.undo = missed ? "offered" : "none";
       view.held = true;
       return;
     }
@@ -409,9 +414,39 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     else advance();
   }
 
+  /** What an answer has brought. The party is only for one that is still on screen. */
+  function score(fb: RoundFeedback, late: boolean): void {
+    celebrate(fb.newBadges);
+    if (left) return;
+    const comboBefore = view.combo;
+    view.xp += fb.xpGained;
+    view.combo = fb.combo;
+    view.roundBadges = mergeBadges(view.roundBadges, fb.newBadges);
+    const onFeedback = deps.onFeedback;
+    if (onFeedback && !late) extra(() => onFeedback(fb, comboBefore));
+  }
+
+  function lostAnswer(e: unknown): void {
+    view.lost += 1;
+    // told once, however many it was
+    if (left && view.lost === 1) deps.reportError(LOST_ANSWERS);
+    refused(e);
+  }
+
+  /** Tilde doesn't want it, and never will. */
+  function refused(e: unknown): void {
+    if (left) return;
+    if (describe(e) !== SESSION_GONE) deps.reportError(e);
+    // (a finish on its way hears the same, and ends it)
+    else if (!finished) {
+      finished = true;
+      end({ phase: "error" });
+    }
+  }
+
   function advance(): void {
     advanceTimer = null;
-    if (left || !session) return;
+    if (left || finished || !session) return;
     if (paused) {
       advancePending = true;
       return;
@@ -419,7 +454,7 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     advancePending = false;
     showFlash();
     if (view.idx + 1 >= session.rounds.length) {
-      void finish();
+      finish();
       return;
     }
     view.idx += 1;
@@ -485,22 +520,24 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     if (!round) return;
     const sessionId = session.sessionId;
     view.undoing = true;
-    let fb: RoundFeedback | null = null;
-    pending = attempt(() => api.undoRound(sessionId, round.id, reason ?? null)).then(
-      (feedback) => {
-        fb = feedback;
+    let taken = true;
+    const sent = outbox.undo(sessionId, round.id, reason ?? null);
+    const heard = sent.done.then(
+      (fb) => {
+        if (!left) view.combo = fb.combo;
       },
-      (e) => deps.reportError(e),
+      (e) => {
+        taken = false;
+        refused(e);
+      },
     );
-    await pending;
-    const feedback = fb as RoundFeedback | null;
-    if (left) return;
+    await Promise.race([heard, sent.delayed]);
+    if (left || finished) return;
     view.undoing = false;
-    // it failed: the buttons are still there to try again, and so is the way on
-    if (!feedback) return;
+    // too late for it: the button is still there, and so is the way on
+    if (!taken) return;
     view.undo = "done";
     view.reason = reason ?? null;
-    view.combo = feedback.combo;
     // a match round with one slip was right, and is right still
     if (view.results[view.idx] === "miss") view.results[view.idx] = "undone";
   }
@@ -509,44 +546,46 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     paused = value;
     if (paused) return;
     if (ending) {
-      const { summary } = ending;
+      const late = ending;
       ending = null;
-      showEnd(summary);
+      end(late);
     } else if (advancePending) advance();
   }
 
-  async function finish(): Promise<void> {
+  function finish(): void {
     if (finished || !session) return;
     finished = true;
-    const id = session.sessionId;
-    let summary: SessionSummary | null = null;
-    try {
-      summary = await attempt(() => api.finishSession(id));
-    } catch (e) {
-      if (left) return;
-      deps.reportError(e);
-    }
-    if (left) {
-      // the summary screen that would have shown them is gone
-      if (summary) celebrate(summary.newBadges);
-      return;
-    }
-    // The exit dialog was opened while the finish was on its way: the
-    // screen must not change under it.
-    if (paused) ending = { summary };
-    else showEnd(summary);
+    const sent = outbox.finish(session.sessionId);
+    let over = false;
+    void sent.done.then(
+      (summary) => {
+        over = true;
+        // the summary screen that would have shown them is gone
+        if (left) celebrate(summary.newBadges);
+        else end({ phase: "done", summary });
+      },
+      () => {
+        over = true;
+        if (!left) end({ phase: "error" });
+      },
+    );
+    void sent.delayed.then(() => {
+      if (!over && !left) end({ phase: "saving" });
+    });
   }
 
-  /** The session is over: its summary, or the error screen when the finish failed. */
-  function showEnd(summary: SessionSummary | null): void {
-    if (!summary) {
-      view.phase = "error";
+  /** The last round makes way for what comes after it. */
+  function end(how: End): void {
+    // the exit dialog is open: the screen must not change under it
+    if (paused) {
+      ending = how;
       return;
     }
-    view.summary = summary;
-    view.phase = "done";
+    view.phase = how.phase;
+    if (how.phase !== "done") return;
+    view.summary = how.summary;
     const onDone = deps.onDone;
-    if (onDone) extra(() => onDone(summary));
+    if (onDone) extra(() => onDone(how.summary));
   }
 
   function goQuiet(): void {
@@ -559,34 +598,21 @@ export function createFlow(view: FlowView, deps: FlowDeps, opts: FlowOptions): F
     // its badges go to the toasts, as after any finish nobody sees.
     const unseen = ending;
     ending = null;
-    if (unseen?.summary) celebrate(unseen.summary.newBadges);
+    if (unseen?.phase === "done") celebrate(unseen.summary.newBadges);
   }
 
   async function exit(): Promise<void> {
     goQuiet();
     if (!session || finished) return;
     finished = true;
-    const id = session.sessionId;
-    await pending;
-    try {
-      const summary = await attempt(() => api.finishSession(id));
-      celebrate(summary.newBadges);
-    } catch (e) {
-      deps.reportError(e);
-    }
+    const sent = outbox.finish(session.sessionId);
+    // it fails if the session is gone: then there is nothing left to finish
+    const heard = sent.done.then((summary) => celebrate(summary.newBadges), () => {});
+    await Promise.race([heard, sent.delayed]);
   }
 
   function leave(): void {
-    if (left) return;
-    goQuiet();
-    if (!session || finished) return;
-    finished = true;
-    const id = session.sessionId;
-    // after the answer in flight, so that it is graded and counted first
-    void pending
-      .then(() => attempt(() => api.finishSession(id)))
-      .then((summary) => celebrate(summary.newBadges))
-      .catch(() => {});
+    if (!left) void exit();
   }
 
   return { start, answer, continue: resume, skip, setPace, undo, setPaused, exit, leave };

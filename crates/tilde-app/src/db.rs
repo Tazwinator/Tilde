@@ -184,9 +184,40 @@ pub fn connect(path: &std::path::Path) -> rusqlite::Result<Connection> {
 }
 
 pub fn open(path: &std::path::Path) -> Result<Connection, String> {
-    let mut conn = connect(path).map_err(|e| e.to_string())?;
+    let mut conn = connect(path).map_err(|e| cannot_open(path, &e))?;
     migrate(&mut conn)?;
+    can_write(&conn).map_err(|e| cannot_open(path, &e))?;
     Ok(conn)
+}
+
+/// What to tell the player when their progress can't be opened, and it isn't
+/// damaged.
+fn cannot_open(path: &std::path::Path, e: &rusqlite::Error) -> String {
+    use rusqlite::ErrorCode::{CannotOpen, PermissionDenied, ReadOnly};
+    match e.sqlite_error_code() {
+        Some(CannotOpen | PermissionDenied | ReadOnly) => {
+            format!("Tilde no puede abrir tu progreso o no puede escribir en él. Mira si tienes permiso para escribir en este archivo y en su carpeta: {}", path.display())
+        }
+        _ => user_error(e),
+    }
+}
+
+/// Finds out now that nothing can be saved, and not when the first answer is
+/// lost. That another program is writing is no reason not to start.
+fn can_write(conn: &Connection) -> rusqlite::Result<()> {
+    match conn.execute_batch("BEGIN IMMEDIATE; ROLLBACK") {
+        Err(e) if !matches!(failure(&e), Failure::Busy) => Err(e),
+        _ => Ok(()),
+    }
+}
+
+/// Whether answers can be read and saved at this moment, for whoever watches
+/// over a server.
+pub fn works(conn: &Connection) -> rusqlite::Result<()> {
+    for table in ["cards", "events"] {
+        conn.query_row(&format!("SELECT COUNT(*) FROM (SELECT 1 FROM {table} LIMIT 1)"), [], |_| Ok(()))?;
+    }
+    can_write(conn)
 }
 
 pub enum Health {
@@ -214,57 +245,74 @@ pub fn check(conn: &Connection) -> Health {
     }
 }
 
-/// Opens the progress DB at startup, when there's no UI yet to restore from.
-///
-/// The file is checked before anything is written to it. One that's damaged
-/// (not a database, or with a bad page anywhere) is moved aside, never
-/// deleted, and a fresh database started in its place, so Tilde still opens;
-/// the second value says where it went, and the caller then recovers the
-/// newest backup into the fresh one. A file is only set aside on proof: a
-/// check that couldn't run, or any other error, a file from a newer Tilde
-/// included, leaves it alone.
-///
-/// `keep` is asked for a copy of the progress before its schema is changed.
-pub fn open_or_set_aside(
-    path: &std::path::Path,
-    keep: Keep,
-) -> Result<(Connection, Option<std::path::PathBuf>), String> {
-    let conn = match connect(path) {
-        Ok(conn) => conn,
-        Err(e) if is_damage(&e) => return set_aside(path),
-        Err(e) => return Err(e.to_string()),
-    };
-    let health = check(&conn);
-    open_checked(path, conn, health, keep)
+/// What is where the progress should be.
+#[derive(Debug)]
+pub enum Found {
+    /// Open, and with the schema of this Tilde.
+    Progress(Connection),
+    /// No file, or one without a single table in it: one that SQLite had
+    /// only just made when it was stopped, or that a full disk emptied.
+    Nothing,
+    /// Not a database, or with a bad page anywhere.
+    Damaged,
 }
 
-/// The rest of `open_or_set_aside`, once the check has given its verdict on
-/// the freshly opened `conn`.
-fn open_checked(
-    path: &std::path::Path,
-    mut conn: Connection,
-    health: Health,
-    keep: Keep,
-) -> Result<(Connection, Option<std::path::PathBuf>), String> {
-    match health {
-        Health::Ok => {}
-        Health::Damaged => {
-            drop(conn);
-            return set_aside(path);
-        }
-        Health::Unknown(e) => eprintln!("could not check the progress database: {e}"),
+/// Opens the progress DB at startup, when there's no UI yet to restore from.
+///
+/// The file is checked before anything is written to it, and it only counts
+/// as damaged on proof: a check that couldn't run, or any other error, a file
+/// from a newer Tilde included, leaves it alone. A damaged one is as it was
+/// when this returns, for the caller to set aside (`recovery`).
+///
+/// `keep` is asked for a copy of the progress before its schema is changed.
+pub fn find(path: &std::path::Path, keep: Keep) -> Result<Found, String> {
+    match std::fs::metadata(path) {
+        Ok(file) if file.len() == 0 => return Ok(Found::Nothing),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Found::Nothing),
+        _ => {}
     }
-    match upgrade(&mut conn, keep) {
-        Ok(()) => Ok((conn, None)),
+    let conn = match connect(path) {
+        Ok(conn) => conn,
+        Err(e) if is_damage(&e) => return Ok(Found::Damaged),
+        Err(e) => return Err(cannot_open(path, &e)),
+    };
+    let health = check(&conn);
+    find_in(path, conn, health, keep)
+}
+
+/// The rest of `find`, once the check has given its verdict on the freshly
+/// opened `conn`.
+fn find_in(path: &std::path::Path, mut conn: Connection, health: Health, keep: Keep) -> Result<Found, String> {
+    if let Health::Unknown(e) = &health {
+        eprintln!("could not check the progress database: {e}");
+    }
+    if matches!(health, Health::Damaged) || version(&conn).is_ok_and(nonsense) {
+        close_untouched(conn);
+        return Ok(Found::Damaged);
+    }
+    let has_tables = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |r| r.get::<_, bool>(0))
+        .map_err(|e| cannot_open(path, &e))?;
+    if !has_tables {
+        return Ok(Found::Nothing);
+    }
+    match upgrade(&mut conn, keep).and_then(|()| can_write(&conn).map_err(|e| cannot_open(path, &e))) {
+        Ok(()) => Ok(Found::Progress(conn)),
         Err(e) => {
-            drop(conn);
+            close_untouched(conn);
             if damaged(path) {
-                set_aside(path)
+                Ok(Found::Damaged)
             } else {
                 Err(e)
             }
         }
     }
+}
+
+/// Closes a database without the tidying up that SQLite does then: writing
+/// what is in its log into a file that is damaged.
+fn close_untouched(conn: Connection) {
+    let _ = conn.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true);
 }
 
 /// Writes a copy of the progress and says where it is.
@@ -274,36 +322,17 @@ pub type Keep<'a> = &'a dyn Fn(&Connection) -> Result<std::path::PathBuf, String
 /// can't open it afterwards, so a copy of it as it was is written first, and
 /// without one the schema stays as it is.
 fn upgrade(conn: &mut Connection, keep: Keep) -> Result<(), String> {
-    let has_tables = conn
-        .query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table')", [], |r| r.get::<_, bool>(0))
-        .map_err(|e| e.to_string())?;
-    // a file made just now has nothing to keep, nor one that isn't changed
-    if !has_tables || schema_version(conn)? >= SCHEMA_VERSION {
-        return migrate(conn);
+    // one that isn't changed has nothing to keep
+    if schema_version(conn)? >= SCHEMA_VERSION {
+        return Ok(migrate(conn)?);
     }
     let copy = keep(conn)?;
     migrate(conn).inspect_err(|_| {
         // Nothing was changed, so this is no copy from before a change. Kept,
         // there would be one more for every time Tilde is started.
         let _ = std::fs::remove_file(&copy);
-    })
-}
-
-/// Renames the database (and its WAL files) out of the way and starts a new
-/// one. No connection to it may be open.
-fn set_aside(path: &std::path::Path) -> Result<(Connection, Option<std::path::PathBuf>), String> {
-    let stamp = jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S").to_string();
-    let with = |p: &std::path::Path, suffix: &str| {
-        let mut s = p.as_os_str().to_owned();
-        s.push(suffix);
-        std::path::PathBuf::from(s)
-    };
-    let aside = with(path, &format!(".damaged-{stamp}"));
-    std::fs::rename(path, &aside).map_err(|e| e.to_string())?;
-    for ext in ["-wal", "-shm"] {
-        let _ = std::fs::rename(with(path, ext), with(&aside, ext));
-    }
-    Ok((open(path)?, Some(aside)))
+    })?;
+    Ok(())
 }
 
 fn damaged(path: &std::path::Path) -> bool {
@@ -312,30 +341,93 @@ fn damaged(path: &std::path::Path) -> bool {
         .unwrap_or_else(|e| is_damage(&e))
 }
 
-pub fn schema_version(conn: &Connection) -> Result<i64, String> {
+pub fn version(conn: &Connection) -> rusqlite::Result<i64> {
     conn.query_row("PRAGMA user_version", [], |r| r.get(0))
-        .map_err(|e| e.to_string())
+}
+
+pub fn schema_version(conn: &Connection) -> Result<i64, String> {
+    version(conn).map_err(|e| e.to_string())
+}
+
+/// A schema version that no Tilde writes, older or newer: the page it is on
+/// was overwritten with something else.
+fn nonsense(version: i64) -> bool {
+    !(0..10_000).contains(&version)
+}
+
+#[derive(Debug)]
+pub enum NotMigrated {
+    /// A newer Tilde made it. The version it says.
+    Newer(i64),
+    Failed(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for NotMigrated {
+    fn from(e: rusqlite::Error) -> NotMigrated {
+        NotMigrated::Failed(e)
+    }
+}
+
+impl From<NotMigrated> for String {
+    fn from(why: NotMigrated) -> String {
+        match why {
+            NotMigrated::Newer(version) => format!(
+                "Este progreso lo guardó una versión más nueva de Tilde (esquema {version}; esta versión conoce hasta el {SCHEMA_VERSION}). Actualiza Tilde para abrirlo."
+            ),
+            NotMigrated::Failed(e) => user_error(&e),
+        }
+    }
 }
 
 /// Brings the schema up to date in one transaction, so a failed step leaves the
 /// database as it was.
-pub fn migrate(conn: &mut Connection) -> Result<(), String> {
-    let version = schema_version(conn)?;
+pub fn migrate(conn: &mut Connection) -> Result<(), NotMigrated> {
+    let version = version(conn)?;
     if version > SCHEMA_VERSION {
-        return Err(format!(
-            "Este progreso lo guardó una versión más nueva de Tilde (esquema {version}; esta versión conoce hasta el {SCHEMA_VERSION}). Actualiza Tilde para abrirlo."
-        ));
+        return Err(NotMigrated::Newer(version));
     }
     if version == SCHEMA_VERSION {
         return Ok(());
     }
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    for step in &MIGRATIONS[version as usize..] {
-        tx.execute_batch(step).map_err(|e| e.to_string())?;
+    let tx = conn.transaction()?;
+    for step in &MIGRATIONS[version.max(0) as usize..] {
+        tx.execute_batch(step)?;
     }
-    tx.pragma_update(None, "user_version", SCHEMA_VERSION)
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    Ok(tx.commit()?)
+}
+
+/// Everything a database is made of, as its kind and its name: "table",
+/// "index", "trigger", "view".
+pub fn parts(conn: &Connection) -> rusqlite::Result<Vec<(String, String)>> {
+    conn.prepare("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY rowid")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+}
+
+/// The first table, column or index that a database of this version has and
+/// this one hasn't. What it has more of does no harm.
+pub fn missing(conn: &Connection) -> rusqlite::Result<Option<String>> {
+    let whole = Connection::open_in_memory()?;
+    for step in MIGRATIONS {
+        whole.execute_batch(step)?;
+    }
+    let columns = |conn: &Connection, table: &str| -> rusqlite::Result<Vec<String>> {
+        conn.prepare("SELECT name FROM pragma_table_info(?1)")?.query_map([table], |r| r.get(0))?.collect()
+    };
+    let has = parts(conn)?;
+    for part in parts(&whole)? {
+        if !has.contains(&part) {
+            return Ok(Some(part.1));
+        }
+        if part.0 == "table" {
+            let there = columns(conn, &part.1)?;
+            if let Some(column) = columns(&whole, &part.1)?.into_iter().find(|column| !there.contains(column)) {
+                return Ok(Some(format!("{}.{column}", part.1)));
+            }
+        }
+    }
+    Ok(None)
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {
@@ -583,17 +675,56 @@ mod tests {
     }
 
     #[test]
-    fn a_damaged_database_is_set_aside_and_a_fresh_one_started() {
-        let path = temp_db("damaged");
+    fn what_is_there_is_told_apart() {
+        let path = temp_db("garbage");
+        assert!(matches!(find(&path, &no_copy), Ok(Found::Nothing)), "there is no file");
+        assert!(!path.exists(), "looking made one");
+        std::fs::write(&path, b"").unwrap();
+        assert!(matches!(find(&path, &no_copy), Ok(Found::Nothing)), "an empty one");
+        drop(connect(&path).unwrap());
+        assert!(matches!(find(&path, &no_copy), Ok(Found::Nothing)), "a database with nothing in it");
+
         std::fs::write(&path, b"garbage where progress used to be").unwrap();
-        let (conn, aside) = open_or_set_aside(&path, &no_copy).unwrap();
-        let aside = aside.expect("the damaged file was set aside");
-        assert_eq!(std::fs::read(&aside).unwrap(), b"garbage where progress used to be");
-        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
+        assert!(matches!(find(&path, &no_copy), Ok(Found::Damaged)));
+        assert_eq!(std::fs::read(&path).unwrap(), b"garbage where progress used to be");
 
         let healthy = temp_db("healthy");
         drop(open(&healthy).unwrap());
-        assert!(open_or_set_aside(&healthy, &no_copy).unwrap().1.is_none());
+        assert!(matches!(find(&healthy, &no_copy), Ok(Found::Progress(_))));
+    }
+
+    #[test]
+    fn a_version_no_tilde_has_is_damage() {
+        for version in [-1, 1_094_795_585] {
+            let path = temp_db("nonsense");
+            open(&path).unwrap().pragma_update(None, "user_version", version).unwrap();
+            assert!(matches!(find(&path, &no_copy), Ok(Found::Damaged)), "{version}");
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn progress_that_cannot_be_written_is_told_at_the_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = temp_db("read_only");
+        drop(open(&path).unwrap());
+        let mode = |file: u32, dir: u32| {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(file)).unwrap();
+            std::fs::set_permissions(path.parent().unwrap(), std::fs::Permissions::from_mode(dir)).unwrap();
+        };
+        mode(0o444, 0o555);
+        // the administrator may write it all the same, and then there is
+        // nothing to see here
+        let refused = std::fs::OpenOptions::new().write(true).open(&path).is_err();
+        let found = find(&path, &no_copy);
+        mode(0o644, 0o755);
+        if refused {
+            let err = found.expect_err("nothing could have been saved");
+            assert!(err.contains("permiso") && err.contains("tilde_user.db"), "{err}");
+        }
+        // whoever runs the test, this is what SQLite says
+        let e = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_READONLY), None);
+        assert!(cannot_open(&path, &e).contains("permiso"));
     }
 
     #[test]
@@ -605,7 +736,7 @@ mod tests {
         }
         let err = open(&path).expect_err("newer schema must be refused");
         assert!(err.contains("más nueva"), "{err}");
-        let err = open_or_set_aside(&path, &no_copy).expect_err("not damaged, just newer");
+        let err = find(&path, &no_copy).expect_err("not damaged, just newer");
         assert!(err.contains("más nueva"), "{err}");
         let conn = Connection::open(&path).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION + 1);
@@ -625,35 +756,31 @@ mod tests {
         path
     }
 
-    fn assert_set_aside_untouched(path: &std::path::Path) {
+    fn assert_found_damaged_and_untouched(path: &std::path::Path) {
         let damaged_bytes = std::fs::read(path).unwrap();
-        let (conn, aside) = open_or_set_aside(path, &no_copy).unwrap();
-        let aside = aside.expect("the damaged file was set aside");
-        assert_eq!(std::fs::read(&aside).unwrap(), damaged_bytes, "the file set aside was changed");
-        assert_eq!(schema_version(&conn).unwrap(), SCHEMA_VERSION);
-        let cards: i64 = conn.query_row("SELECT COUNT(*) FROM cards", [], |r| r.get(0)).unwrap();
-        assert_eq!(cards, 0);
+        assert!(matches!(find(path, &no_copy), Ok(Found::Damaged)));
+        assert_eq!(std::fs::read(path).unwrap(), damaged_bytes, "the damaged file was changed");
     }
 
     #[test]
-    fn a_partly_damaged_database_is_set_aside_at_startup() {
+    fn a_partly_damaged_database_is_found_at_startup() {
         let path = damaged_db("bad_table", "cards");
         // what the old startup did, and all it did, still works on this file
         assert!(Connection::open(&path).unwrap().execute_batch("PRAGMA journal_mode=WAL").is_ok());
-        assert_set_aside_untouched(&path);
+        assert_found_damaged_and_untouched(&path);
     }
 
     #[test]
-    fn a_damaged_index_page_alone_sets_the_database_aside() {
-        assert_set_aside_untouched(&damaged_db("bad_index", "idx_cards_due"));
+    fn a_damaged_index_page_alone_is_enough() {
+        assert_found_damaged_and_untouched(&damaged_db("bad_index", "idx_cards_due"));
     }
 
     #[test]
-    fn damaged_progress_from_a_newer_app_is_set_aside_like_any_other() {
+    fn damaged_progress_from_a_newer_app_is_damaged_like_any_other() {
         let path = damaged_db("bad_newer", "reviews");
         Connection::open(&path).unwrap().pragma_update(None, "user_version", SCHEMA_VERSION + 1).unwrap();
         // nothing is lost by the rename, and nothing could be read from it here anyway
-        assert!(open_or_set_aside(&path, &no_copy).unwrap().1.is_some());
+        assert!(matches!(find(&path, &no_copy), Ok(Found::Damaged)));
     }
 
     #[test]
@@ -670,7 +797,7 @@ mod tests {
     }
 
     #[test]
-    fn progress_is_not_set_aside_when_the_check_could_not_run() {
+    fn progress_is_not_damaged_when_the_check_could_not_run() {
         let path = temp_db("unchecked");
         {
             let conn = open(&path).unwrap();
@@ -679,22 +806,17 @@ mod tests {
         // The file was busy, or the disk wouldn't read: `check` says so (the
         // test above), and startup must take that for what it is, no proof.
         let unknown = Health::Unknown("database is locked".into());
-        let (conn, aside) = open_checked(&path, connect(&path).unwrap(), unknown, &no_copy).unwrap();
-        assert_eq!(aside, None, "progress was set aside without proof of damage");
+        let Ok(Found::Progress(conn)) = find_in(&path, connect(&path).unwrap(), unknown, &no_copy) else {
+            panic!("progress was given up without proof of damage");
+        };
         let cards: i64 = conn.query_row("SELECT COUNT(*) FROM cards", [], |r| r.get(0)).unwrap();
         assert_eq!(cards, 1);
-        let beside: Vec<String> = std::fs::read_dir(path.parent().unwrap())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.contains(".damaged-"))
-            .collect();
-        assert!(beside.is_empty(), "{beside:?}");
 
-        // even when what comes next fails too: still no proof, so still no rename
+        // even when what comes next fails too: still no proof
         drop(conn);
         Connection::open(&path).unwrap().pragma_update(None, "user_version", SCHEMA_VERSION + 1).unwrap();
         let unknown = Health::Unknown("disk I/O error".into());
-        let err = open_checked(&path, connect(&path).unwrap(), unknown, &no_copy).expect_err("a newer schema");
+        let err = find_in(&path, connect(&path).unwrap(), unknown, &no_copy).expect_err("a newer schema");
         assert!(err.contains("más nueva"), "{err}");
         assert!(path.exists());
     }

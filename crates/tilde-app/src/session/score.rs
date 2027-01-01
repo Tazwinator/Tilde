@@ -154,7 +154,7 @@ pub fn session_summary(
     session: &Session,
     level_up: Option<LevelInfo>,
     new_badges: Vec<Badge>,
-) -> SessionSummary {
+) -> rusqlite::Result<SessionSummary> {
     // the same whole seconds the session's `events` row holds, so this and
     // Home's total count the same time
     let minutes = (session.active_ms / 1000) as f64 / 60.0;
@@ -164,11 +164,10 @@ pub fn session_summary(
         0.0
     };
     let mut badges = new_badges;
-    // no transaction here: a badge that can't be written just isn't earned yet
-    if session.total_graded >= 5 && (accuracy - 1.0).abs() < f32::EPSILON && award_badge(user, "perfect-session").unwrap_or(false) {
+    if session.total_graded >= 5 && (accuracy - 1.0).abs() < f32::EPSILON && award_badge(user, "perfect-session")? {
         badges.push(find_badge("perfect-session"));
     }
-    SessionSummary {
+    Ok(SessionSummary {
         xp: session.xp,
         rounds: session.total_graded,
         correct: session.correct,
@@ -183,5 +182,5 @@ pub fn session_summary(
         lesson: None,
         stuck: Vec::new(),
         situations: Vec::new(),
-    }
+    })
 }

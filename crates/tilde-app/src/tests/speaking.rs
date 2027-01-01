@@ -117,7 +117,7 @@ fn a_sentence_said_earns_xp_and_no_mark() {
             assert_eq!((feedback.xp_gained, feedback.combo, feedback.correct_answer), (10, 0, None));
         }
         // the page sends no round that was skipped, and one can't be said twice
-        assert_eq!(answer(app, &start, 2, true).xp_gained, 0);
+        answer(app, &start, 2, true);
         let summary = session_finish(app.state(), start.session_id);
         assert_eq!((summary.spoken, summary.xp), (3, 30));
         assert_eq!((summary.rounds, summary.correct, summary.best_combo), (0, 0, 0));

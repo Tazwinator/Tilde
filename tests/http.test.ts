@@ -10,6 +10,8 @@ let server;
 /** what the server does with the next request */
 let answer;
 let asked;
+/** the name each request came under */
+const names = [];
 
 before(async () => {
   server = createServer((req, res) => {
@@ -17,6 +19,7 @@ before(async () => {
     req.on("data", (d) => (body += d));
     req.on("end", () => {
       asked = { method: req.method, url: req.url, type: req.headers["content-type"], body };
+      names.push(req.headers["idempotency-key"]);
       answer(res);
     });
   });
@@ -73,4 +76,48 @@ test("an answer that can't be read is a failure, never null", async () => {
   // and no connection
   answer = (res) => res.destroy();
   await assert.rejects(httpInvoke("session_start"), unreachable);
+});
+
+test("a command that gives no answer in time fails, and says which", async () => {
+  answer = () => {};
+  await assert.rejects(httpInvoke("session_finish", { sessionId: 1 }, 50), message("Tilde no ha respondido (session_finish)."));
+  // also when it stops halfway
+  answer = (res) => res.writeHead(200, { "Content-Type": "application/json" }).write('{"xp":');
+  await assert.rejects(httpInvoke("session_finish", { sessionId: 1 }, 50), message("Tilde no ha respondido (session_finish)."));
+});
+
+test("what got no answer is asked again under the same name, and only that", async () => {
+  const story = { id: "el-perro", correct: 3, durationMs: 1000 };
+  const lost = [
+    (res) => res.destroy(),
+    () => {},
+    says(200, "<html>Log in</html>"),
+    says(502, "<html>Bad Gateway</html>"),
+    says(504, '{"error":"timeout"}'),
+  ];
+  names.length = 0;
+  for (answer of lost) await assert.rejects(httpInvoke("story_finish", story, 50));
+  // another command, or the same with something else in it, is another question
+  answer = says(200, "null");
+  await httpInvoke("story_get", story);
+  await httpInvoke("story_finish", { ...story, correct: 2 });
+  await httpInvoke("story_finish", story);
+  const [first, ...rest] = names;
+  assert.match(first, /^[0-9a-f]{32}$/);
+  assert.deepEqual(rest.slice(0, 4), Array(4).fill(first));
+  assert.equal(new Set(rest.slice(4, 6)).has(first), false);
+  assert.equal(rest[6], first);
+  // it has been answered: the next time it is the player reading it once more
+  await httpInvoke("story_finish", story);
+  assert.notEqual(names.at(-1), first);
+});
+
+test("a no is an answer, and two at the same time are two", async () => {
+  names.length = 0;
+  answer = says(422, '"No existe esa historia."');
+  await assert.rejects(httpInvoke("story_finish", { id: "x" }));
+  await assert.rejects(httpInvoke("story_finish", { id: "x" }));
+  answer = says(200, "null");
+  await Promise.all([httpInvoke("session_start", {}), httpInvoke("session_start", {})]);
+  assert.equal(new Set(names).size, 4);
 });
