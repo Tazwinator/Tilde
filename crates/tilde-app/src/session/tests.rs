@@ -1063,13 +1063,13 @@ fn multiple_choice_fades_as_a_word_sticks() {
     let speaking = voice(&dir.0);
     let deck = content.new_candidates(80, &HashSet::new());
     // how many in a hundred of the games about words that have stuck this
-    // well have their answer among others, in some deep sessions
-    let picked = |stability: f64| {
+    // well have their answer among others, in so many deep sessions
+    let picked = |stability: f64, sessions: usize| {
         for w in &deck {
             give_card(&user, w.word_id, stability);
         }
         let (mut games, mut picks) = (0, 0);
-        for _ in 0..12 {
+        for _ in 0..sessions {
             let g = generate(SessionKind::Deep, false, &content, &user, &speaking, "en");
             let new: HashSet<i64> = g.rounds.iter().filter_map(|r| if let Round::NewWord { word, .. } = r { Some(word.word_id) } else { None }).collect();
             for round in &g.rounds {
@@ -1088,8 +1088,10 @@ fn multiple_choice_fades_as_a_word_sticks() {
         assert!(games > 50, "{games} games");
         100 * picks / games
     };
-    assert_eq!(picked(2.3), 100);
-    let (stuck, known) = (picked(5.0), picked(30.0));
+    assert_eq!(picked(2.3, 12), 100);
+    // Which games come is luck: in 12 sessions 24 in a hundred can be 31, and
+    // one run in eleven failed. In 96 it is between 22 and 27.
+    let (stuck, known) = (picked(5.0, 96), picked(30.0, 96));
     assert!((25..=55).contains(&stuck), "{stuck} in a hundred for words that have stuck");
     assert!((3..=28).contains(&known), "{known} in a hundred for words that are known");
 }
