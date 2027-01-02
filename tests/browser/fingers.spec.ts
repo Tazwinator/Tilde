@@ -1,5 +1,6 @@
 import { atRest, deal, flaws, player } from "./player.ts";
 import type { Round, Story } from "../../src/lib/contract.ts";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test.ts";
 
 // What only somebody with a phone or a tablet runs into: a keyboard that
@@ -182,10 +183,11 @@ test.describe("when something fails", () => {
 test.describe("on a phone held sideways", () => {
   test.use(SIDEWAYS);
 
-  test("after a miss in the side screen the right answer and the way on are in sight", async ({ page, grown }) => {
-    const { rounds } = await deal(page, grown, ["choice", "listen"]);
-    await page.goto(`${grown.url}/sidecar`);
-    for (const round of rounds as Extract<Round, { type: "choice" | "listen" }>[]) {
+  type Asked = Extract<Round, { type: "choice" | "listen" }>;
+
+  /** Misses each of these in the side screen. */
+  async function missAll(page: Page, rounds: Asked[]) {
+    for (const round of rounds) {
       const option = (i: number) => page.getByRole("button", { name: round.options[i], exact: true });
       await option((round.answerIndex + 1) % round.options.length).tap();
       const on = page.getByRole("button", { name: /^seguir/ });
@@ -194,6 +196,23 @@ test.describe("on a phone held sideways", () => {
       await on.tap();
       await expect(on).toHaveCount(0);
     }
+  }
+
+  test("after a miss in the side screen the right answer and the way on are in sight", async ({ page, grown }) => {
+    const { rounds } = await deal(page, grown, ["choice", "listen"]);
+    await page.goto(`${grown.url}/sidecar`);
+    await missAll(page, rounds as Asked[]);
+  });
+
+  test("they are with a long question and long answers too", async ({ page, grown }) => {
+    const rounds = (await deal(page, grown, ["choice", "listen"])).rounds as Asked[];
+    for (const round of rounds) {
+      if (round.type === "choice") round.prompt = "echar de menos a alguien que se ha ido lejos";
+      else round.es = "No me gusta que me digas lo que tengo que hacer.";
+      round.options = ["first", "second", "third", "last"].map((n) => `the ${n} of them, which says more than fits on one line`);
+    }
+    await page.goto(`${grown.url}/sidecar`);
+    await missAll(page, rounds);
   });
 
   test("a story's word stays in sight above its panel", async ({ page, grown }) => {
