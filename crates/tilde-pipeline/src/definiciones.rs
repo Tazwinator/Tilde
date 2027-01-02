@@ -187,20 +187,28 @@ pub fn curated(text: &str) -> HashMap<String, Option<String>> {
 /// Spanish definitions for `wanted` (lemma → part of speech, as in the
 /// English Wiktionary data). A word in `curated` gets what the file says,
 /// exactly as written, whether or not Wikcionario has an entry for it; the
-/// others are read from the es.wiktionary extract.
+/// others are read from the es.wiktionary extract. And what that has for
+/// English translations of each.
 pub fn spanish_definitions(
     reader: impl BufRead,
     wanted: &HashMap<String, String>,
     curated: &HashMap<String, Option<String>>,
     says: Says,
-) -> HashMap<String, Definition> {
+) -> (HashMap<String, Definition>, HashMap<String, Vec<String>>) {
     let mut entries: HashMap<String, Vec<Entry>> = HashMap::new();
+    let mut translations: HashMap<String, Vec<String>> = HashMap::new();
     for line in reader.lines() {
         let line = line.expect("read es.wiktionary dump");
         let Ok(e) = serde_json::from_str::<Entry>(&line) else {
             continue;
         };
-        if e.lang_code == "es" && wanted.contains_key(&e.word) && !curated.contains_key(&e.word) {
+        if e.lang_code != "es" || !wanted.contains_key(&e.word) {
+            continue;
+        }
+        let english = e.translations.iter().filter(|t| t.lang_code == "en");
+        let english = english.filter_map(|t| t.word.clone());
+        (translations.entry(e.word.clone()).or_default()).extend(english);
+        if !curated.contains_key(&e.word) {
             entries.entry(e.word.clone()).or_default().push(e);
         }
     }
@@ -220,7 +228,7 @@ pub fn spanish_definitions(
             found.insert(lemma.clone(), Definition { text, sure });
         }
     }
-    found
+    (found, translations)
 }
 
 /// A usable sense among `entries` whose part of speech fits `pos`: one that is
@@ -518,6 +526,7 @@ mod tests {
         curated: &HashMap<String, Option<String>>,
     ) -> HashMap<String, String> {
         spanish_definitions(dump.as_bytes(), &wanted(words), curated, &|_, _| None)
+            .0
             .into_iter()
             .map(|(word, def)| (word, def.text))
             .collect()
@@ -532,6 +541,17 @@ mod tests {
             defs(dump, &[("y", "conj")])["y"],
             "Conjunción copulativa que une palabras"
         );
+    }
+
+    #[test]
+    fn the_translations_into_english_are_kept_whoever_wrote_the_definition() {
+        let dump = r#"{"word":"sol","lang_code":"es","pos":"noun","senses":[],"translations":[{"lang_code":"en","word":"sun"},{"lang_code":"fr","word":"soleil"}]}
+{"word":"sol","lang_code":"es","pos":"noun","senses":[],"translations":[{"lang_code":"en","word":"sunshine"},{"lang_code":"en"}]}
+{"word":"sol","lang_code":"it","pos":"noun","senses":[],"translations":[{"lang_code":"en","word":"G"}]}"#;
+        let ours = HashMap::from([("sol".to_string(), None)]);
+        let wanted = wanted(&[("sol", "noun")]);
+        let (_, english) = spanish_definitions(dump.as_bytes(), &wanted, &ours, &|_, _| None);
+        assert_eq!(english["sol"], ["sun", "sunshine"]);
     }
 
     #[test]
@@ -756,7 +776,7 @@ mod tests {
             .replace('\n', "");
         let text = |says: Says| {
             let wanted = wanted(&[("pila", "noun")]);
-            let found = spanish_definitions(dump.as_bytes(), &wanted, &HashMap::new(), says);
+            let (found, _) = spanish_definitions(dump.as_bytes(), &wanted, &HashMap::new(), says);
             let Definition { text, sure } = found["pila"].clone();
             (text, sure)
         };

@@ -143,11 +143,12 @@ pub fn read_words(path: &Path) -> rusqlite::Result<Vec<crate::ids::Listed>> {
     rows.collect()
 }
 
-/// How many sentences an existing content database has.
-pub fn count_sentences(path: &Path) -> rusqlite::Result<usize> {
+/// The sentences of an existing content database: Spanish and English.
+pub fn read_sentences(path: &Path) -> rusqlite::Result<Vec<(String, String)>> {
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    conn.query_row("SELECT COUNT(*) FROM sentences", [], |r| r.get::<_, i64>(0))
-        .map(|n| n as usize)
+    let mut query = conn.prepare("SELECT es, COALESCE(en, '') FROM sentences")?;
+    let rows = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
 }
 
 /// What the source doesn't say is NULL.
@@ -295,17 +296,8 @@ mod tests {
             lemma: word.to_string(),
             pos: "noun".to_string(),
             gloss: "gloss".to_string(),
-            passed_over: None,
-            gloss_es: None,
-            gender: None,
-            article: None,
-            ipa: None,
-            synonyms: Vec::new(),
-            region: None,
-            register: None,
             forms: vec![(word.to_string(), String::new())],
-            conjugations: Vec::new(),
-            voseo: Vec::new(),
+            ..Default::default()
         }
     }
 

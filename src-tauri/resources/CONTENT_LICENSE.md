@@ -15,6 +15,8 @@ The app's code is MIT-licensed separately (see `LICENSE` at the repo root).
 The glosses and definitions were shortened. Close to half of the glosses, and
 many of the Spanish definitions, were written or reworded for Tilde
 (`crates/tilde-pipeline/curation/`); these are shared under CC BY-SA 4.0 too.
+So is the English of some two hundred sentences, which then name only who wrote
+the Spanish.
 The exact source files used are kept on the release page that
 `source_release` in the database's `meta` table names, and recorded there by
 SHA-256. The app shows this attribution

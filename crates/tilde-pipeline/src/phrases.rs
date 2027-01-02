@@ -327,17 +327,8 @@ mod tests {
             lemma: word.to_string(),
             pos: pos.to_string(),
             gloss: gloss.to_string(),
-            passed_over: None,
-            gloss_es: None,
-            gender: None,
-            article: None,
-            ipa: None,
-            synonyms: Vec::new(),
-            region: None,
-            register: None,
             forms: all,
-            conjugations: Vec::new(),
-            voseo: Vec::new(),
+            ..Default::default()
         }
     }
 

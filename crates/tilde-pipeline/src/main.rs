@@ -9,6 +9,10 @@
 //! `--check` only says whether the sites have anything newer. `--refresh`
 //! downloads what they have today, some 3.5 GB, saves and pins new copies, and
 //! builds from those.
+//! `--unread DIR`, for a trial build, lets in what nobody has read yet and
+//! writes it to DIR; `--read DIR` takes in what readers made of it. Any other
+//! build leaves sentences that nobody read out, and stops at a word, a phrase
+//! or a synonym that nobody read: see `read`.
 //! `--credits` also writes how often each lemma's forms occur, as the films and
 //! YouTube have it together (lemma<TAB>per million words, most frequent first; see
 //! `frequency::blend`), to judge curation by.
@@ -20,6 +24,7 @@
 //! another id.
 
 mod audit;
+mod backing;
 mod curation;
 mod db;
 mod definiciones;
@@ -29,6 +34,7 @@ mod ids;
 mod lexicon;
 mod phrases;
 mod quoted;
+mod read;
 mod say;
 mod sentences;
 mod sources;
@@ -62,6 +68,9 @@ Builds src-tauri/resources/content.db and records the ids of new words in
 curation/word_ids.tsv.
 
   --out PATH       a trial build: write the database to PATH, and nothing else
+  --unread DIR     with --out: let in what nobody has read yet, and write all of
+                   it to DIR, to be read (docs/WORD_CHECK.md)
+  --read DIR       take in what was read in DIR, and build nothing
   --data-dir DIR   where the saved copies of the sources are (default: data/)
   --credits PATH   also write how often each word occurs
   --check          only say whether the sites have anything newer
@@ -75,6 +84,10 @@ struct Args {
     /// Building somewhere other than the real database.
     trial: bool,
     credits: Option<PathBuf>,
+    /// Where to write what nobody has read.
+    unread: Option<PathBuf>,
+    /// Where readers have written what they make of it.
+    read: Option<PathBuf>,
     check: bool,
     refresh: bool,
     help: bool,
@@ -89,6 +102,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         data: root.join("data"),
         trial: false,
         credits: None,
+        unread: None,
+        read: None,
         check: false,
         refresh: false,
         help: false,
@@ -106,11 +121,16 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--data-dir" => parsed.data = path()?,
             "--credits" => parsed.credits = Some(path()?),
+            "--unread" => parsed.unread = Some(path()?),
+            "--read" => parsed.read = Some(path()?),
             "--check" => parsed.check = true,
             "--refresh" => parsed.refresh = true,
             "--help" | "-h" => parsed.help = true,
             _ => return Err(format!("unknown argument {arg:?}")),
         }
+    }
+    if parsed.unread.is_some() && !parsed.trial {
+        return Err("--unread is for a trial build: it needs --out too".into());
     }
     Ok(parsed)
 }
@@ -157,6 +177,11 @@ fn main() {
     if args.check {
         return or_exit(sources::check(&or_exit(sources::Pins::load(&pins_path))));
     }
+    let curation = Path::new(env!("CARGO_MANIFEST_DIR")).join("curation");
+    if let Some(dir) = &args.read {
+        return or_exit(read::record(dir, &curation));
+    }
+    let ledger = or_exit(read::Ledger::load(&curation));
     for folder in [Some(args.data.as_path()), args.out.parent()] {
         let Some(folder) = folder else { continue };
         or_exit(written(folder, std::fs::create_dir_all(folder)));
@@ -181,7 +206,7 @@ fn main() {
     );
     or_exit(registry.keeps_ids_of(&before));
     let had_sentences = or_exit(
-        db::count_sentences(&published).map_err(|e| format!("read {}: {e}", published.display())),
+        db::read_sentences(&published).map_err(|e| format!("read {}: {e}", published.display())),
     );
 
     // hand-written glosses for words whose Wiktionary glosses read badly
@@ -254,12 +279,13 @@ fn main() {
         "pairs of sentences from Tatoeba",
         tatoeba.len(),
     ));
+    let evidence = evidence::Evidence::new(&tatoeba, &english);
     let mut details = lexicon::details(
         or_exit(sources::read_gz(&wiktionary_path)),
         &shortlist,
         &index,
         &overrides,
-        &evidence::Evidence::new(&tatoeba, &english),
+        &evidence,
     );
     let mut words: Vec<lexicon::Lemma> = ranked
         .iter()
@@ -299,7 +325,7 @@ fn main() {
                 || (wordings.iter()).any(|w| english.supports(std::slice::from_ref(&said), w))
         })
     };
-    let definitions = definiciones::spanish_definitions(
+    let (definitions, translations) = definiciones::spanish_definitions(
         or_exit(sources::read_gz(&wikcionario_path)),
         &wanted,
         &curated,
@@ -316,6 +342,26 @@ fn main() {
         had_definitions,
         defined,
     ));
+    let (tally, unbacked) = or_exit(backing::check(
+        &words,
+        &overrides.keys().map(String::as_str).collect(),
+        &backing::Dictionaries {
+            english: &details.senses,
+            spanish: &translations,
+        },
+        &evidence,
+        &english,
+        include_str!("../curation/backing.tsv"),
+    ));
+    drop(evidence);
+    println!("  English meanings written by hand, and who else has them:");
+    for (who, n) in &tally {
+        println!("    {who}: {n}");
+    }
+    match &args.unread {
+        Some(dir) => or_exit(backing::to_look_up(dir, &unbacked)),
+        None => or_exit(backing::all_backed(&unbacked)),
+    }
     let verbs = words.iter().filter(|w| !w.conjugations.is_empty()).count();
     let latam: Vec<&str> = words
         .iter()
@@ -385,6 +431,10 @@ fn main() {
         })
         .collect();
     pairs.extend(tatoeba);
+    or_exit(read::translate(
+        &mut pairs,
+        curation::pairs(include_str!("../curation/english.tsv"), "english.tsv"),
+    ));
     let stale = sentences::not_found(&blocked, &pairs);
     let spanish = pairs.iter().map(|p| p.es.as_str());
     let idle = unfit.not_found(spanish.chain(details.phrases.iter().map(|p| p.text.as_str())));
@@ -422,7 +472,7 @@ fn main() {
     linker.read(&pairs);
     let linker = linker;
     let taken_out = sentences::take_unfit(&mut pairs, &blocked, unfit, &linker);
-    let (left_out, cost) = (&taken_out.pairs, &taken_out.cost);
+    let cost = &taken_out.cost;
     let mut flaws: Vec<_> = taken_out.flaws.iter().collect();
     flaws.sort_by_key(|(flaw, n)| (std::cmp::Reverse(**n), **flaw));
     println!("  pairs left out for a mistake:");
@@ -446,6 +496,16 @@ fn main() {
         p.adult = verdict == unfit::Verdict::Adult || p.adult && !unfit.is_plain(&p.text);
         !matches!(verdict, unfit::Verdict::Out(_))
     });
+    // and nothing that nobody has read, or that a reader found wrong
+    let fit = pairs.len();
+    let mut judged = read::take_unread(&mut pairs, &ledger, args.unread.is_some());
+    println!(
+        "  of {fit} pairs that are fit to show, readers found {} wrong, and nobody has read {}",
+        judged.wrong, judged.unread
+    );
+    let mut left_out = taken_out.pairs;
+    left_out.append(&mut judged.pairs);
+    let left_out = &left_out;
     let quoted = or_exit(quoted::numbers(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../tilde-app"),
     ));
@@ -462,6 +522,14 @@ fn main() {
              unfit or as wrong: {lost:?}. Quote others there, or take them off the lists in curation/."
         )));
     }
+    // those that were taken out on purpose are no loss
+    let found_wrong = |es: &str, en: &str| {
+        blocked.contains(&sentences::sentence_key(es))
+            || ledger.sentence(es, en) == read::Reading::Wrong
+    };
+    let had_sentences = (had_sentences.iter())
+        .filter(|(es, en)| !found_wrong(es, en))
+        .count();
     or_exit(audit::not_shrunk("sentences", had_sentences, picked.len()));
     // word → how many examples it has, how many of them show its meaning, and
     // the first, which is what the app shows. A sentence for the 18+ sessions
@@ -552,6 +620,17 @@ fn main() {
         &bad_phrases,
     );
     or_exit(phrases::none_missing(&details.phrases, &kept_phrases));
+    let cards = read::cards(&words, &word_ids, &kept_phrases, &synonyms);
+    match &args.unread {
+        Some(dir) => {
+            let examples = kept_phrases
+                .iter()
+                .map(|p| (&*p.example.es, &*p.example.en));
+            let shown = picked.iter().map(|p| (&*p.es, &*p.en)).chain(examples);
+            or_exit(read::to_read(dir, &ledger, shown, &cards));
+        }
+        None => or_exit(read::all_read(&ledger, &cards)),
+    }
     let of_noun = |test: fn(&lexicon::Lemma) -> bool| {
         words.iter().filter(|w| w.pos == "noun" && test(w)).count()
     };
@@ -695,6 +774,10 @@ mod tests {
         assert_eq!(trial.out, Path::new("/tmp/c.db"));
         assert_eq!(trial.data, Path::new("/tmp/d"));
         assert!(parse(&["--help"]).unwrap().help);
+        let trial = parse(&["--unread", "/tmp/u", "--out", "/tmp/c.db"]).unwrap();
+        assert_eq!(trial.unread, Some(PathBuf::from("/tmp/u")));
+        let read = parse(&["--read", "/tmp/u"]).unwrap().read;
+        assert_eq!(read, Some(PathBuf::from("/tmp/u")));
         // each of these once built over the real database
         for bad in [
             &["--output", "/tmp/c.db"][..],
@@ -703,6 +786,8 @@ mod tests {
             &["--out"],
             &["--out", "--refresh"],
             &["--credits", ""],
+            // what nobody has read is not for players
+            &["--unread", "/tmp/u"],
         ] {
             assert!(parse(bad).is_err(), "accepted {bad:?}");
         }
@@ -731,9 +816,55 @@ mod tests {
         );
     }
 
+    /// Nothing is pinned that nobody has read, as a trial build may have it
+    /// (`--unread`).
+    #[test]
+    fn everything_in_the_database_was_read() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let ledger = read::Ledger::load(&root.join("curation")).unwrap();
+        let path = root.join("../../src-tauri/resources/content.db");
+        let sentences = db::read_sentences(&path).unwrap();
+        let unread: Vec<_> = (sentences.iter())
+            .filter(|(es, en)| ledger.sentence(es, en) != read::Reading::Right)
+            .collect();
+        let some = &unread[..unread.len().min(20)];
+        assert!(unread.is_empty(), "{} sentences: {some:#?}", unread.len());
+
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let conn = rusqlite::Connection::open_with_flags(path, flags).unwrap();
+        // name, and what is said of it: see `read::cards`
+        let cards = |sql: &str| -> Vec<read::Card> {
+            let mut query = conn.prepare(sql).unwrap();
+            let columns = query.column_count();
+            let rows = query.query_map([], |r| {
+                let says: Result<Vec<String>, _> = (1..columns).map(|n| r.get(n)).collect();
+                Ok(read::Card {
+                    name: r.get(0)?,
+                    says: says?,
+                })
+            });
+            rows.unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        for sql in [
+            "SELECT lemma, IFNULL(article, '-'), pos,
+                    IFNULL(NULLIF(TRIM(IFNULL(register, '') || ' ' || IFNULL(region, '')), ''), '-'),
+                    gloss_en, IFNULL(gloss_es, '-')
+             FROM words",
+            "SELECT es, IIF(register IS NULL, '-', '18+'), gloss_en, example_es, example_en
+             FROM phrases",
+            "SELECT a.lemma || ' = ' || b.lemma, meaning
+             FROM synonyms JOIN words a ON a.id = word_id JOIN words b ON b.id = synonym_id",
+        ] {
+            let cards = cards(sql);
+            assert!(cards.len() > 1000);
+            read::all_read(&ledger, &cards).unwrap();
+        }
+    }
+
     /// Holds the database itself against the lists: one built before a line
     /// was added to them, or by a pipeline that no longer heeds them, isn't
-    /// fit to be pinned. Only this test needs scripts/fetch-content-db.sh.
+    /// fit to be pinned. This test and the one above need
+    /// scripts/fetch-content-db.sh.
     #[test]
     fn the_database_keeps_to_the_lists_of_what_is_fit_to_show() {
         use unfit::Verdict;

@@ -53,7 +53,7 @@ mod tests {
         let app = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tilde-app");
         let found = numbers(&app).unwrap();
         // one of a situation, one of a gift, one of a lesson
-        for number in ["762940", "7891988", "576768"] {
+        for number in ["762940", "10263671", "576768"] {
             assert!(found.contains(number), "{number}");
         }
         assert!(numbers(&app.join("nowhere")).is_err());

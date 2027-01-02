@@ -15,9 +15,9 @@ Se dice a alguien que está comiendo, o que va a comer. En España también se d
 = cool
 Se dice de algo que te gusta mucho. Es muy de España.
 = You say it of something you like a lot. It is very much from Spain.
-? Los dragones son guay.
-= Dragons are cool.
-@ 7891988 Seael
+? Spiderman es guay. Las arañas no.
+= Spider-Man is cool. Spiders are NOT.
+@ 10263671 Seael
 
 ## ser todo oídos
 = to be all ears

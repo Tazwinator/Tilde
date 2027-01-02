@@ -59,7 +59,7 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    ```sh
    ./scripts/fetch-content-db.sh     # the version to compare with
    rm -rf data/upstream              # what the last refresh downloaded
-   cargo run --release -p tilde-pipeline -- --refresh --out /tmp/content.db
+   cargo run --release -p tilde-pipeline -- --refresh --out /tmp/content.db --unread /tmp/unread
    ```
 
    Later trial builds, after a change to a curation file, take a minute:
@@ -97,6 +97,10 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
    - **A word that went nowhere**, or a quoted sentence that is gone: the
      message says which, and where to put it.
    - **Hardly anything in a source**: it changed its layout, or came half.
+   - **"nobody has read these"** or **"no source for these meanings"**: what is
+     new or changed has to be read by two first. Add `--unread /tmp/unread` to
+     the trial build; [WORD_CHECK.md](WORD_CHECK.md) has the steps. New sentences
+     that nobody read don't stop a build: they are left out.
 
 4. **Play a few lessons with it**, in a profile of its own (`HOME`, as in
    [STATUS.md](STATUS.md#testing-the-real-app-without-a-screen)): a trial
@@ -134,4 +138,5 @@ What was considered and left out is in [STATUS.md](STATUS.md#decisions-and-the-r
 | 2026-11-11 | 2026-10-30 | not noted | Built `content-db-c49f992f8158` |
 | 2026-12-30 | 2026-10-30, unchanged | 2026-12-18 | Rebuilt with everything the sources have: YouTube word counts, Tatoeba as of 2026-12-26, genders, pronunciation, synonyms and phrases |
 | 2026-12-31 | not looked at | not looked at | Rebuilt from the same sources, with the rude words, sentences and set phrases marked for the 18+ sessions, and without the example sentences that are only horrific |
-| 2027-01-01 | 2026-10-30, unchanged | 2026-12-18, unchanged | Rebuilt from the same sources, which had nothing newer: the words, meanings, articles, definitions, phrases and example sentences that the review of December 2026 found wrong or missing |
+| 2027-01-01 | 2026-10-30, unchanged | 2026-12-18, unchanged | Rebuilt from the same sources, which had nothing newer: the words, meanings, articles, definitions, phrases and example sentences that the review of December 2026 found wrong or missing. Never published: the next one took its place |
+| 2027-01-02 | 2026-10-30, unchanged | 2026-12-18, unchanged | The same with everything in it read by two, and a source behind every meaning written by hand ([WORD_CHECK.md](WORD_CHECK.md)) |

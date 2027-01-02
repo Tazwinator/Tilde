@@ -26,7 +26,7 @@ const NOT_ASKED: &[&str] = &[
     "bebé", "capital", "coma", "cura", "disco", "editorial", "final", "frente", "génesis", "lente", "maratón", "modelo",
     "orden", "pendiente", "policía", "radio", "titular",
     // nobody needs to learn these
-    "actriz", "barón", "compadre", "conde", "dios", "duque", "hombre", "madame", "madre", "mami", "mamá", "marqués", "mujer",
+    "actriz", "barón", "compadre", "conde", "dios", "duque", "hombre", "madre", "mami", "mamá", "marqués", "mujer",
     "padre", "papi", "papá", "príncipe", "rey", "varón",
 ];
 

@@ -318,17 +318,9 @@ mod tests {
             lemma: word.into(),
             pos: pos.into(),
             gloss: gloss.into(),
-            passed_over: None,
             gloss_es: Some(definition.into()).filter(|d: &String| !d.is_empty()),
-            gender: None,
             article: (pos == "noun").then_some("el"),
-            ipa: None,
-            synonyms: Vec::new(),
-            region: None,
-            register: None,
-            forms: Vec::new(),
-            conjugations: Vec::new(),
-            voseo: Vec::new(),
+            ..Default::default()
         }
     }
 

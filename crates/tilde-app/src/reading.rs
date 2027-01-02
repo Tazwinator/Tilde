@@ -837,15 +837,23 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The dictionary's sentences that are only for adults, or those of them
-    /// that are examples of a word. Each comes with how much in it the player
-    /// doesn't understand: the least first, and the shorter.
-    pub fn rude_sentences(&self, of: Option<i64>) -> Vec<(Candidate, usize)> {
-        let rows: Vec<usize> = match of {
-            Some(word) => self.index.examples_of.get(&word).into_iter().flatten().flatten().map(|row| *row as usize).collect(),
-            None => (0..self.index.sentences.len()).filter(|row| self.index.sentences[*row].sentence_id >= 0).collect(),
-        };
-        let rude = rows.into_iter().filter(|row| self.index.whose[*row] == For::Adults);
+    /// The dictionary's sentences that are only for adults. Each comes with
+    /// how much in it the player doesn't understand: the least first, and the
+    /// shorter.
+    pub fn rude_sentences(&self) -> Vec<(Candidate, usize)> {
+        self.rude((0..self.index.sentences.len()).filter(|row| self.index.sentences[*row].sentence_id >= 0))
+    }
+
+    /// Those of them that are examples of a word, as above: first the ones
+    /// whose English shows what the word means, then the others.
+    pub fn rude_examples(&self, word: i64) -> [Vec<(Candidate, usize)>; 2] {
+        let none = [Vec::new(), Vec::new()];
+        let rows = self.index.examples_of.get(&word).unwrap_or(&none);
+        [0, 1].map(|n| self.rude(rows[n].iter().map(|row| *row as usize)))
+    }
+
+    fn rude(&self, rows: impl Iterator<Item = usize>) -> Vec<(Candidate, usize)> {
+        let rude = rows.filter(|row| self.index.whose[*row] == For::Adults);
         let mut found: Vec<_> = rude.map(|row| (self.index.sentences[row], usize::from(self.in_the_way[row]))).collect();
         found.sort_by_key(|(sentence, strange)| (*strange, sentence.words));
         found

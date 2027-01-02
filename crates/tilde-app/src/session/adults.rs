@@ -12,9 +12,10 @@ use super::phrases::{self, telling_words};
 use super::rounds::{choice_round, speak_round};
 use super::{by_length, longest_sentence, match_rounds, own, pick, shuffle, shuffle_in_place, GenCtx, Mix, Rounds};
 use crate::adults::{is_slur, note_on};
-use crate::content::ContentDb;
+use crate::content::{ContentDb, Example};
 use crate::deck;
 use crate::own::Mine;
+use crate::reading::Candidate;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use tilde_core::types::{Round, WordCard};
@@ -58,17 +59,32 @@ pub fn planned_reviews(due: usize) -> usize {
     due.min(REVIEWS + 1)
 }
 
-/// The sentence for the card of a word. One that the player can read if there
-/// is one, or else the one that they are nearest to reading: its English
-/// stands next to it, and most of these words are said by people who know more
-/// Spanish than the player does yet.
+/// How far a sentence is from what the card of a word says: whether it has the
+/// word in another form, and which of the meanings its English has. "Joder" is
+/// "damn!" on its card, so "me han jodido" is a poor example.
+fn off_the_card(word: &WordCard, example: &Example) -> (bool, usize) {
+    let english = example.en.as_deref().unwrap_or_default();
+    let mut meanings = word.gloss_en.as_deref().unwrap_or_default().split([';', ',']);
+    let meant = meanings.position(|meaning| crate::phrases::shows(meaning, false, english));
+    (example.form != word.lemma.to_lowercase(), meant.unwrap_or(usize::MAX))
+}
+
+/// The sentence for the card of a word: of those whose English shows its
+/// meaning, if there are any, the ones that are closest to what the card says.
+/// Of those, one that the player can read, or else the one that they are
+/// nearest to reading: its English stands next to it, and most of these words
+/// are said by people who know more Spanish than the player does yet.
 pub(super) fn example_for_card(ctx: &mut GenCtx, word_id: i64) -> (Option<String>, Option<String>) {
-    let mut found = ctx.reader.rude_sentences(Some(word_id));
+    let [shown, others] = ctx.reader.rude_examples(word_id);
+    let mut found = if shown.is_empty() { others } else { shown };
     if found.iter().any(|(s, _)| !ctx.used_sentences.contains(&s.sentence_id)) {
         found.retain(|(s, _)| !ctx.used_sentences.contains(&s.sentence_id));
     }
-    let Some((_, least)) = found.first().copied() else { return (None, None) };
-    let easiest = found.into_iter().filter(|(_, strange)| *strange == least).map(|(s, _)| s).collect();
+    let Some(word) = ctx.content.word(word_id) else { return (None, None) };
+    let off = |s: Candidate| ctx.content.example(word_id, s.sentence_id).map(|example| off_the_card(&word, &example));
+    let found: Vec<_> = found.into_iter().filter_map(|(s, strange)| Some(((off(s)?, strange), s))).collect();
+    let Some(best) = found.iter().map(|(how, _)| *how).min() else { return (None, None) };
+    let easiest = found.into_iter().filter(|(how, _)| *how == best).map(|(_, s)| s).collect();
     let best = by_length(easiest, longest_sentence(ctx.reader.met())).into_iter().next();
     let Some(example) = best.and_then(|s| ctx.content.example(word_id, s.sentence_id)) else { return (None, None) };
     ctx.used_sentences.insert(example.id);
@@ -159,7 +175,7 @@ struct Said {
 fn sentences(ctx: &mut GenCtx, first_id: i64) -> Rounds {
     let mut said: Vec<Said> = Vec::new();
     let mut near = 0;
-    for (sentence, strange) in ctx.reader.rude_sentences(None) {
+    for (sentence, strange) in ctx.reader.rude_sentences() {
         let Some((es, en)) = ctx.content.sentence(sentence.sentence_id).filter(|_| sentence.chars <= MOST_CHARS) else { continue };
         let telling = tells(&en);
         // one that says nothing but "Fuck off!" is like too many others

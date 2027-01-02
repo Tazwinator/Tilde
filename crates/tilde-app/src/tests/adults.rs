@@ -155,6 +155,43 @@ fn a_session_for_adults_teaches_three_and_asks_about_them_again() {
     assert!(new_words(&second).iter().all(|lemma| !taught.contains(&lemma.to_string())));
 }
 
+/// "joder" is "damn!" on its card, and somebody who knew better said that it
+/// was wrong there: the example next to it has to be of what the card says.
+#[test]
+fn the_example_on_a_card_means_what_the_card_says() {
+    let app = &mock_app_speaking(silent_voice);
+    let first = start(app, SessionKind::Adults);
+    let example = |lemma: &str| {
+        first.rounds.iter().find_map(|round| match round {
+            Round::NewWord { word, example_en, .. } if word.lemma == lemma => example_en.clone(),
+            _ => None,
+        })
+    };
+    let joder = example("joder").expect("it is among the first three");
+    assert!(joder.contains("Damn") || joder.contains("Fuck"), "{joder}");
+
+    let mut looked_at = 0;
+    for _ in 0..8 {
+        let session = start(app, SessionKind::Adults);
+        let mut met = Vec::new();
+        for round in &session.rounds {
+            let Round::NewWord { word, example_es: Some(example), .. } = round else { continue };
+            met.push(word.clone());
+            let content = app.state().content.lock().unwrap();
+            let mut shown = content.conn.prepare(
+                "SELECT s.es FROM sentences s JOIN sentence_links l ON l.sentence_id = s.id WHERE l.word_id = ?1 AND l.quality = 0",
+            ).unwrap();
+            let shown: Vec<String> = shown.query_map([word.word_id], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            // one of a single word is no example
+            let shown: Vec<&String> = shown.iter().filter(|es| es.trim().contains(' ')).collect();
+            looked_at += usize::from(!shown.is_empty());
+            assert!(shown.is_empty() || shown.contains(&example), "{} ({:?}): {example}", word.lemma, word.gloss_en);
+        }
+        has_met(app, &met);
+    }
+    assert!(looked_at >= 15, "only {looked_at}");
+}
+
 #[test]
 fn its_sentences_are_rude_and_are_not_graded() {
     let app = &mock_app_speaking(silent_voice);

@@ -925,6 +925,7 @@ pub struct Conjugation {
     pub form: String,
 }
 
+#[derive(Default)]
 pub struct Lemma {
     pub lemma: String,
     pub pos: String,
@@ -1029,6 +1030,9 @@ pub struct Details {
     /// (word, Spanish, English): the sentences Wiktionary's editors wrote to
     /// show a word in use. Not the quotations, which are other people's text.
     pub examples: Vec<(String, String, String)>,
+    /// Every sense that the dictionary has of the words in `overrides`, and of
+    /// what they are forms of: what a meaning written by hand is held against.
+    pub senses: HashMap<String, Vec<String>>,
 }
 
 /// Re-reads the dump and builds a `Lemma` for each of `wanted` that has a
@@ -1043,12 +1047,17 @@ pub fn details(
     let mut entries: HashMap<String, Vec<FullEntry>> = HashMap::new();
     let mut phrases: Vec<Phrase> = Vec::new();
     let mut examples: Vec<(String, String, String)> = Vec::new();
+    let mut said = Said::default();
     for line in reader.lines() {
         let line = line.expect("read wiktionary dump");
         let Ok(e) = serde_json::from_str::<FullEntry>(&line) else {
             continue;
         };
-        if e.lang_code != "es" || e.pos == "name" {
+        if e.lang_code != "es" {
+            continue;
+        }
+        said.read(&e, overrides);
+        if e.pos == "name" {
             continue;
         }
         collect_examples(&e, &mut examples);
@@ -1082,6 +1091,52 @@ pub fn details(
         lemmas,
         phrases,
         examples,
+        senses: said.of_all(overrides),
+    }
+}
+
+/// What the dictionary says each word means, whatever it says it about: old
+/// senses, slang and names too.
+#[derive(Default)]
+struct Said {
+    senses: HashMap<String, Vec<String>>,
+    /// A word written by hand → what it is a form of.
+    bases: HashMap<String, Vec<String>>,
+}
+
+impl Said {
+    fn read(&mut self, e: &FullEntry, by_hand: &HashMap<String, Override>) {
+        let word = headword(&e.word);
+        for raw in &e.senses {
+            let links = raw.form_of.iter().chain(&raw.alt_of);
+            let bases: Vec<&str> = links.map(|link| headword(&link.word)).collect();
+            if by_hand.contains_key(word) {
+                let known = self.bases.entry(word.to_string()).or_default();
+                known.extend(bases.iter().map(|base| base.to_string()));
+            }
+            if bases.is_empty() || by_hand.contains_key(word) {
+                let senses = self.senses.entry(word.to_string()).or_default();
+                senses.push(raw.glosses.join(" "));
+            }
+        }
+    }
+
+    fn of_all(&self, by_hand: &HashMap<String, Override>) -> HashMap<String, Vec<String>> {
+        let of = |word: &str| self.senses.get(word).into_iter().flatten().cloned();
+        by_hand
+            .keys()
+            .map(|word| {
+                // "cagarla" is cagar, and "suicidar" is taught as "suicidarse"
+                let bare = word.strip_suffix("la").or(word.strip_suffix("se"));
+                let other = format!("{word}se");
+                let mut all: Vec<String> = of(word).chain(of(&other)).collect();
+                all.extend(bare.into_iter().filter(|b| b.ends_with('r')).flat_map(of));
+                for base in self.bases.get(word).into_iter().flatten() {
+                    all.extend(of(base));
+                }
+                (word.clone(), all)
+            })
+            .collect()
     }
 }
 
@@ -2742,6 +2797,39 @@ mod tests {
         )
         .lemmas
         .remove(word)
+    }
+
+    #[test]
+    fn every_sense_of_a_word_written_by_hand_is_there_to_hold_it_against() {
+        let lines = [
+            // left out of what a card says, and not of what the word means
+            r#"{"word":"pila","pos":"noun","lang_code":"es","senses":[{"glosses":["pile"]},{"glosses":["battery"],"tags":["slang"]}]}"#,
+            r#"{"word":"pila","pos":"name","lang_code":"es","senses":[{"glosses":["a surname"]}]}"#,
+            r#"{"word":"pila","pos":"noun","lang_code":"it","senses":[{"glosses":["pylon"]}]}"#,
+            r#"{"word":"pilas","pos":"noun","lang_code":"es","senses":[{"glosses":["plural of pila"],"form_of":[{"word":"pila"}]}]}"#,
+            r#"{"word":"cagar","pos":"verb","lang_code":"es","senses":[{"glosses":["to shit"]}]}"#,
+            r#"{"word":"suicidarse","pos":"verb","lang_code":"es","senses":[{"glosses":["to kill oneself"]}]}"#,
+            r#"{"word":"sol","pos":"noun","lang_code":"es","senses":[{"glosses":["sun"]}]}"#,
+        ];
+        let by_hand = "pila\tbattery\npilas\tbatteries\ncagarla\tto fuck up\nsuicidar\tto kill\n";
+        let english = english();
+        let found = details(
+            lines.join("\n").as_bytes(),
+            &HashSet::new(),
+            &index(&lines),
+            &parse_overrides(by_hand).unwrap(),
+            &Evidence::new(&[], &english),
+        );
+        let senses =
+            |word: &str| -> Vec<&str> { found.senses[word].iter().map(String::as_str).collect() };
+        assert_eq!(senses("pila"), ["pile", "battery", "a surname"]);
+        assert_eq!(
+            senses("pilas"),
+            ["plural of pila", "pile", "battery", "a surname"]
+        );
+        assert_eq!(senses("cagarla"), ["to shit"]);
+        assert_eq!(senses("suicidar"), ["to kill oneself"]);
+        assert!(!found.senses.contains_key("sol"), "nobody wrote that one");
     }
 
     fn freq(counts: &[(&str, u64)]) -> Vec<(String, u64)> {

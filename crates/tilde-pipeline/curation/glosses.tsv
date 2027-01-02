@@ -13,7 +13,7 @@ el	the
 la	the; her, it
 los	the; them
 las	the; them
-lo	it; the (+ adjective)
+lo	it, him, you (formal); the (+ adjective)
 un	a, an
 una	a, an; one	article
 yo	I
@@ -27,7 +27,7 @@ aquello	that (over there)
 vale	okay; voucher	intj
 bueno	good; well, okay
 hasta	until; up to; even
-chico	boy, kid; small	noun
+chico	boy, kid; guy, lad	noun
 sentido	sense, meaning; direction	noun
 intentar	to try, to attempt
 acerca	about (acerca de)
@@ -68,20 +68,20 @@ punto	point; dot; full stop
 realidad	reality
 coche	car
 número	number
-auto	car (mainly Latin America); court ruling
+auto	court ruling, order; car (mainly Latin America)
 clase	class; lesson; kind, sort
 teléfono	telephone, phone
 escuela	school
 luz	light; electricity
 idiota	idiot; idiotic	noun
 par	pair, couple; even	noun
-oído	hearing; ear
+oído	(inner) ear; hearing
 noticia	news, piece of news
 parar	to stop, to halt
 asesino	murderer, killer; murderous	noun
 real	real; royal	adj
-derecho	right; law; straight
-café	coffee; café; brown	noun
+derecho	right; straight; law (as a noun)
+café	coffee; café	noun
 daño	damage, harm
 cual	which; who; like, as	pron
 blanco	white; target
@@ -94,10 +94,10 @@ acercar	to bring closer; to approach (acercarse)
 cámara	camera; chamber
 sino	but, rather; except	conj
 enfermo	sick, ill; patient
-alrededor	around; surroundings	adv
+alrededor	around; about, roughly (alrededor de)	adv
 estrella	star
 placer	pleasure	noun
-vestido	dress; dressed	noun
+vestido	dress	noun
 broma	joke, prank
 través	a través de: through, across
 invitar	to invite; to treat (to pay for)
@@ -106,13 +106,13 @@ entendido	understood; expert
 enterar	to find out (enterarse); to inform
 enemigo	enemy; hostile	noun
 carajo	hell, damn (vulgar)
-dejado	careless, scruffy; left	adj
+dejado	careless, slovenly	adj
 trasero	back, rear; (noun) bottom, backside
 ataque	attack; fit, seizure
 don	gift, talent; Mr (title)
 callar	to be quiet, to keep silent
 navidad	Christmas
-embargo	sin embargo: however; embargo
+embargo	sin embargo: however; seizure of goods; embargo
 acá	here (aquí is commoner in Spain)
 director	director; manager; head teacher
 cerebro	brain
@@ -137,17 +137,17 @@ papá	dad
 comer	to eat; to have lunch
 alta	discharge (from hospital); registration	noun
 ladrón	thief, burglar	noun
-menudo	small, tiny (a menudo: often)
-periódico	newspaper; periodic	noun
+menudo	often (a menudo); what a…! (¡menudo lío!); small
+periódico	newspaper; periodic (as an adjective)	noun
 lastimar	to hurt, to injure
 repente	suddenly (de repente)
 escrito	written; in writing
 cerdo	pig; pork; slob	noun
-local	local; premises	adj
+local	local; premises (el local)	adj
 damas	ladies; draughts
 pieza	piece, part
 apoyar	to support; to lean
-amante	lover; loving	noun
+amante	lover; mistress (la amante)	noun
 dama	lady; queen (chess, cards)
 vídeo	video
 propiedad	property, ownership
@@ -156,29 +156,28 @@ disco	disc, record; disco (la disco)	noun
 jurado	jury; sworn	noun
 cabrón	bastard (vulgar); billy goat
 aquellos	those (over there)	det
-sujeto	subject; guy, individual; held	noun
+sujeto	subject; guy, individual	noun
 explotar	to explode; to exploit
-fiscal	prosecutor; fiscal	noun
+fiscal	public prosecutor; tax, fiscal (adjective)	noun
 motor	engine, motor	noun
 humor	humour; mood
 actor	actor
 polvo	dust; powder
-empleado	employee; employed	noun
-mio	mine, my	pron
+empleado	employee; clerk	noun
 aeropuerto	airport
-móvil	mobile phone; mobile	noun
+móvil	mobile phone; motive (for a crime)	noun
 tamaño	size	noun
 federal	federal	adj
 alcohol	alcohol
 muñeca	wrist; doll
 anciano	old man; elderly	noun
 ganador	winner; winning	noun
-trabajador	worker; hard-working	noun
+trabajador	worker; hard-working (as an adjective)	noun
 ignorar	to ignore; to not know
-mundial	world, worldwide, global
+mundial	world, worldwide, global; World Cup (el Mundial)
 cura	priest; cure (la cura)	noun
 milla	mile
-centavo	cent	noun
+centavo	cent (of a dollar, a peso)	noun
 rumor	rumour; murmur
 bordo	on board (a bordo)
 japonés	Japanese
@@ -190,16 +189,16 @@ cruel	cruel
 popular	popular	adj
 amarillo	yellow
 plata	silver; money (in Latin America)	noun
-franco	frank, candid; franc	adj
-medios	means; media
+franco	frank, candid; franc (el franco)	adj
+medios	media; means
 oreja	ear
-guerrero	warrior; warlike	noun
+guerrero	warrior	noun
 kilo	kilo
 crisis	crisis
 audiencia	audience; hearing; court
 tío	uncle; guy, dude
 colocado	placed; high, stoned
-falda	skirt; brisket
+falda	skirt; mountainside; flank (cut of meat)
 mariposa	butterfly; butterfly stroke
 burro	donkey; dunce
 banana	banana
@@ -208,15 +207,15 @@ banana	banana
 # only), so they would be missing from the list.
 ni	nor, neither; not even	conj
 ti	you (after a preposition)	pron
-venga	come on!; go on	intj
+venga	come on!; OK, right then; go on	intj
 
 # Words the rules gloss or class badly: a cognate that hides the commoner
 # meaning ("final" is first "end"), a verb filed under its rarer adjective
 # homograph ("anular"), a regional or rude sense in front.
 tomar	to take; to have, to drink	verb
-final	end; final	noun
+final	end, ending; final (la final)	noun
 vaya	wow!, well!; what a...!	intj
-personal	personal; staff, personnel	adj
+personal	personal; staff, personnel (el personal)	adj
 animal	animal	noun
 ex	ex (former partner); former, ex-	noun
 central	central; headquarters; power station	adj
@@ -224,21 +223,21 @@ material	material	noun
 alcalde	mayor	noun
 galleta	biscuit, cookie	noun
 teta	breast, boob, tit	noun
-moral	moral; morals; morale	adj
-temporal	temporary; temporal; storm	adj
+moral	moral; morals, morale (la moral)	adj
+temporal	temporary; temporal; storm (el temporal)	adj
 combustible	fuel; combustible	noun
 capital	capital (city); capital, money (el capital)	noun
-coca	coca (plant); coke, cocaine	noun
-pa	for (para, said quickly)
-postal	postcard; postal	noun
-circular	to circulate, to move along; circular	verb
-titular	headline; holder; regular, official	noun
-lunar	lunar; mole, beauty spot; polka dot	adj
+coca	cocaine, coke; coca (plant)	noun
+pa	for (para, said quickly)	prep
+postal	postcard	noun
+circular	to circulate, to move along; circular (shape)	verb
+titular	headline; holder; first-team player	noun
+lunar	lunar; mole, beauty spot, polka dot (el lunar)	adj
 monitor	monitor, screen; instructor, coach	noun
-molar	to be cool, to rock (colloquial); molar	verb
-anular	to cancel, to annul; ring finger	verb
+molar	to be cool, to rock (colloquial)	verb
+anular	to cancel, to annul; to disallow (a goal)	verb
 articular	to articulate; to coordinate	verb
-formular	to formulate, to express	verb
+formular	to formulate; to ask (a question)	verb
 conciliar	to reconcile; to get to sleep (el sueño)	verb
 penal	penal, criminal; prison	adj
 mineral	mineral; ore	noun
@@ -247,8 +246,7 @@ fusible	fuse	noun
 sable	sabre, cutlass	noun
 germen	germ; seed, origin	noun
 tráiler	trailer (film preview); articulated lorry	noun
-niñita	little girl	noun
-fa	fa (musical note)	noun
+fa	F, fa (musical note)	noun
 chiquito	tiny, very small; little one	adj
 socia	partner; member (woman)	noun
 sensor	sensor	noun
@@ -261,12 +259,12 @@ bribón	rascal, rogue	noun
 # Words flagged in vulgar.txt whose Wiktionary gloss is only the innocent
 # sense: say what the word is flagged for.
 follar	to fuck (vulgar)	verb
-polla	cock, dick (vulgar); pullet	noun
+polla	cock, dick (vulgar)	noun
 maricón	faggot, queer (offensive slur)	noun
-capullo	cocoon; bud; jerk, idiot	noun
-pendejo	asshole, idiot (vulgar)	noun
-hostia	host (communion wafer); bloody hell! (vulgar)	noun
-verga	cock, dick (vulgar); yard (of a sail)	noun
+capullo	bud; cocoon; jerk, idiot (rude)	noun
+pendejo	idiot, dickhead, arsehole (vulgar)	noun
+hostia	damn!, bloody hell!; smack; communion wafer	noun
+verga	cock, dick (vulgar); (ship's) yard	noun
 
 # From the review of the 3,000 commonest words: the Wiktionary gloss was
 # wrong, led with a rare or non-Peninsular sense, or missed the everyday
@@ -278,7 +276,7 @@ deber	must; should; to owe
 ya	already; now; anymore
 vez	time, occasion; turn
 dejar	to leave; to let, to allow; to stop (dejar de)
-porque	because; so that
+porque	because
 llamar	to call; to phone; to knock
 casa	house; home
 tiempo	time; weather; tense
@@ -292,7 +290,7 @@ entender	to understand
 momento	moment, instant; time, period
 trabajar	to work; to work on
 mañana	tomorrow; morning; in the future
-tratar	to treat; to try (tratar de); to deal with
+tratar	to try (tratar de); to treat; to be about
 nuestro	our; ours	det
 hoy	today; nowadays
 conseguir	to get, to obtain; to manage to
@@ -304,11 +302,11 @@ tarde	late; afternoon, evening
 contigo	with you; with yourself	pron
 cierto	true; certain; a certain
 sacar	to take out; to get out; to pull out
-forma	shape, form; way
+forma	way; shape, form
 maldito	damned; cursed
 ganar	to win; to earn; to gain
 pagar	to pay; to pay for
-cariño	affection, fondness; darling, love; caress
+cariño	affection, fondness; darling, love
 significar	to mean
 genial	great, brilliant
 mientras	while; meanwhile	conj
@@ -316,10 +314,10 @@ supuesto	supposed, alleged (por supuesto: of course)
 importante	important; significant
 pronto	soon; early	adv
 siquiera	even (ni siquiera: not even); at least
-bajo	short; low; quiet (voice)
+bajo	short, low; under (bajo la cama); quiet (voice)
 juego	game; play; set
 fin	end; purpose, aim; (fin de semana: weekend)
-bastante	enough; quite, fairly; plenty of
+bastante	quite, fairly; quite a lot (of); enough
 coger	to take, to grab; to catch; to pick up
 incluso	even; including	adv
 encantar	to love, to really like; to delight
@@ -341,7 +339,7 @@ rey	king
 carta	letter; menu; playing card
 referir	to refer to (referirse a); to tell, to relate
 caballero	gentleman; sir; knight
-falta	lack, shortage; absence; foul
+falta	lack; need (hacer falta); foul; mistake; absence
 viaje	trip, journey; voyage
 ropa	clothes, clothing
 afuera	outside, out
@@ -352,7 +350,7 @@ preferir	to prefer; would rather
 pena	pity, shame; sorrow; punishment, sentence
 dolor	pain, ache; grief, sorrow
 profesor	teacher; professor
-llave	key; spanner; tap
+llave	key; spanner; valve, stopcock (llave de paso)
 tienda	shop, store; tent
 accidente	accident; mishap; terrain feature
 cargo	position, post; charge, responsibility; debit
@@ -375,8 +373,8 @@ piso	flat, apartment; floor, storey
 guardia	guard; police officer; guard duty
 matrimonio	marriage; married couple
 precioso	beautiful, lovely; precious
-baja	drop, fall; sick leave; casualty
-largar	to throw out; to clear off (largarse); to let go
+baja	sick leave; drop, fall; casualty
+largar	to clear off (largarse); to throw out; to let go
 pista	track, trail; clue, hint; court, runway
 dedo	finger; toe
 descansar	to rest; to relax; to sleep
@@ -385,12 +383,12 @@ saltar	to jump; to skip; to go off, to blow
 cumplir	to fulfil, to keep (a promise); to turn (an age)
 bomba	bomb; pump
 ninguno	none, no one; no, not any
-aun	even; even though (aun así)
+aun	even; even so (aun así)
 enamorado	in love; infatuated
 acostar	to put to bed; to go to bed (acostarse)
 invitado	invited; (noun) guest
 encantado	delighted, pleased; enchanted, charmed
-juicio	judgement; trial; opinion
+juicio	trial; judgement, good sense; opinion
 aguantar	to put up with, to bear, to stand; to hold
 roto	broken; torn
 pegar	to stick, to glue; to hit; to go with, to match
@@ -410,7 +408,7 @@ asiento	seat; place; entry (in accounts)
 estado	state, condition; status; nation
 ojalá	I hope; I wish; if only	intj
 definitivamente	for good, permanently; definitively; definitely
-acaso	perhaps, maybe; by any chance
+acaso	perhaps; by any chance; in case (por si acaso)
 red	net; network; mesh
 quieto	still, motionless; calm
 montar	to ride; to get on; to set up, to assemble
@@ -421,20 +419,20 @@ vacaciones	holiday, vacation
 tiro	shot; throw; range
 distinto	different; distinct
 defender	to defend, to protect; to stand up for
-rendir	to give up (rendirse); to yield	verb
+rendir	to give up (rendirse); to perform well; to yield	verb
 cabo	end, tip; cape; corporal
-extrañar	to surprise, to seem strange; to miss
+extrañar	to surprise, to seem strange; to miss (LatAm)
 bola	ball; scoop; fib, lie
 apuntar	to aim, to point; to note down; to sign up
 corto	short
-agujero	hole; gap, deficit
+agujero	hole; deficit, shortfall
 playa	beach; seaside
 cinta	ribbon; tape; strip
 pecho	chest; breast
 pasada	pass, once-over; something amazing
 truco	trick; knack
 parque	park; playpen
-encender	to light; to turn on, to switch on
+encender	to turn on, to switch on; to light
 inventar	to invent; to make up
 puente	bridge; long weekend
 seguramente	probably; surely
@@ -446,7 +444,7 @@ sabio	wise; learned
 mentiroso	lying, deceitful; liar
 paga	pay, wages; pocket money; payment
 bruja	witch, sorceress; hag
-mono	monkey; overalls; cute
+mono	monkey; overalls; cute (as an adjective)
 artículo	article; item, product
 animar	to encourage; to cheer up; to liven up
 computadora	computer (Latin America; in Spain: ordenador)
@@ -454,7 +452,7 @@ reportar	to bring, to yield; to report
 acceso	access; entrance, way in
 escenario	stage; setting, scene; scenario
 campamento	camp; campsite
-helado	ice cream; frozen, icy	noun
+helado	ice cream; frozen, freezing (estoy helado)	noun
 arrancar	to pull out, tear out; to start
 colocar	to place, to put
 lástima	pity; shame
@@ -463,17 +461,17 @@ discurso	speech; discourse
 oso	bear
 zorro	fox; sly person
 resistir	to resist; to withstand; to put up with
-efectivo	cash; effective	noun
+efectivo	cash; effective (as an adjective)	noun
 paquete	parcel, package; packet
 personaje	character (in a story); personage
-rodear	to surround; to go around; to round up
+rodear	to surround; to go around
 pillar	to catch; to get, to grab; to run over
 curso	course, class; school year; flow, route
 instituto	secondary school, high school; institute
 cheque	cheque; check
 funeral	funeral	noun
-lío	mess, muddle; trouble, hassle; bundle
-corriente	ordinary, common; current; running
+lío	mess, muddle; trouble, hassle; affair, fling
+corriente	ordinary, common; current (water, electricity)
 parado	stopped, still; unemployed; idle
 bolso	handbag; bag
 camioneta	van, small truck; pick-up truck
@@ -482,16 +480,16 @@ producto	product, item; produce; proceeds
 fortuna	fortune, wealth; luck; fate
 ciudadano	citizen; city dweller	noun
 aparte	apart, aside; separately; besides	adv
-suicidar	to commit suicide
+suicidar	to commit suicide (suicidarse)
 billete	banknote, note; ticket
-bravo	brave; fierce, wild; rough (sea)
-campaña	campaign; drive; countryside
+bravo	fierce, wild; rough (sea); brave; well done!
+campaña	campaign, drive
 cola	tail; queue, line; glue
 grito	shout, cry; scream
-desgracia	misfortune, bad luck; disgrace
+desgracia	misfortune, bad luck; tragedy
 comportar	to behave (comportarse); to involve, to entail
 hoja	leaf; sheet (of paper); blade
-patrón	boss; patron saint; pattern
+patrón	pattern; patron saint; boss
 caro	expensive; dear
 ruta	route; path
 desierto	desert; wilderness	noun
@@ -524,21 +522,21 @@ reserva	reservation, booking; reserve; nature reserve
 competencia	competition; competence; jurisdiction
 espacial	space; spatial
 aclarar	to clarify, to explain; to rinse; to clear up
-ensayo	essay; rehearsal; test, trial
+ensayo	rehearsal; essay; test, trial
 coma	comma; coma (el coma)	noun
 ronda	round; patrol; ring road
 jo	gosh, jeez; darn
 barra	bar, rod; counter (in a bar); loaf, baguette
-plano	flat, level; plane
+plano	flat, level; map, plan (el plano); shot (film)
 jueves	Thursday
 medianoche	midnight
 ambiente	atmosphere; environment; mood
-aprobar	to approve; to pass (an exam); to permit
+aprobar	to pass (an exam); to approve
 vuestros	your (plural, informal); yours
-cristo	Christ
+cristo	Christ; crucifix (un cristo)
 acostumbrado	used to, accustomed; customary
 meta	goal, aim; finish line
-portar	to carry, to bear; to behave (portarse)
+portar	to behave (portarse); to carry, to bear
 normar	to regulate; to set rules for
 ayudante	assistant; helper	noun
 bicicleta	bicycle, bike
@@ -547,16 +545,16 @@ pasta	pasta; paste, dough; money (slang)
 fabuloso	fabulous, great; mythical
 pánico	panic	noun
 cazador	hunter	noun
-cortado	cut; shy, embarrassed; choppy
+cortado	cut; shy; coffee with a little milk (un cortado)
 guau	wow; woof
 payaso	clown	noun
 nuevamente	again, once more
 arreglado	fixed, sorted; tidy; dressed up
 cuán	how
-pasajero	passenger; transient	noun
+pasajero	passenger; passing, fleeting (as an adjective)	noun
 aprecio	appreciation, esteem	noun
 tender	to tend to; to hang out (washing); to hold out
-solar	solar; plot (of land), building site	adj
+solar	solar; plot of land, building plot (el solar)	adj
 herramienta	tool, implement
 concurso	competition, contest; game show; tender
 cumplido	compliment; courtesy, formality	noun
@@ -564,8 +562,8 @@ almorzar	to have lunch; to have a mid-morning snack
 ola	wave; surge, spate
 batería	battery; drums, drum kit; set, series
 pariente	relative, relation
-boleto	lottery ticket, betting slip; ticket
-onda	wave; wavelength; vibe
+boleto	lottery ticket, betting slip; ticket (Lat. Am.)
+onda	wave; vibe (mostly Latin America)
 dispositivo	device, gadget; (police, security) operation	noun
 apellido	surname, last name
 cartera	wallet; school bag, briefcase; portfolio
@@ -606,9 +604,8 @@ oración	prayer; sentence; clause
 hechizo	spell, charm; enchantment	noun
 fatal	terrible, awful; fatal
 debilidad	weakness; soft spot
-super	very, mega	adv
 piedad	mercy, pity; compassion; piety
-heroína	heroine; heroin
+heroína	heroin; heroine
 muelle	spring; dock, quay, pier	noun
 productor	producer	noun
 rogar	to beg, to plead; to pray
@@ -634,15 +631,15 @@ leal	loyal, faithful
 simpático	nice, friendly, likable
 comisión	committee; commission; errand, assignment
 denunciar	to report (to the police); to denounce
-falla	fault, flaw, failure; Fallas figure
+falla	fault (in the ground); Fallas figure; flaw
 investigador	researcher; investigator	noun
 dominar	to dominate, to control; to master
 sentencia	sentence, ruling, judgment; maxim
 giro	turn, spin; change of direction; money order
 jugo	juice (of meat, plants); substance, essence
-comprometer	to commit; to compromise, to jeopardize
+comprometer	to commit (comprometerse); to compromise
 enterado	informed, aware; know-it-all	adj
-columna	column; spine; file
+columna	column, pillar; spine
 etapa	stage, phase; leg (of a race or journey)
 plazo	period, time limit; deadline; instalment
 aparato	device, appliance, machine; braces
@@ -652,7 +649,7 @@ escolar	school, scholastic; schoolchild
 olvido	forgetting; oversight, lapse; oblivion
 conjunto	set, group; outfit; band	noun
 colonia	colony; cologne
-delincuente	delinquent; criminal	noun
+delincuente	criminal, offender; delinquent	noun
 agotado	exhausted, worn out; sold out
 músico	musician	noun
 agenda	diary, planner; agenda; schedule
@@ -662,10 +659,10 @@ solicitud	application; request
 distraer	to distract; to entertain, amuse
 medias	tights, stockings; long socks
 función	function; performance, show; role
-sello	stamp, rubber stamp; postage stamp; seal
-letras	humanities, arts; letters; lyrics
-católico	Catholic; universal
-escala	scale; stopover; ladder
+sello	postage stamp; rubber stamp; seal
+letras	letters; lyrics; humanities, arts
+católico	Catholic
+escala	scale; stopover
 sector	sector; area, zone; section
 pegado	stuck, glued; very close
 saludable	healthy, wholesome
@@ -673,12 +670,12 @@ bárbaro	barbaric, cruel; barbarian; amazing, tremendous
 champán	champagne
 marinero	sailor, seaman	noun
 músculo	muscle
-casco	helmet; hull; empty bottle
+casco	helmet; headphones (cascos); hull
 potencia	power, strength; world power
 tirador	shooter, marksman; handle, knob; slingshot
 traficante	dealer, trafficker	noun
 individuo	individual, person; guy	noun
-retrasado	late, delayed; behind
+retrasado	late, delayed; behind; retarded (offensive)
 presa	dam; prey; piece of meat
 presupuesto	budget; estimate, quote	noun
 villa	town; villa
@@ -686,7 +683,7 @@ reservado	reserved; discreet; booked
 educado	polite, well-mannered; educated
 cajón	drawer; large box, crate
 lana	wool
-emborrachar	to get drunk; to make drunk; to soak
+emborrachar	to make drunk; to get drunk (emborracharse)
 vago	lazy, idle; vague
 desmayar	to faint, pass out; to lose heart
 convenir	to suit, be advisable; to agree, agree on
@@ -699,7 +696,7 @@ perrito	doggy, little dog; puppy; hot dog
 cohete	rocket; skyrocket
 emitir	to emit, give off; to broadcast; to issue
 fastidiar	to annoy, bother; to ruin, spoil
-ver	to see; to watch; to look, to seem (verse)
+ver	to see; to watch, to look at; to meet up (verse)
 sentir	to feel; to be sorry, to regret; to hear
 agarrar	to grab, to take hold of; to hold on; to catch
 llenar	to fill, to fill up
@@ -717,7 +714,7 @@ prima	cousin (female); bonus; premium
 tele	TV, telly, television
 escritorio	desk; study; desktop (computer)
 abrigo	coat, overcoat; shelter
-pleno	full, complete; plenary session	adj
+pleno	full; in the middle of; plenary session (noun)	adj
 pesado	heavy; annoying, tiresome; boring
 tardar	to take (time), to be long; to be late
 estupendo	great, wonderful, marvellous
@@ -729,8 +726,8 @@ habitual	usual, habitual; regular
 aéreo	air, aerial (correo aéreo: airmail)
 preso	imprisoned; prisoner
 aliado	allied; ally
-adolescente	adolescent, teenage; teenager
-voluntario	voluntary; volunteer
+adolescente	teenager, adolescent	noun
+voluntario	volunteer; voluntary
 extraterrestre	extraterrestrial, alien
 combate	combat, fight, battle
 enseguida	right away, at once, immediately
@@ -745,7 +742,7 @@ eliminar	to eliminate, to remove; to delete
 realizar	to carry out, to do; to fulfil
 aprovechar	to make the most of, to take advantage of
 recién	just, recently, newly
-exterior	outside, exterior; external, outer
+exterior	outside, outer, external; foreign
 mueble	furniture, piece of furniture
 engaño	deception, trick, deceit
 venganza	revenge, vengeance
@@ -782,7 +779,7 @@ atropello	running over (by a vehicle); outrage, abuse
 olé	bravo!, olé!
 choco	small cuttlefish
 serrano	of the mountains, highland; cured (ham)
-noviazgo	courtship, relationship (of a couple)
+noviazgo	relationship (as a couple); courtship
 londinense	of London; Londoner
 concilio	council (of the Church)
 estante	shelf	noun
@@ -807,7 +804,7 @@ tequila	tequila
 mafia	mafia
 turístico	tourist, touristic
 suscriptor	subscriber
-suscribir	to subscribe (suscribirse a)
+suscribir	to subscribe (suscribirse a); to endorse, sign
 gestionar	to manage, to handle
 logo	logo
 atribuir	to attribute; to assign
@@ -815,7 +812,7 @@ restar	to subtract, to take away; to remain
 adentrar	to go into, to go deep into (adentrarse)
 variante	variant, version	noun
 recomendable	advisable, recommended
-postular	to apply for (a job); to nominate	verb
+postular	to propose, postulate; to apply (Latin America)	verb
 descontar	to deduct, to discount; to take away
 finito	finite
 estadístico	statistical	adj
@@ -853,11 +850,11 @@ apropiar	to take, to appropriate (apropiarse de)
 agobiar	to overwhelm, to stress out
 salar	to salt	verb
 abstener	to abstain, to refrain (abstenerse de)
-gestor	manager; agent
+gestor	manager; agent for tax and official paperwork
 desenvolver	to unwrap; to manage, to get by (desenvolverse)
 cortito	nice and short, very short	adj
 atener	to abide by, to stick to (atenerse a)
-arribar	to arrive; to dock
+arribar	to reach port, to dock; to arrive (literary)
 talar	to fell, to cut down (trees)	verb
 apegar	to become attached (apegarse a)
 denominador	denominator	noun
@@ -874,34 +871,32 @@ atrasar	to delay, to put back
 métrica	metric, measure; metre (of a poem)
 calar	to soak through; to stall (an engine)	verb
 cursar	to study, to take (a course)
-performance	performance
+performance	performance art, live art show
 aplique	wall light, sconce
 polémico	controversial
 carcasa	casing, case; carcass
 amargar	to make bitter; to spoil (someone's day)
-cuadrito	little square; small picture
 exento	exempt, free (from)
-opositor	opponent	noun
+opositor	civil service exam candidate; opponent	noun
 nublar	to cloud, to cloud over
 manita	little hand (echar una manita: to lend a hand)
 hincapié	emphasis (hacer hincapié en: to stress)
 arrollar	to run over; to crush, to overwhelm
 matizar	to clarify, to qualify (a statement)
-puntero	leading, cutting-edge; pointer
+puntero	leading, cutting-edge; pointer (el puntero)
 fichaje	signing (of a player)
 descolgar	to take down; to pick up (the phone)
-colita	little tail; small ponytail
-equis	the letter X
+equis	the letter X	noun
 cota	level, height
 periquito	budgie, parakeet
-anaranjado	orange, orangey
+anaranjado	orange, orangey	adj
 glúteo	glute, buttock muscle	noun
 precursor	forerunner, precursor	noun
 manualidad	handicraft
-flow	flow, rhythm; style
+flow	flow (of a rapper)
 cubito	ice cube (cubito de hielo)
 conocedor	expert, connoisseur	noun
-perito	expert (witness), assessor	noun
+perito	expert (for a court or an insurer)	noun
 vasito	small glass
 tiroides	thyroid	noun
 revolcar	to knock over; to roll around (revolcarse)
@@ -920,9 +915,9 @@ pulpa	pulp, flesh (of fruit)
 perfilar	to outline; to shape up (perfilarse)
 vivencia	experience
 empañar	to steam up, to mist over; to tarnish
-candela	fire, light; candle
-encarnado	ingrown; red; incarnate
-separador	divider, separator; bookmark	noun
+candela	fire, light (for a cigarette); candle
+encarnado	red; ingrown (nail); incarnate
+separador	divider, separator	noun
 puntuar	to score, to mark; to punctuate
 sustantivo	noun	noun
 inoxidable	stainless, rustproof
@@ -934,9 +929,9 @@ cover	cover version
 alisar	to smooth, to straighten	verb
 exponente	exponent; leading example	noun
 inyector	injector	noun
-asunción	assumption
+asunción	taking on (a duty, a post); the Assumption
 haba	broad bean
-corrector	concealer; proofreader; corrector	noun
+corrector	concealer; spell checker; proofreader	noun
 magistral	masterly, brilliant
 peque	kiddo, little one
 espiga	ear (of wheat)
@@ -954,19 +949,19 @@ incautarse	to seize, to confiscate
 eventual	temporary, casual; possible
 péndulo	pendulum	noun
 reflexivo	reflective, thoughtful; reflexive
-bio	organic, eco
+bio	organic
 bichito	little bug, little creature
 aligerar	to lighten; to hurry up
 repercutir	to affect, to have an impact (on)
 motero	biker	noun
 transportista	haulier, carrier	noun
-youtuber	YouTuber
+youtuber	YouTuber	noun
 contestación	answer, reply
 sinfín	endless number
 hidrato	carbohydrate (hidrato de carbono); hydrate
 naranjo	orange tree
 moderador	moderator	noun
-acusador	accuser; accusing
+acusador	accusing, accusatory; accuser
 filántropo	philanthropist	noun
 carroñero	scavenger; carrion-eating
 codazo	nudge or blow with the elbow
@@ -989,10 +984,10 @@ vatio	watt
 tilde	accent mark; tilde (~)
 soja	soya, soybean
 policía	police; police officer (el or la policía)	noun
-onza	ounce
+onza	square (of chocolate); ounce
 signo	sign, indication; star sign
 tortilla	omelette; tortilla
-micro	mic, microphone; microbus
+micro	mic, microphone; microwave (oven)
 hidalgo	nobleman, hidalgo	noun
 fichar	to sign (a player); to clock in
 bici	bike
@@ -1009,7 +1004,7 @@ mayor	older; bigger, greater; main
 dirigir	to direct, to lead; to head for (dirigirse a)	verb
 deshacer	to undo; to get rid of (deshacerse de)	verb
 cometer	to commit; to make (a mistake)	verb
-salvavidas	lifeguard; life jacket	noun
+salvavidas	lifebuoy; life jacket (chaleco salvavidas)	noun
 costo	cost	noun
 ruego	plea, request	noun
 romero	rosemary	noun
@@ -1017,23 +1012,23 @@ zapatero	shoemaker, cobbler	noun
 pajarito	little bird	noun
 hincha	fan, supporter	noun
 lima	lime; file (tool)	noun
-caribe	Caribbean
+caribe	the Caribbean	noun
 satanás	Satan
 presidenta	president (woman)	noun
 directora	director, manager; headmistress	noun
 goma	rubber; eraser; rubber band	noun
-volante	steering wheel; flying	noun
+volante	steering wheel; (doctor's) referral; frill	noun
 marcador	scoreboard, score; marker	noun
 inconveniente	drawback, inconvenience	noun
-comando	command; commando	noun
-taco	swear word; taco; peg	noun
+comando	commando (armed group); command (computing)	noun
+taco	swear word; taco (food); wall plug, peg	noun
 lesión	injury	noun
 dado	dice, die	noun
 cancha	court, pitch	noun
 portátil	laptop; portable	noun
 portero	goalkeeper; doorman	noun
 cubo	bucket; cube	noun
-hongo	mushroom; fungus	noun
+hongo	fungus; mushroom (mostly Latin America)	noun
 pendiente	earring; slope (la pendiente); pending	noun
 diario	diary; newspaper; (adj) daily	noun
 imbécil	idiot; stupid	noun
@@ -1042,7 +1037,7 @@ ascender	to be promoted; to ascend; to amount to	verb
 triunfar	to succeed, to triumph	verb
 citar	to quote; to make an appointment with	verb
 violar	to rape; to violate, to break (a law)	verb
-disponer	to arrange; to have available (disponer de)	verb
+disponer	to have available (disponer de); to arrange	verb
 ceder	to give in, to yield; to give up	verb
 soler	to usually (do), to tend to	verb
 provenir	to come from (provenir de)	verb
@@ -1052,8 +1047,8 @@ error	mistake, error	noun
 encuesta	survey, poll	noun
 animado	lively, cheerful; animated	adj
 conforme	satisfied, in agreement; as	adj
-obstante	nevertheless, however (no obstante)	adj
-revés	back, reverse; inside out (al revés)	noun
+obstante	nevertheless, however (no obstante)	adv
+revés	the other way round (al revés); back, reverse	noun
 frecuencia	frequency; often (con frecuencia)	noun
 hambre	hunger; to be hungry (tener hambre)	noun
 pesar	to weigh; in spite of (a pesar de)	verb
@@ -1064,7 +1059,7 @@ operativo	operating, operational	adj
 opuesto	opposite, opposed	adj
 pinza	clothes peg; tweezers	noun
 sanguíneo	blood	adj
-cuadra	stable; block (of houses)	noun
+cuadra	stable; block (Latin America)	noun
 sentado	sitting, seated	adj
 capa	layer; cloak, cape
 seguido	in a row, consecutive	adj
@@ -1079,18 +1074,18 @@ sanar	to heal; to recover	verb
 etcétera	et cetera, and so on
 amado	beloved, loved	adj
 enterrar	to bury
-mandado	errand; shopping	noun
+mandado	errand	noun
 plantear	to raise, to bring up; to pose	verb
 colectivo	collective; group	adj
-apartado	section (of a text); remote	noun
+apartado	section (of a text); PO box	noun
 negativa	refusal; denial	noun
 indicado	right, suitable; indicated	adj
 protector	protective; protector	adj
 cojo	lame	adj
-estimado	dear (in letters)	adj
+estimado	dear (in letters); estimated	adj
 bacteria	bacteria, bacterium
 satisfacer	to satisfy, to meet (needs)	verb
-delantera	front; lead	noun
+delantera	lead; forward line (in football); front	noun
 congelar	to freeze
 oficio	trade, profession	noun
 picado	minced, chopped; annoyed	adj
@@ -1102,39 +1097,39 @@ chance	chance, opportunity	noun
 ruptura	break-up; rupture	noun
 adelantado	advanced, ahead; early	adj
 importe	amount, cost	noun
-torta	cake; slap, punch; flatbread	noun
+torta	slap, punch; flatbread; cake (in Latin America)	noun
 iris	iris; rainbow (arco iris)	noun
 comunicado	statement, press release	noun
 diferenciar	to differentiate, to tell apart	verb
 tina	bathtub; vat	noun
-sencillamente	simply
+sencillamente	simply, just
 cría	baby animal; breeding	noun
-aspirar	to inhale; to vacuum; to aspire to (aspirar a)	verb
+aspirar	to aspire to (aspirar a); to inhale; to vacuum	verb
 lesionar	to injure, to hurt	verb
 posar	to pose; to land, to rest (posarse)	verb
 ajeno	someone else's; unconnected (to)	adj
-sanitario	health, medical; toilet	adj
+sanitario	health, medical; health worker (noun)	adj
 ejemplar	copy (of a book); specimen; (adj) exemplary	noun
 sumergir	to submerge, to plunge	verb
 zapatilla	trainer, sneaker; slipper	noun
 licor	liqueur; liquor	noun
 maligno	evil, malicious; malignant	adj
 comerciante	trader, shopkeeper; merchant	noun
-llanta	wheel rim; tyre	noun
+llanta	wheel rim; tyre (Latin America)	noun
 desesperación	despair, desperation	noun
-condicional	conditional; parole	adj
+condicional	conditional; parole (libertad condicional)	adj
 siesta	nap, siesta	noun
 conspiración	conspiracy	noun
 sobrar	to be left over, to be too much	verb
 cucharada	spoonful, tablespoon	noun
-instancia	authority; request	noun
-mona	monkey (female); cute	noun
+instancia	formal request, application; authority	noun
+mona	female monkey; cute, pretty (adj: mono, mona)	noun
 constructor	builder	noun
 confiable	reliable, trustworthy	adj
 holandés	Dutch	adj
 gemela	twin (girl)	noun
 climático	climate, climatic	adj
-añadido	addition; added	noun
+añadido	addition; added (valor añadido)	noun
 fachada	front, façade	noun
 dueña	owner (woman)	noun
 sometido	subjected, subject (to)	adj
@@ -1148,25 +1143,25 @@ sirio	Syrian	adj
 sonoro	sound; loud, resonant	adj
 sumo	great, highest; at most (a lo sumo)	adj
 bailarina	dancer, ballerina; ballet flat	noun
-crónica	chronicle; report, feature	noun
+crónica	report, feature (in the press); chronicle	noun
 hemorragia	bleeding, hemorrhage	noun
-vigilante	guard, security guard; watchful	noun
+vigilante	guard, security guard, watchman	noun
 apto	suitable, fit	adj
-precedente	precedent; preceding	noun
+precedente	precedent	noun
 dramático	dramatic	adj
-gilipollas	dickhead, wanker, jerk	noun
+gilipollas	dickhead, arsehole, wanker	noun
 trimestre	quarter, term, trimester	noun
 árbitro	referee, umpire; arbitrator	noun
 conserva	tinned food, preserve	noun
 mediana	central reservation; median	noun
 pillo	crafty, cheeky; rascal	adj
-casera	landlady	noun
+casera	landlady; fizzy drink like lemonade (gaseosa)	noun
 anhelar	to long for, to yearn for	verb
 castellano	Spanish, Castilian	noun
-rentar	to be worthwhile; to rent	verb
+rentar	to be worthwhile; to rent (Latin America)	verb
 contable	accountant, bookkeeper	noun
 pertenencia	belonging; membership	noun
-mozo	young man; waiter; porter	noun
+mozo	young man, lad; porter, warehouse assistant	noun
 trocito	little piece, bit	noun
 burla	mockery, taunt	noun
 inquietud	worry, unease; interest	noun
@@ -1188,7 +1183,7 @@ gelatina	jelly, gelatin	noun
 cansancio	tiredness, fatigue	noun
 alza	rise	noun
 esclava	slave (woman); bangle	noun
-manteca	lard; butter	noun
+manteca	lard, fat; butter (Argentina)	noun
 elevador	lift, elevator	noun
 criada	maid, servant	noun
 adquisición	purchase, acquisition	noun
@@ -1199,8 +1194,8 @@ desacuerdo	disagreement	noun
 manchado	stained	adj
 internado	boarding school	noun
 aguante	stamina, endurance; patience	noun
-señalado	appointed, marked; notable	adj
-sostén	support; bra	noun
+señalado	special, notable; marked	adj
+sostén	bra; support	noun
 interminable	endless, never-ending	adj
 náusea	nausea	noun
 pelotón	platoon, squad; pack (of cyclists)	noun
@@ -1218,7 +1213,6 @@ elemental	elementary, basic	adj
 maceta	flowerpot	noun
 gata	cat (female)	noun
 desordenado	messy, untidy	adj
-saltado	stir-fried; chipped, missing	adj
 prójimo	fellow man, neighbour	noun
 mamar	to suckle; to suck	verb
 mula	mule	noun
@@ -1227,7 +1221,7 @@ apasionar	to fascinate, to thrill	verb
 drogado	drugged, high	adj
 recaer	to relapse; to fall to (recaer en)	verb
 rehusar	to refuse
-óptica	optics; optician's; point of view	noun
+óptica	optician's; optics; point of view	noun
 currículum	CV, résumé, curriculum vitae
 fijamente	fixedly (mirar fijamente: to stare)	adv
 calzado	footwear, shoes	noun
@@ -1262,11 +1256,11 @@ moco	mucus, snot; booger	noun
 majo	nice, friendly	adj
 clandestino	clandestine, secret, illegal	adj
 descontento	unhappy, discontented; discontent	adj
-entrante	starter (food); incoming	noun
+entrante	starter (food); incoming (as an adjective)	noun
 proveniente	coming (from)	adj
 instantánea	snapshot	noun
 enfatizar	to emphasize, to stress	verb
-antemano	beforehand, in advance (de antemano)	noun
+antemano	beforehand, in advance (de antemano)	adv
 generalizar	to generalize; to spread	verb
 zarpar	to set sail	verb
 abono	season ticket, pass; fertilizer; payment	noun
@@ -1294,11 +1288,9 @@ horroroso	horrible, awful, hideous	adj
 angelito	little angel	noun
 chupa	leather jacket	noun
 traste	fret (of a guitar)	noun
-regalito	little present	noun
 alcantarilla	drain, sewer	noun
 reverencia	bow, curtsy; reverence	noun
 chuleta	chop, cutlet; crib sheet	noun
-borra	fluff, lint	noun
 inflamar	to inflame; to swell up (inflamarse)	verb
 descendencia	offspring, descendants	noun
 decaer	to decline, to weaken	verb
@@ -1315,7 +1307,7 @@ plática	chat, talk	noun
 combatiente	combatant, fighter	noun
 ejecutiva	executive (woman); executive committee	noun
 elogiar	to praise	verb
-bañado	covered, bathed (in)	adj
+bañado	bathed (in); plated (bañado en oro)	adj
 antiguamente	in the past, formerly	adv
 fulano	so-and-so, what's-his-name	noun
 esfumar	to vanish, to fade away (esfumarse)	verb
@@ -1328,14 +1320,14 @@ morro	snout; nerve, cheek (tener morro)	noun
 antojar	to feel like, to fancy (antojarse)	verb
 numérico	numerical	adj
 batallar	to struggle, to battle	verb
-atropellado	hasty, in a rush; run over	adj
+atropellado	run over, knocked down; hasty, in a rush	adj
 bicarbonato	bicarbonate, baking soda	noun
 tambalear	to stagger, to wobble (tambalearse)	verb
 imprudente	reckless, unwise	adj
 paladar	palate, roof of the mouth	noun
 propiamente	properly, strictly	adv
 pibe	kid, lad	noun
-reencontrar	to meet again; to find again	verb
+reencontrar	to meet again (reencontrarse); to find again	verb
 gratificante	rewarding, gratifying	adj
 manicomio	mental asylum, madhouse	noun
 tortita	pancake	noun
@@ -1358,7 +1350,7 @@ complacido	pleased, satisfied	adj
 cualificado	qualified	adj
 recalcar	to stress, to emphasize	verb
 aturdido	stunned, dazed	adj
-recámara	bedroom; chamber (of a gun)	noun
+recámara	chamber (of a gun); bedroom (Latin America)	noun
 alcaldesa	mayor (woman)	noun
 cachondo	horny; funny	adj
 buzo	diver; overalls	noun
@@ -1367,7 +1359,7 @@ anulado	cancelled, annulled	adj
 colado	in love, with a crush (colado por)	adj
 capo	mafia boss	noun
 cafetera	coffee maker, coffee pot	noun
-tópico	cliché; topical	noun
+tópico	cliché, stereotype	noun
 forro	lining; cover (of a book)	noun
 envejecido	aged	adj
 relucir	to shine, to glitter	verb
@@ -1377,20 +1369,20 @@ arduo	hard, arduous	adj
 ambulante	travelling, itinerant	adj
 anexo	attached, adjoining; annex	adj
 intoxicación	poisoning	noun
-reprobar	to condemn; to fail (an exam)	verb
+reprobar	to condemn; to fail an exam (Latin America)	verb
 infringir	to break (a law), to infringe	verb
 jaleo	racket, noise; mess	noun
 descabellado	crazy, absurd, far-fetched	adj
 manifestante	protester, demonstrator	noun
-valija	suitcase, case	noun
-hermético	airtight; hermetic	adj
+valija	suitcase; diplomatic bag (valija diplomática)	noun
+hermético	airtight, hermetic; secretive	adj
 impedido	disabled	adj
 reo	prisoner, convict; defendant	noun
 avivar	to fan, to stoke; to liven up	verb
 apretón	squeeze; handshake (apretón de manos)	noun
 frenético	frantic, frenzied	adj
 remera	T-shirt (in Argentina)
-habituar	to get used to (habituarse a)	verb
+habituar	to accustom; to get used to (habituarse a)	verb
 depresivo	depressive, depressing	adj
 rotulador	felt-tip pen, marker	noun
 estribo	stirrup	noun
@@ -1413,7 +1405,7 @@ deficiente	poor, deficient	adj
 guarro	dirty, disgusting; pig	adj
 franqueza	frankness, openness	noun
 incentivar	to encourage, to motivate	verb
-pileta	sink; swimming pool	noun
+pileta	swimming pool; sink	noun
 incontable	countless	adj
 grosería	rudeness; swear word	noun
 genialidad	genius; brilliant idea	noun
@@ -1437,26 +1429,26 @@ consigna	slogan; left-luggage office	noun
 pinchado	punctured, flat (tyre)	adj
 importado	imported	adj
 expiatorio	expiatory (chivo expiatorio: scapegoat)	adj
-registrador	registrar; till (caja registradora)	noun
-posta	on purpose (a posta); relay	noun
+registrador	registrar, recorder	noun
+posta	on purpose (a posta); staging post (for horses)	noun
 jerga	slang, jargon	noun
-bloqueador	blocker; sunscreen	noun
-cubeta	bucket; tray	noun
+bloqueador	blocker	noun
+cubeta	tray, shallow tub; bucket (Latin America)	noun
 sobrado	more than enough; full of oneself	adj
 incumbencia	responsibility, concern	noun
 rábano	radish	noun
 consumado	accomplished, consummate	adj
-fulana	so-and-so (woman); tart	noun
+fulana	tart, slut (offensive); so-and-so (woman)	noun
 mueca	grimace, funny face	noun
 helar	to freeze
 pela	peseta (old money, slang)	noun
-mogollón	loads, a lot; crowd	noun
+mogollón	loads, a lot; commotion, mess	noun
 horrorizado	horrified	adj
 picor	itch	noun
 catar	to taste, to sample	verb
 caries	tooth decay, cavity	noun
 rotundamente	flatly, emphatically	adv
-cuelgue	high, trip (drugs)	noun
+cuelgue	crash, freeze (computer); high, trip (drugs)	noun
 cojear	to limp; to wobble	verb
 despojado	stripped, deprived	adj
 soberbio	arrogant, haughty; superb	adj
@@ -1473,11 +1465,11 @@ amortiguar	to muffle, to cushion	verb
 abonar	to pay; to fertilize	verb
 inalcanzable	unattainable, unreachable	adj
 abrigado	wrapped up, warm	adj
-quicio	door frame; patience (sacar de quicio)	noun
+quicio	door frame; to drive mad (sacar de quicio)	noun
 premeditar	to premeditate, to plan	verb
 víveres	provisions, supplies	noun
 expansivo	expansive; shock (onda expansiva)	adj
-indicativo	indicative; sign	adj
+indicativo	indicative; sign (un indicativo)	adj
 sobresaltar	to startle	verb
 escatimar	to skimp on, to be sparing with	verb
 inoportuno	inconvenient, untimely	adj
@@ -1495,21 +1487,19 @@ seudónimo	pseudonym	noun
 aprisa	quickly, fast	adv
 holgazán	lazy; layabout	adj
 cántaro	pitcher, jug	noun
-aconsejado	advised; wise	adj
 indulgente	lenient, indulgent	adj
 bledo	damn (me importa un bledo)	noun
-coqueta	flirtatious; dressing table	adj
 jarro	jug, pitcher	noun
-calza	stocking; wedge, chock	noun
+calza	wedge, chock; stockings, breeches (calzas)	noun
 pavor	dread, terror	noun
 cabales	right mind (en sus cabales)	noun
-ápice	apex, tip; tiny bit	noun
-preñada	pregnant	adj
+ápice	tiny bit (ni un ápice); tip, apex	noun
+preñada	pregnant (of animals; crude of women)	adj
 maga	magician (woman)	noun
 omiso	ignored (hacer caso omiso: to ignore)	adj
 atontado	dopey, stupid; stunned	adj
 compinche	mate, crony	noun
-cortadora	mower, cutter	noun
+cortadora	cutter, slicer; mower (cortadora de césped)	noun
 pasmado	stunned, amazed	adj
 triza	shred, tiny piece (hacer trizas)	noun
 jeta	face, mug; cheek, nerve	noun
@@ -1517,9 +1507,8 @@ nafta	petrol; naphtha	noun
 chusma	riff-raff, mob	noun
 ovación	ovation, applause	noun
 modista	dressmaker, fashion designer	noun
-corpiño	bodice; bra	noun
+corpiño	bodice	noun
 sinsentido	nonsense, absurdity	noun
-lagartijas	press-ups, push-ups	noun
 complexión	build, constitution	noun
 correría	raid; adventure	noun
 saxo	sax, saxophone	noun
@@ -1531,16 +1520,16 @@ desnudar	to undress, to strip	verb
 criatura	creature; baby, child	noun
 luca	thousand pesos	noun
 machacado	crushed; worn out	adj
-prolijo	long-winded; neat, tidy	adj
+prolijo	long-winded, verbose	adj
 santo	holy; saint	adj
 compañero	classmate, colleague; companion, partner	noun
-carro	cart; car (in Latin America)	noun
+carro	cart, trolley; car (in Latin America)	noun
 ingresar	to enter, to join; to be admitted; to pay in	verb
-lente	lens; glasses	noun
+lente	lens	noun
 saque	serve; kick-off	noun
 tutor	guardian; tutor, class teacher	noun
 habano	Havana cigar	noun
-botar	to throw out; to bounce	verb
+botar	to bounce, to jump; to throw out (Lat. America)	verb
 arranque	start (of an engine); fit, outburst	noun
 vagar	to wander, to roam	verb
 cáscara	shell; peel, skin	noun
@@ -1561,7 +1550,7 @@ olimpiada	Olympics; Olympiad	noun
 tonalidad	tone, shade; key (in music)	noun
 acre	acre; (adj) bitter, acrid	noun
 ganadero	livestock farmer, rancher	noun
-madero	timber, log	noun
+madero	timber, log; cop (slang)	noun
 agitación	unrest, agitation	noun
 pipí	wee, pee	noun
 fastidio	annoyance, nuisance	noun
@@ -1570,7 +1559,7 @@ amparar	to protect, to shelter	verb
 trasto	piece of junk; thing	noun
 teñido	dyed	adj
 incumbir	to concern, to be up to	verb
-zafar	to get out of, to get free	verb
+zafar	to get out of, to get free (zafarse)	verb
 rapar	to shave (the head)	verb
 operario	worker, operator	noun
 falto	lacking, short (of)	adj
@@ -1583,7 +1572,7 @@ hombrecillo	little man	noun
 poblador	settler; inhabitant	noun
 malvavisco	marshmallow	noun
 pantufla	slipper	noun
-lechero	milkman; dairy	noun
+lechero	milkman; dairy (vaca lechera)	noun
 desempacar	to unpack	verb
 bordear	to go around, to skirt; to border	verb
 intendente	mayor (in Argentina); manager	noun
@@ -1597,7 +1586,7 @@ pirar	to clear off (pirarse)	verb
 escaño	seat (in parliament)	noun
 viruta	wood shaving	noun
 medianamente	moderately, fairly	adv
-crono	stopwatch, time; time trial	noun
+crono	stopwatch, time; time trial (la crono)	noun
 contabilizar	to count, to enter (in accounts)	verb
 plantel	squad, staff	noun
 insano	unhealthy; insane	adj
@@ -1615,16 +1604,16 @@ localidad	town, place; seat (in a theatre)	noun
 panza	belly, stomach, paunch	noun
 eventualmente	possibly; occasionally	adv
 tampoco	neither, not either
-lucir	to look (good); to shine; to wear, to show off	verb
+lucir	to shine; to wear, to show off	verb
 compromiso	commitment; engagement, appointment	noun
 divertir	to entertain; to have fun (divertirse)	verb
 carnet	card (ID, membership); driving licence	noun
 tic	tic; tick (check mark)	noun
-paleta	trowel; ice lolly (in Latin America)	noun
-bolo	skittle, bowling pin	noun
+paleta	palette; trowel; ice lolly (in Latin America)	noun
+bolo	skittle, bowling pin; gig (concert, show)	noun
 atracar	to mug, to hold up; to moor	verb
 secador	hairdryer, dryer	noun
-ostras	wow!, blimey!; oysters	intj
+ostras	wow!, blimey!; oysters (las ostras)	intj
 avenida	avenue	noun
 remo	oar, paddle; rowing	noun
 hipo	hiccups	noun
@@ -1636,7 +1625,7 @@ verdugo	executioner, hangman	noun
 alacena	cupboard, larder	noun
 gaveta	drawer	noun
 ganga	bargain	noun
-banca	banking, banks; bench	noun
+banca	banking, the banks; bench (Latin America)	noun
 desapercibido	unnoticed	adj
 vida	life	noun
 misterio	mystery	noun
@@ -1644,7 +1633,7 @@ visto	seen	adj
 platino	platinum	noun
 flamenco	flamenco; flamingo; Flemish	noun
 musa	muse
-coso	bullring; thingamajig
+coso	bullring
 tejón	badger
 argentino	Argentinian, Argentine
 olímpico	Olympic
@@ -1653,21 +1642,21 @@ buda	Buddha
 marciano	Martian
 televisivo	TV, television
 florentino	Florentine
-hindú	Hindu
+hindú	Hindu; Indian (from India)
 villancico	Christmas carol
 papás	parents, mum and dad
-vario	various; several (varios)
+vario	several (varios); various, varied
 súper	super, great; (el súper) supermarket
 fruto	fruit; result
 definitivo	final, definitive; conclusive
 jugada	move, play; trick
 pulgada	inch
-liar	to tie up, to wrap up; to mess up (liarla)
+liar	to confuse; to roll up; to mess up (liarla)
 pro	pro, advantage
 varón	male, man
-torno	around (en torno a); lathe
+torno	around (en torno a); turnstile; lathe
 tonelada	ton, tonne
-desgraciado	unfortunate, wretched
+desgraciado	unfortunate, wretched; swine, bastard (insult)
 funcionamiento	functioning, operation
 aroma	aroma, smell, scent
 bancario	bank, banking
@@ -1680,7 +1669,7 @@ controlador	controller; driver (software)	noun
 detector	detector	noun
 fiscalía	prosecution, public prosecutor's office
 estrenar	to use for the first time; to premiere
-delta	delta
+delta	delta (of a river)
 gráfica	graph, chart
 beta	beta
 tramo	stretch, section; flight (of stairs)
@@ -1704,7 +1693,7 @@ coordinador	coordinator	noun
 bombardero	bomber	noun
 empleador	employer	noun
 lama	lama (Buddhist monk)	noun
-constancia	proof, evidence; perseverance
+constancia	perseverance; proof, evidence
 fármaco	drug, medicine
 sacrificado	self-sacrificing, dedicated	adj
 cinematográfico	film, cinematic
@@ -1723,11 +1712,10 @@ flipar	to be amazed, to be crazy about; to trip
 sobretodo	overcoat
 corral	yard, pen, corral
 infame	infamous, vile; dreadful
-tejo	yew
+tejo	yew; disc for games; to flirt (tirar los tejos)
 huevón	lazy sod; idiot	noun
 malla	mesh, net; tights, leggings
 dios	God; god
-cubana	Cuban woman	noun
 mujercita	little woman	noun
 muchachita	young girl, lass	noun
 loba	she-wolf	noun
@@ -1735,7 +1723,7 @@ cascar	to crack, to break; to hit	verb
 ligue	fling, casual date; pick-up	noun
 complacer	to please; to satisfy	verb
 rebotar	to bounce, to ricochet	verb
-cuerno	horn; croissant	noun
+cuerno	horn; to cheat on (poner los cuernos)	noun
 pedo	fart; drunkenness (informal)	noun
 antro	dive, seedy bar; den	noun
 pitillo	cigarette (informal)	noun
@@ -1743,27 +1731,25 @@ perfeccionista	perfectionist	noun
 polizón	stowaway	noun
 moro	Moor; North African (often offensive)	noun
 vainilla	vanilla	noun
-joder	to fuck; to annoy; fuck!, damn!	verb
-puto	fucking, damn	adj
+joder	fuck!, damn!; to piss off, annoy; to fuck (up)	verb
+puto	fucking, bloody, damn	adj
 culo	bum, arse, ass, backside	noun
-cagar	to shit; to screw up	verb
-coño	cunt, pussy; damn!, fuck!	noun
-cagado	shit-scared; full of shit	adj
+cagar	to shit; (cagarla) to screw up	verb
+coño	damn!, fuck!; (qué coño) what the hell; pussy	noun
+cagado	shit-scared; covered in shit	adj
 cagón	scaredy-cat, chicken	noun
 cagarla	to screw up, to fuck up	verb
 marica	queer, poof (offensive slur)	noun
 nenaza	sissy, big girl's blouse (offensive)	noun
 negrata	nigger (offensive slur)	noun
 subnormal	retard, moron (offensive)	noun
-retardado	retarded (offensive)	adj
-chocho	pussy, fanny (vulgar); lupin bean	noun
-folla	(mala folla) nasty streak	noun
+retardado	delayed; retarded (offensive, Latin America)	adj
+chocho	pussy, fanny (vulgar); gaga (viejo chocho)	noun
 mamada	blowjob (vulgar); feed (of a baby)	noun
 mamón	prick, jerk (vulgar); suckling	noun
 pajero	wanker (vulgar)	noun
-putada	dirty trick, shitty thing to do	noun
-pinche	fucking, damn (Mexico); kitchen hand	adj
-vergas	the fuck (qué vergas)	adv
+putada	dirty trick, shitty thing to do; rotten luck	noun
+pinche	kitchen hand; fucking, damn (Mexico)	noun
 leches	the hell (¿qué leches…?)	adv
 porras	damn!, blast!	intj
 meada	pee, piss	noun
@@ -1773,14 +1759,14 @@ furcia	tart, slut (offensive)	noun
 golfa	slut, tart (offensive)	noun
 zorra	bitch, slut (offensive); vixen	noun
 mujerzuela	loose woman, slut (offensive)	noun
-puta	whore, slut; bitch	noun
-gilipollez	bullshit, stupid thing	noun
+puta	whore, slut; bitch; (before a noun) fucking	noun
+gilipollez	bullshit, nonsense; stupid thing	noun
 coñazo	pain in the arse, bore	noun
-cojones	balls, bollocks; fuck!, damn!	intj
-cojonudo	fucking great, brilliant	adj
+cojones	fuck!, damn!; balls, bollocks; guts	intj
+cojonudo	fucking great, brilliant, awesome	adj
 acojonar	to scare the shit out of	verb
 chingar	to fuck; to screw over	verb
-jodido	fucking, damn; fucked, screwed	adj
+jodido	screwed, fucked; really hard; fucking, damn	adj
 toto	pussy, fanny (vulgar)	noun
 lameculos	arse-licker, ass-kisser	noun
 mierda	shit; crap	noun
@@ -1791,11 +1777,10 @@ corneta	bugle, horn	noun
 trompeta	trumpet	noun
 manguera	hose	noun
 higo	fig	noun
-celo	heat (of animals); zeal; jealousy (celos)	noun
+celo	Sellotape; jealousy (celos); heat (mating); zeal	noun
 rapidito	real quick, in a jiffy	adv
 jodidamente	fucking	adv
 masturbar	to masturbate	verb
-nai	butt, bum	noun
 # nouns that are written like a verb form (homographs.tsv)
 sed	thirst	noun
 vela	candle; sail	noun
@@ -1846,7 +1831,7 @@ unir	to unite, to join
 despertar	to wake up (somebody); to wake up (despertarse)
 mejorar	to improve; to get better
 boca	mouth
-hecho	done, made; fact	adj
+hecho	done, made; fact (el hecho)	adj
 consejo	advice, piece of advice; council
 observar	to observe, to watch
 rato	a while, a bit
@@ -1864,7 +1849,7 @@ cubrir	to cover
 privado	private	adj
 contestar	to answer, to reply
 huevo	egg
-familiar	family; familiar; relative	adj
+familiar	family; familiar; relative (un familiar)	adj
 menor	smaller; younger; minor	adj
 siglo	century
 fuente	fountain, spring; source; serving dish
@@ -1912,10 +1897,10 @@ rayo	ray, beam; lightning
 amable	kind, nice	adj
 particular	particular; private	adj
 herido	hurt, injured, wounded	adj
-valer	to be worth; to cost; to be valid
+valer	to be worth; to cost; to be valid, to be OK
 mezclar	to mix
 silla	chair
-hueso	bone; stone
+hueso	bone; stone (of a fruit)
 regalar	to give (as a present); to give away
 dueño	owner; master
 espada	sword
@@ -1967,15 +1952,15 @@ tabla	board, plank; table, chart
 anuncio	advertisement, ad; announcement
 experimentar	to experience; to experiment
 liga	league
-corresponder	to correspond; to be due to
+corresponder	to correspond; to be up to (someone)
 bote	boat; jar, tin; bounce
 centrar	to focus (centrarse); to centre
-aguja	needle; hand
+aguja	needle; hand (of a clock)
 apartar	to move away, to move aside; to set aside
 ala	wing
-crema	cream
+crema	cream (for the skin); custard; cream soup
 introducir	to insert, to put in; to introduce
-pico	beak; peak; pick
+pico	beak; peak; pick; a bit over (y pico)
 salto	jump, leap
 saco	sack, bag
 caber	to fit
@@ -1984,7 +1969,7 @@ justamente	exactly, precisely; just	adv
 parada	stop
 rezar	to pray
 ligero	light; slight	adj
-cierre	closing, closure; zip
+cierre	closing, closure; fastener, clasp
 junta	board, council; meeting
 cancelar	to cancel
 actriz	actress
@@ -1994,7 +1979,7 @@ vaca	cow
 tela	cloth, fabric
 tanque	tank
 costado	side
-hueco	hollow, empty; gap, hole	adj
+hueco	hollow, empty; gap, hole (el hueco)	adj
 localizar	to find, to locate
 emperador	emperor
 implicar	to imply, to mean; to involve
@@ -2015,7 +2000,7 @@ grano	grain; bean; pimple, spot
 nadar	to swim
 forzar	to force
 monte	mountain, hill
-picar	to sting, to itch; to snack; to chop
+picar	to sting, itch; to be spicy; to snack; to chop
 suma	sum
 amanecer	to dawn; dawn, sunrise	verb
 mancha	stain, spot
@@ -2026,7 +2011,7 @@ suelto	loose; loose change	adj
 enfrente	opposite, across the street	adv
 temor	fear
 orar	to pray
-pescar	to fish
+pescar	to fish; to catch (informal)
 obedecer	to obey
 sensible	sensitive	adj
 ácido	acid	noun
@@ -2066,7 +2051,7 @@ limón	lemon
 universitario	university; university student	adj
 residencia	residence; hall of residence; care home
 cifra	figure, number
-mama	breast; mum
+mama	breast; mum (informal, usually mamá)
 laboral	work, labour	adj
 facultad	faculty; ability
 conformar	to settle for (conformarse); to make up
@@ -2095,8 +2080,8 @@ enseñanza	teaching, education
 tragar	to swallow
 lazo	bow, ribbon; tie, bond
 cuero	leather
-apurar	to use up, to finish off; to hurry (apurarse)
-felicitación	congratulations
+apurar	to use up, to finish off; to worry (apurarse)
+felicitación	congratulations; greetings card
 árabe	Arab; Arabic	adj
 soledad	loneliness, solitude
 colar	to strain; to sneak in (colarse)
@@ -2110,7 +2095,7 @@ definición	definition
 tornillo	screw
 verdura	vegetables, greens
 gestión	management; step, formality
-oponer	to oppose (oponerse); to put up
+oponer	to oppose (oponerse); to put up (resistance)
 acomodar	to arrange; to get comfortable (acomodarse)
 habitar	to live in, to inhabit
 diputado	member of parliament, MP
@@ -2119,8 +2104,8 @@ despedida	farewell, goodbye; leaving party
 revisión	check, review; service
 patear	to kick
 bicho	bug, insect; creature
-aprobado	approved; pass, pass mark	adj
-demorar	to delay; to take (time)
+aprobado	approved; passed; a pass (un aprobado)	adj
+demorar	to delay, to hold up
 duelo	duel; mourning, grief
 vengar	to avenge; to take revenge (vengarse)
 remover	to stir
@@ -2131,10 +2116,10 @@ ascensor	lift, elevator
 clavo	nail; clove
 tronco	trunk, log; mate
 relevante	relevant, important	adj
-mojar	to wet; to get wet (mojarse)
+mojar	to wet; to dip; to get wet (mojarse)
 latir	to beat
 pila	battery; pile; sink
-chulo	cool, nice; cocky	adj
+chulo	cool, nice; cocky; pimp (noun)	adj
 virtual	virtual	adj
 manifestación	demonstration, protest; sign, expression
 cobertura	coverage, signal; cover
@@ -2144,8 +2129,8 @@ lavado	washing, wash
 palma	palm
 armadura	armour, suit of armour
 bondad	kindness, goodness
-gemelo	twin; calf; cufflink	adj
-nosotras	we (feminine)	pron
+gemelo	twin; calf; cufflink	noun
+nosotras	we, us (feminine)	pron
 ellas	they, them (feminine)	pron
 convertir	to turn into; to become (convertirse)
 elevar	to raise
@@ -2176,7 +2161,7 @@ trauma	trauma
 soplar	to blow
 despido	dismissal, sacking
 clavar	to nail, to stick
-antigüedad	antique; age, antiquity
+antigüedad	antique; antiquity, age; seniority (at work)
 cesar	to cease, to stop
 contenedor	container; large bin, skip	noun
 forzado	forced	adj
@@ -2215,10 +2200,10 @@ vertical	vertical	adj
 imitar	to imitate
 manchar	to stain, to get dirty
 custodia	custody
-obrero	worker, workman	adj
+obrero	worker, workman; working-class (clase obrera)	noun
 quebrar	to break, to snap; to go bankrupt
 esfera	sphere
-captura	capture
+captura	capture, catch; screenshot (captura de pantalla)
 envenenar	to poison
 tope	limit, maximum; end, stop
 portada	cover, front page
@@ -2233,9 +2218,9 @@ bastar	to be enough
 despejado	clear; wide awake	adj
 agradecimiento	gratitude, thanks
 riñón	kidney
-estacionamiento	car park, parking
+estacionamiento	parking; car park (in Latin America)
 jamón	ham
-comisario	superintendent, chief inspector; commissioner
+comisario	superintendent (police); commissioner
 retomar	to resume, to take up again
 fracasar	to fail
 miserable	miserable, wretched; mean, stingy	adj
@@ -2244,7 +2229,7 @@ sangrar	to bleed
 codo	elbow
 crack	ace, star; crack
 perla	pearl
-paliza	beating; drag, pain
+paliza	beating; bore, pain (dar la paliza)
 chupar	to suck
 flash	flash
 enano	dwarf; tiny	adj
@@ -2261,7 +2246,7 @@ nevera	fridge
 cordón	shoelace; cord
 oposición	opposition; civil service exam
 mero	mere	adj
-terminal	terminal	adj
+terminal	terminal (airport, bus); terminal (of illness)	noun
 celos	jealousy
 arar	to plough
 aprobación	approval
@@ -2276,7 +2261,7 @@ mérito	merit
 nuez	walnut; nut; Adam's apple
 pestaña	eyelash; tab
 emisión	broadcast; emission
-fundador	founder; founding	adj
+fundador	founder	noun
 incorrecto	incorrect, wrong	adj
 salchicha	sausage
 correa	strap; lead, leash; belt
@@ -2288,7 +2273,7 @@ aguardar	to wait for, to await
 margarita	daisy
 configurar	to set up, to configure; to shape
 suceso	event, incident
-contador	meter, counter; accountant
+contador	meter, counter; accountant (Latin America)
 radical	radical	adj
 desplazar	to move, to displace; to travel (desplazarse)
 residuo	waste; residue
@@ -2303,7 +2288,7 @@ gozar	to enjoy
 cicatriz	scar
 revivir	to relive; to revive
 sembrar	to sow, to plant
-dinámica	dynamics; activity
+dinámica	dynamics
 linterna	torch, flashlight
 tenso	tense	adj
 mecánica	mechanics
@@ -2362,12 +2347,12 @@ pañuelo	handkerchief, tissue; scarf
 cápsula	capsule
 palanca	lever
 estreno	premiere; release; first time used
-accesorio	accessory	adj
+accesorio	accessory	noun
 reproducción	reproduction
 derramar	to spill; to shed
 relativo	relative	adj
-pescador	fisherman; fishing	adj
-calabaza	pumpkin
+pescador	fisherman, angler	noun
+calabaza	pumpkin, squash
 montaje	assembly; editing; set-up
 definido	defined, definite	adj
 siervo	servant; serf
@@ -2409,18 +2394,18 @@ glorioso	glorious	adj
 trapo	cloth, rag
 alterado	upset, agitated; altered	adj
 vestuario	changing room; wardrobe, costumes
-consciencia	awareness, consciousness; conscience
+consciencia	awareness, consciousness
 calificar	to describe, to rate; to mark, to grade
 artefacto	device; artefact
 huelga	strike
 valla	fence; hurdle; billboard
 provecho	benefit, advantage
-tercio	third; bottle of beer
+tercio	third (fraction); bottle of beer (33 cl)	noun
 ejercitar	to exercise, to train
 ensayar	to rehearse, to practise; to test
 devorar	to devour
 imán	magnet; imam
-cal	lime, whitewash
+cal	lime (the mineral); limescale
 detallado	detailed	adj
 tubería	pipe, pipes
 matriz	matrix; womb
@@ -2443,7 +2428,7 @@ discreto	discreet	adj
 resaltar	to stand out; to highlight
 tumbar	to knock down; to lie down (tumbarse)
 acondicionado	conditioned; equipped	adj
-desvanecer	to vanish, to fade away (desvanecerse)
+desvanecer	to vanish, to fade; to faint (desvanecerse)
 enfocado	in focus; focused	adj
 psíquico	mental, psychic	adj
 sabroso	tasty, delicious	adj
@@ -2476,7 +2461,7 @@ limitación	limitation
 determinación	determination; decision
 cocodrilo	crocodile
 altavoz	loudspeaker, speaker
-enrollar	to roll up; to get off with (enrollarse)
+enrollar	to roll up; to go on and on, snog (enrollarse)
 honrado	honest, decent	adj
 apoderar	to seize, to take control (apoderarse)
 reparto	delivery; cast; distribution
@@ -2500,7 +2485,7 @@ esqueleto	skeleton
 debatir	to debate
 apestar	to stink
 agarre	grip
-arca	chest; ark
+arca	ark; chest, coffer
 colchón	mattress
 timbre	doorbell, bell; timbre
 maldecir	to curse
@@ -2543,7 +2528,7 @@ auxiliar	auxiliary; assistant	adj
 audición	hearing; audition
 natal	native, home	adj
 hebra	thread, strand
-interponer	to come between (interponerse); to lodge
+interponer	to come between (interponerse); to file (a suit)
 cofre	chest
 mandamiento	commandment; warrant
 magdalena	fairy cake, small sponge cake
@@ -2557,14 +2542,14 @@ plancha	iron; grill, hotplate
 respiratorio	respiratory	adj
 rencor	grudge, resentment
 parrilla	grill
-cocido	boiled, cooked; stew	adj
+cocido	boiled, cooked; stew (el cocido)	adj
 atrevido	daring, bold; cheeky	adj
-pantano	swamp; reservoir
+pantano	reservoir; swamp, marsh
 puñado	handful
 pasto	pasture, grass
 curado	cured; healed	adj
 ofrenda	offering
-referente	point of reference, role model; relating (to)	adj
+referente	role model, point of reference	noun
 optimista	optimistic	adj
 navideño	Christmas	adj
 denso	dense, thick	adj
@@ -2581,17 +2566,16 @@ rígido	rigid, stiff	adj
 empate	draw, tie
 occidente	the West
 apuro	tight spot, difficulty; embarrassment
-callejero	street; street map	adj
+callejero	street; stray (dog, cat); street map	adj
 morado	purple	adj
 esponja	sponge
-paja	straw
+paja	straw (dry stalks)
 indicio	sign, clue, indication
 gorro	hat, woolly hat
 recompensar	to reward
 estafa	scam, fraud
 integral	wholemeal; comprehensive, full	adj
 creciente	growing, increasing	adj
-iniciado	initiated, started	adj
 alba	dawn
 esparcir	to scatter, to spread
 yacer	to lie
@@ -2623,7 +2607,7 @@ traslado	move, transfer
 disminución	decrease, reduction
 decena	ten, about ten
 batido	milkshake, smoothie	noun
-carrito	trolley, cart
+carrito	trolley, cart; pushchair
 torpe	clumsy	adj
 inundación	flood
 enriquecer	to enrich; to get rich (enriquecerse)
@@ -2633,7 +2617,7 @@ extracción	extraction
 rondar	to prowl around, to hang around; to be about
 voltio	volt
 seno	breast, bosom
-manifiesto	manifesto; evident, clear	adj
+manifiesto	evident, clear; manifesto (el manifiesto)	adj
 brecha	gap; breach
 maletero	boot, trunk
 presentador	presenter, host
@@ -2655,10 +2639,10 @@ repuesto	spare part, spare
 bañera	bath, bathtub
 doctrina	doctrine
 residir	to reside, to live
-plateado	silver	adj
+plateado	silver, silvery; silver-plated	adj
 dominante	dominant	adj
 peón	pawn; labourer
-panorama	panorama, view; outlook, situation
+panorama	panorama, view; outlook
 palito	little stick
 desventaja	disadvantage
 caravana	caravan; traffic jam
@@ -2680,7 +2664,7 @@ contribución	contribution
 himno	anthem, hymn
 contraste	contrast
 chisme	piece of gossip; gadget, thing
-exhibición	exhibition, display
+exhibición	display, show; exhibition
 filete	steak, fillet
 carril	lane
 morada	dwelling, abode
@@ -2712,8 +2696,8 @@ soberano	sovereign	adj
 propaganda	advertising, advertisements; propaganda
 colapsar	to collapse; to bring to a standstill
 bombardear	to bomb
-poblado	populated; village, settlement	adj
-venda	bandage
+poblado	populated; village, settlement (el poblado)	adj
+venda	bandage; blindfold
 mates	maths
 vara	stick, rod
 menta	mint
@@ -2730,7 +2714,7 @@ cesta	basket
 repleto	full, packed	adj
 atentado	attack, terrorist attack
 puntada	stitch
-caballería	cavalry
+caballería	cavalry; chivalry
 ingenuo	naive	adj
 inverso	reverse, opposite	adj
 convivir	to live together
@@ -2779,7 +2763,7 @@ bajada	descent, way down; drop
 cardenal	cardinal; bruise
 matón	thug, bully
 cartucho	cartridge
-argumentar	to argue
+argumentar	to argue (a case), to give reasons
 arrebatar	to snatch
 reinar	to reign
 proseguir	to continue, to go on
@@ -2823,14 +2807,14 @@ entusiasmado	excited, enthusiastic	adj
 legítimo	legitimate	adj
 interceptar	to intercept
 bolita	little ball
-franquicia	franchise
+franquicia	franchise; excess (on an insurance policy)
 alteración	alteration, change; disturbance
 grifo	tap
 avatar	avatar; ups and downs (avatares)
 propina	tip
 sanidad	health service; health
 acechar	to lurk, to lie in wait for
-asentar	to settle (asentarse); to lay down
+asentar	to settle (asentarse); to establish
 bocado	bite, mouthful
 lema	slogan, motto
 enganchado	hooked, addicted	adj
@@ -2853,7 +2837,7 @@ capricho	whim; treat
 brujo	wizard, sorcerer
 acta	minutes, record; certificate
 hondo	deep	adj
-obrar	to act, to work
+obrar	to act, to behave
 regir	to govern, to rule
 secta	sect, cult
 maletín	briefcase
@@ -2863,7 +2847,7 @@ veloz	fast, swift	adj
 ofendido	offended	adj
 anticipar	to bring forward; to anticipate
 inquilino	tenant
-impecable	impeccable	adj
+impecable	impeccable; spotless	adj
 compensación	compensation
 densidad	density
 especular	to speculate
@@ -2899,11 +2883,11 @@ empuje	push; drive
 escondite	hiding place; hide-and-seek
 paraguas	umbrella
 desencadenar	to trigger, to unleash
-fósforo	match; phosphorus
-agregado	attaché; added	adj
-reclamo	lure, attraction; complaint
+fósforo	phosphorus; match
+agregado	added; attaché (el agregado)	adj
+reclamo	lure, attraction; complaint (Latin America)
 articulación	joint
-patente	patent; obvious	noun
+patente	patent; obvious (as an adjective)	noun
 tendido	lying down; hung out	adj
 espantar	to scare away, to frighten
 alistar	to enlist (alistarse)
@@ -2912,7 +2896,7 @@ dependencia	dependence; room
 huerto	vegetable garden, orchard
 suposición	assumption
 peluche	cuddly toy, soft toy
-réplica	reply; replica; aftershock
+réplica	replica, copy; aftershock; reply, retort
 suero	serum; drip, saline
 cono	cone
 restablecer	to restore; to recover (restablecerse)
@@ -2934,9 +2918,9 @@ cross	cross-country
 cúpula	dome; leadership
 descuidado	careless; neglected	adj
 acelerador	accelerator	noun
-siniestro	sinister; accident, disaster	adj
+siniestro	sinister; accident, disaster (el siniestro)	adj
 tolerancia	tolerance
-sinceridad	sincerity
+sinceridad	sincerity, honesty
 avena	oats
 curación	cure; healing
 mora	blackberry; mulberry
@@ -2961,15 +2945,15 @@ lancha	motorboat, launch
 ingenio	wit, ingenuity; device
 baúl	trunk, chest
 velada	evening, soirée
-acogida	welcome, reception
+acogida	welcome, reception; fostering (de acogida)
 concretamente	specifically	adv
 gozo	joy
 silvestre	wild	adj
 espeluznante	hair-raising	adj
 fiable	reliable	adj
 tallo	stem, stalk
-licenciado	graduate; graduated	adj
-resonancia	resonance; scan, MRI
+licenciado	graduate	noun
+resonancia	MRI scan; resonance
 acercamiento	approach; rapprochement
 almendra	almond
 matanza	slaughter, massacre
@@ -2982,7 +2966,7 @@ intruso	intruder	noun
 altitud	altitude
 útero	womb, uterus
 curiosamente	curiously, strangely	adv
-hoguera	bonfire
+hoguera	bonfire, campfire; stake (for burning people)
 adquirido	acquired	adj
 simpatía	friendliness, liking
 hinchado	swollen	adj
@@ -3000,7 +2984,7 @@ aparcamiento	car park; parking
 honra	honour
 inflar	to inflate, to blow up
 taquilla	ticket office, box office; locker
-descomponer	to break down; to rot (descomponerse)
+descomponer	to split into parts; to rot (descomponerse)
 lodo	mud
 bucle	loop; curl
 regañar	to tell off, to scold
@@ -3016,7 +3000,7 @@ bata	dressing gown; white coat, overall
 barbacoa	barbecue
 sancionar	to penalize, to sanction
 inseguridad	insecurity
-magistrado	judge, magistrate
+magistrado	judge (of a higher court)
 convincente	convincing	adj
 citado	quoted, mentioned	adj
 pabellón	pavilion; wing, block
@@ -3035,7 +3019,7 @@ cocer	to boil, to cook; to bake
 documentar	to document; to do research (documentarse)
 cimiento	foundation, foundations
 ayuno	fasting, fast	noun
-clavado	identical; stuck; spot on	adj
+clavado	nailed, stuck in; identical; spot on	adj
 ebrio	drunk	adj
 sombrío	gloomy, sombre	adj
 restauración	restoration; catering
@@ -3049,11 +3033,11 @@ mascarilla	face mask, mask
 reliquia	relic
 diligencia	diligence; stagecoach
 grandote	huge	adj
-contundente	blunt; forceful, convincing	adj
+contundente	forceful, convincing; blunt (weapon)	adj
 neto	net	adj
 franja	strip, band
 armamento	weapons, armament
-consumido	consumed, used up	adj
+consumido	consumed, used up; gaunt, haggard	adj
 problemático	problematic	adj
 umbral	threshold
 confort	comfort
@@ -3061,7 +3045,7 @@ radiante	radiant	adj
 devoto	devout	adj
 gema	gem
 equilibrar	to balance
-peña	crag, rock; group of friends, club
+peña	group of friends, club; people; crag, rock
 arsenal	arsenal
 estufa	heater, stove
 anhelo	longing, desire
@@ -3078,7 +3062,7 @@ trío	trio; threesome
 tara	defect, flaw
 cobro	payment, collection
 adherir	to stick, to adhere
-instruir	to instruct
+instruir	to instruct, to train; to investigate (a case)
 carpintero	carpenter
 eclipse	eclipse
 biografía	biography
@@ -3095,11 +3079,11 @@ espeso	thick	adj
 mítico	legendary, mythical	adj
 alimentario	food	adj
 diccionario	dictionary
-limpiador	cleaning; cleaner	adj
+limpiador	cleaner (product or person)	noun
 pingüino	penguin
 admisión	admission
 asar	to roast, to grill
-aventurero	adventurous; adventurer	adj
+aventurero	adventurous; adventurer (un aventurero)	adj
 trepar	to climb
 correspondencia	correspondence, mail; connection
 manto	cloak; layer, blanket
@@ -3127,14 +3111,14 @@ atentamente	attentively; yours sincerely	adv
 elegancia	elegance
 concesión	concession
 charco	puddle
-lomo	back; loin, pork loin
+lomo	loin; back (of an animal); spine (of a book)
 evadir	to evade; to escape (evadirse)
-jarra	jug, pitcher
+jarra	jug, pitcher; beer mug
 asignación	allocation; allowance
 posada	inn
 robusto	robust, sturdy	adj
-remate	finishing touch; shot, header
-ático	attic; penthouse
+remate	finishing touch; shot (at goal)
+ático	penthouse, top-floor flat; attic
 váter	toilet
 remar	to row
 destapar	to uncover, to open
@@ -3161,7 +3145,7 @@ prestigio	prestige
 rebote	rebound, bounce
 recorte	cut, cutback; cutting, clipping
 buey	ox
-complemento	accessory; complement, object
+complemento	accessory; complement; object (in grammar)
 puerco	pig	noun
 incrustar	to embed
 apuntado	written down; signed up; pointed	adj
@@ -3190,7 +3174,7 @@ informático	computer; computer technician	adj
 chistoso	funny	adj
 percatar	to notice, to realize (percatarse)
 competente	competent	adj
-autonomía	autonomy; battery life, range
+autonomía	autonomy; autonomous region; battery life, range
 nana	lullaby
 empapado	soaked, drenched	adj
 contradecir	to contradict
@@ -3205,7 +3189,7 @@ chatarra	scrap metal, junk
 filtración	leak; filtration
 exprimir	to squeeze
 ente	entity, body
-lona	canvas
+lona	canvas; tarpaulin
 cuidador	carer, keeper
 machacar	to crush
 benéfico	charity, charitable; beneficial	adj
@@ -3251,7 +3235,7 @@ borroso	blurred	adj
 agrandar	to enlarge, to make bigger
 toser	to cough
 bollo	bun, pastry; dent, bump
-festivo	public holiday; festive	noun
+festivo	public holiday	noun
 fatiga	fatigue
 destreza	skill, dexterity
 mecha	wick, fuse; highlight (in hair)
@@ -3266,7 +3250,7 @@ audaz	bold, daring	adj
 hispano	Hispanic	adj
 desmoronar	to collapse, to fall apart (desmoronarse)
 pedal	pedal
-rayar	to scratch; to go over and over it (rayarse)
+rayar	to scratch; to overthink (rayarse)
 fregar	to wash up, to scrub, to mop
 advertido	warned	adj
 rebelar	to rebel (rebelarse)
@@ -3291,7 +3275,7 @@ presunto	alleged	adj
 jubilación	retirement; pension
 amablemente	kindly	adv
 alucinar	to be amazed; to hallucinate
-tableta	tablet; bar
+tableta	tablet; bar (of chocolate)
 empeñar	to pawn; to insist (empeñarse)
 estatura	height
 broche	brooch, clasp
@@ -3353,7 +3337,7 @@ rociar	to spray, to sprinkle
 fusilar	to shoot, to execute by firing squad
 cantera	quarry; youth academy
 estafador	swindler, con man
-yeso	plaster
+yeso	plaster (for walls, casts); gypsum
 comprensible	understandable	adj
 eficacia	effectiveness
 alineación	line-up; alignment
@@ -3366,13 +3350,13 @@ ventanilla	window (of a car); counter, ticket window
 coartada	alibi
 polémica	controversy
 disimular	to hide, to conceal; to pretend
-manía	mania, obsession; dislike
+manía	odd habit, quirk; obsession; dislike
 extracto	extract; statement
-peleador	quarrelsome	adj
+peleador	fighter; quarrelsome	noun
 petar	to be a hit; to pack out; to crash, to break
 aprovechado	opportunist, freeloader; well used	adj
 terrenal	earthly, worldly	adj
-rector	rector, vice-chancellor; governing	adj
+rector	rector, vice-chancellor (of a university)	noun
 jubilado	retired; pensioner	adj
 trazado	layout, route
 ansiar	to long for, to yearn for
@@ -3382,7 +3366,7 @@ cacao	cocoa; muddle
 importación	import
 desvío	detour, diversion
 envase	container, packaging
-promotor	promoter, developer	adj
+promotor	promoter, developer	noun
 volcánico	volcanic	adj
 suplente	substitute, reserve	adj
 económicamente	financially, economically	adv
@@ -3417,13 +3401,13 @@ grosor	thickness
 contrabando	smuggling; contraband
 imponente	imposing, impressive	adj
 filtrado	filtered; leaked	adj
-bajista	bass player
+bajista	bass player	noun
 fallido	failed	adj
 aliviado	relieved	adj
 casualmente	by chance; funnily enough	adv
 persistir	to persist
 barbilla	chin
-excitado	excited; aroused	adj
+excitado	sexually aroused; worked up, overexcited	adj
 boceto	sketch
 búho	owl
 vanguardia	forefront, vanguard; avant-garde
@@ -3438,33 +3422,33 @@ camping	campsite; camping
 quebrado	broken; bankrupt	adj
 escéptico	sceptical	adj
 calamar	squid
-escote	neckline, low neckline
-subrayar	to underline; to emphasize
+escote	neckline; cleavage
+subrayar	to underline; to emphasise, to stress
 geografía	geography
 comprensivo	understanding	adj
-labial	lipstick; lip	noun
+labial	lip, of the lips (herpes labial)	adj
 irracional	irrational	adj
 asombro	amazement, astonishment
 estantería	shelves, bookcase
 despreciable	despicable; negligible	adj
-defendido	client (of a lawyer); defended	noun
+defendido	defendant (a lawyer's client)	noun
 basurero	rubbish dump; dustman
-errar	to miss; to be wrong; to wander
+errar	to make a mistake; to miss; to wander
 apurado	in a tight spot; awkward; in a hurry	adj
 disgustar	to upset; to displease
 anticipado	early, advance	adj
 palillo	toothpick; chopstick; drumstick
 olfato	sense of smell
-excitante	exciting	adj
+excitante	exciting; stimulating, arousing	adj
 sumergido	submerged; underground	adj
 neutro	neutral; neuter	adj
-agonía	agony
+agonía	death throes, last moments; agony
 tachar	to cross out; to brand
 requerimiento	request, requirement
 invención	invention
 anticuado	old-fashioned	adj
-mafioso	mafia; gangster	adj
-cólera	anger, rage; cholera
+mafioso	mafia; mobster, gangster (as a noun)	adj
+cólera	anger, rage; cholera (el cólera)
 trabar	to strike up; to jam (trabarse)
 adversidad	adversity
 monstruoso	monstrous	adj
@@ -3481,9 +3465,9 @@ abrumador	overwhelming	adj
 guarida	den, lair; hideout
 encubrir	to cover up, to conceal
 despliegue	deployment; display
-pelado	bare; peeled; shorn	adj
+pelado	bare; peeled; shorn; skint, broke	adj
 azufre	sulphur
-vacante	vacancy; vacant	noun
+vacante	vacancy	noun
 reseña	review
 agotador	exhausting	adj
 irrelevante	irrelevant	adj
@@ -3500,7 +3484,7 @@ cuenca	basin; eye socket
 embrujado	haunted, bewitched	adj
 susceptible	touchy, sensitive; open (to)	adj
 balde	bucket
-abortar	to have an abortion; to abort
+abortar	to have an abortion; to miscarry; to abort
 asentir	to nod, to agree
 pauta	guideline, pattern
 susurro	whisper
@@ -3520,7 +3504,7 @@ recogida	collection, pick-up
 inalámbrico	wireless	adj
 buceo	scuba diving, diving
 contratación	hiring, recruitment
-reproductor	player; reproductive	noun
+reproductor	player (CD, DVD, video)	noun
 cabecera	headboard; header, heading
 faz	face
 implacable	relentless, ruthless	adj
@@ -3528,13 +3512,13 @@ reprimir	to repress, to suppress
 tormento	torment
 abatido	dejected, down	adj
 incapacidad	inability; incapacity
-tallado	carving; carved	noun
+tallado	carving	noun
 cresta	crest; comb; mohican
 estremecer	to shake; to shudder (estremecerse)
 balsa	raft; pool
 cargamento	load, cargo
 documentado	documented; well-informed	adj
-carnal	carnal	adj
+carnal	carnal; related by blood (primo carnal)	adj
 incienso	incense
 atroz	atrocious, dreadful	adj
 tinte	dye; dry cleaner's
@@ -3542,7 +3526,7 @@ inquietar	to worry
 desplomar	to collapse, to plummet (desplomarse)
 bikini	bikini
 sucursal	branch	noun
-urna	urn; ballot box
+urna	ballot box; urn
 venida	coming, arrival
 desarmado	unarmed	adj
 empujón	push, shove
@@ -3565,9 +3549,9 @@ ahorcar	to hang
 vendar	to bandage
 impartir	to give, to teach
 enorgullecer	to make proud; to be proud (enorgullecerse)
-pito	whistle
+pito	whistle; willy (penis)
 puramente	purely	adv
-delirio	delirium
+delirio	delirium; delusion
 operado	operated on; having had surgery	adj
 tramposo	cheat	noun
 provisional	provisional, temporary	adj
@@ -3576,8 +3560,7 @@ archivar	to file; to shelve
 gemir	to moan, to groan
 primordial	fundamental, essential	adj
 vidente	clairvoyant
-alfileres	pins
-rizo	curl; curly	noun
+rizo	curl, lock (of hair)	noun
 inmóvil	motionless, still	adj
 boletín	bulletin, newsletter
 popa	stern
@@ -3619,7 +3602,7 @@ caótico	chaotic	adj
 recado	errand; message
 perjudicial	harmful	adj
 títere	puppet
-retención	retention; traffic jam, hold-up (retenciones)
+retención	tailback (retenciones); tax withheld; retention
 infidelidad	infidelity
 erradicar	to eradicate
 dañino	harmful	adj
@@ -3642,7 +3625,7 @@ cucharadita	teaspoonful
 elevación	elevation, raising
 artesanía	crafts, craftsmanship
 pupila	pupil
-crianza	upbringing
+crianza	upbringing; breeding; ageing (of wine)
 improvisado	improvised	adj
 plató	set, studio
 revancha	rematch; revenge
@@ -3657,11 +3640,11 @@ forastero	stranger, outsider	noun
 esclavizar	to enslave
 fogata	campfire, bonfire
 avistamiento	sighting
-escuadra	squad; set square
+escuadra	set square; squad; squadron (of ships)
 huerta	vegetable garden; farmland
 desafiante	defiant; challenging	adj
 accidental	accidental	adj
-aclarado	rinse; cleared up	noun
+aclarado	rinse, rinsing	noun
 convivencia	living together, coexistence
 parejo	even, level; similar	adj
 propenso	prone	adj
@@ -3684,7 +3667,7 @@ bache	pothole; bad patch
 absolver	to acquit, to absolve
 pitar	to blow the whistle; to beep, to hoot
 victorioso	victorious	adj
-proporcionado	proportionate; provided	adj
+proporcionado	proportionate, well-proportioned	adj
 honorario	honorary; fees (honorarios)	adj
 conmoción	shock; concussion
 capitana	captain
@@ -3712,9 +3695,9 @@ subordinado	subordinate	adj
 prodigio	prodigy, marvel
 palco	box
 apilar	to stack, to pile up
-conteo	count
+conteo	count, counting
 pulido	polished	adj
-dureza	hardness; harshness
+dureza	hardness; harshness; hard skin, callus
 sustento	sustenance, livelihood
 sortear	to draw lots for, to raffle; to dodge
 canino	canine	adj
@@ -3725,7 +3708,7 @@ selectivo	selective	adj
 engañoso	misleading, deceptive	adj
 alfiler	pin
 mortero	mortar
-ordenanza	by-law, ordinance; office porter
+ordenanza	by-law, ordinance; office porter (un ordenanza)
 barranco	ravine, gully
 culminar	to culminate; to complete
 sincronizar	to synchronize
@@ -3753,7 +3736,7 @@ egoísmo	selfishness
 camarote	cabin
 pitido	beep, whistle
 pastelito	little cake
-casillero	pigeonhole, locker
+casillero	set of pigeonholes; locker (LatAm)
 raja	slice; crack, slit
 sinónimo	synonym	noun
 zar	tsar
@@ -3771,15 +3754,15 @@ glorificar	to glorify
 comúnmente	commonly	adv
 estrado	platform, stand
 afligido	distressed, grief-stricken	adj
-suspenso	fail; failed	noun
+suspenso	fail (exam mark)	noun
 pincho	bar snack, pintxo; spike; skewer
 contentar	to please; to make do with (contentarse)
 tapadera	lid; cover, front
 deidad	deity
 derretido	melted	adj
 antojo	craving, whim; birthmark
-insuficiencia	insufficiency, failure
-intrigante	intriguing	adj
+insuficiencia	insufficiency, lack; failure (of an organ)
+intrigante	intriguing; scheming	adj
 semifinal	semi-final
 zeta	letter Z
 perdición	downfall, ruin
@@ -3796,7 +3779,7 @@ cínico	cynical; brazen	adj
 cloro	chlorine
 apagón	power cut, blackout
 angustiado	anguished, distressed	adj
-enchufe	plug, socket; connections, friends on top
+enchufe	plug, socket; connections (influence)
 plenitud	fullness; prime
 suavidad	softness, gentleness
 cochino	pig; filthy	noun
@@ -3808,10 +3791,10 @@ rosca	ring-shaped bread; thread (of a screw)
 materializar	to materialize, to carry out
 cava	cava, Spanish sparkling wine	noun
 rastreo	tracking, search
-intermitente	indicator; intermittent	noun
+intermitente	indicator (on a car)	noun
 bondadoso	kind	adj
 dominó	dominoes
-óptico	optical; optician	adj
+óptico	optical, optic; optician (el óptico)	adj
 infracción	offence, infringement
 engranaje	gear, gears
 emanar	to emanate
@@ -3830,10 +3813,10 @@ acoplar	to fit, to connect; to tag along (acoplarse)
 trámites	paperwork, formalities
 obsoleto	obsolete	adj
 bastidor	frame; wings, backstage (bastidores)
-procurador	attorney, solicitor
+procurador	legal representative in court (not the lawyer)
 amparo	protection, shelter
 abundar	to abound, to be plentiful
-anticipación	anticipation; notice, advance
+anticipación	advance, notice (con anticipación); anticipation
 imprenta	printing press, printer's
 represalia	reprisal
 defectuoso	faulty, defective	adj
@@ -3846,7 +3829,7 @@ soldar	to weld, to solder
 radiador	radiator
 auge	boom, peak
 confinamiento	lockdown, confinement
-computación	computing
+computación	computing, computer science
 maniquí	mannequin
 estirado	stretched out; snooty, stuck-up	adj
 odioso	hateful, horrible	adj
@@ -3860,7 +3843,7 @@ arrastre	dragging; trawling
 emparejar	to pair, to match
 trucha	trout
 rendición	surrender
-alcaldía	mayor's office; town hall
+alcaldía	mayor's office, post of mayor; town hall
 afiliado	member
 madrina	godmother
 amateur	amateur	adj
@@ -3877,8 +3860,8 @@ temporizador	timer
 saldar	to settle, to pay off; to sell off
 camionero	lorry driver, truck driver	noun
 obsequio	gift
-imprevisto	unforeseen; unexpected event	adj
-medidor	meter, gauge	noun
+imprevisto	unforeseen; unexpected event (as a noun)	adj
+medidor	gauge, measuring device; meter (Latin America)	noun
 potable	drinkable	adj
 pintoresco	picturesque	adj
 calentador	heater, water heater
@@ -3891,7 +3874,7 @@ calzón	shorts; underpants
 proyector	projector
 gaviota	seagull
 esmalte	enamel; nail varnish
-allanamiento	breaking and entering; raid
+allanamiento	breaking and entering, trespass
 jueza	judge
 semejanza	similarity, resemblance
 avecinar	to approach, to be on the way (avecinarse)
@@ -3904,11 +3887,11 @@ excitación	excitement; arousal
 telenovela	soap opera
 yarda	yard
 rizado	curly	adj
-conveniencia	convenience
+conveniencia	advisability, suitability; convenience
 notorio	well-known, evident	adj
 custodiar	to guard
 chiflado	crazy, nuts	adj
-emergente	emerging	adj
+emergente	emerging; pop-up (ventana emergente)	adj
 prótesis	prosthesis, artificial limb
 lujuria	lust
 chillar	to scream, to shriek
@@ -3925,7 +3908,7 @@ jacuzzi	jacuzzi
 pereza	laziness
 lombriz	worm, earthworm
 viceversa	vice versa	adv
-relevo	relay; relief, replacement
+relevo	relief, replacement; relay (carrera de relevos)
 evocar	to evoke
 auditorio	auditorium; audience
 sanador	healing; healer	adj
@@ -3956,13 +3939,13 @@ temple	composure, mettle
 incursión	raid; incursion, venture
 pisada	footprint, footstep
 derrocar	to overthrow
-vicioso	dissolute, depraved; keen, addicted	adj
+vicioso	depraved; addicted; vicious (círculo vicioso)	adj
 asesoramiento	advice
 simulacro	drill; sham
 cabrear	to get angry (cabrearse); to make angry
 ahuyentar	to scare away
 negligencia	negligence
-mechón	lock, strand
+mechón	lock, strand (of hair)
 fotograma	still, frame
 rabo	tail
 bufete	law firm
@@ -3977,26 +3960,26 @@ matiz	nuance; shade
 progresista	progressive	adj
 sobrante	left over, surplus	adj
 caimán	alligator, caiman
-bombo	bass drum; hype; baby bump	noun
+bombo	bass drum; lottery drum; hype; baby bump	noun
 comparecer	to appear (in court)
 acosador	stalker, bully	noun
-vértigo	fear of heights, vertigo
+vértigo	vertigo (fear of heights); dizziness
 reprender	to reprimand
 contratiempo	setback
 travesura	prank, mischief
 dialogar	to talk, to have a dialogue
 polvos	powder
-raso	flat, clear; satin	adj
+raso	flat, level; clear (sky); satin (el raso)	adj
 hospitalario	hospital; hospitable	adj
 seso	brain, brains
 descuido	carelessness, oversight
-emprendimiento	enterprise, venture
+emprendimiento	entrepreneurship; venture, enterprise
 aclamar	to acclaim
 tailandés	Thai	adj
 machista	sexist, male chauvinist	adj
 grada	stand, terraces
 mezquino	mean, petty	adj
-trámite	procedure, formality
+trámite	procedure, formality; paperwork (trámites)
 ocio	leisure, free time
 telaraña	spider's web, cobweb
 notario	notary
@@ -4013,7 +3996,7 @@ transbordador	ferry; shuttle
 merecedor	worthy, deserving	adj
 templado	lukewarm, mild	adj
 encarnación	incarnation, embodiment
-estampado	pattern, print; printed
+estampado	pattern, print (on fabric)
 deslumbrar	to dazzle
 cepa	strain; vine
 guerrera	warrior
@@ -4054,18 +4037,18 @@ amplificar	to amplify
 intensamente	intensely	adv
 narración	story, narration
 primeramente	firstly, first	adv
-ambientar	to set
+ambientar	to set (a story, a film); to give atmosphere to
 puntería	aim, marksmanship
-militante	activist, militant
+militante	party member; activist, militant
 foca	seal
 bronceado	suntan, tan; tanned	noun
 merengue	meringue; merengue
 cordura	sanity
-carroza	carriage, float
+carroza	float (in a parade); carriage
 abrochar	to fasten, to do up
 pandillero	gang member
 logotipo	logo
-horquilla	hairpin; fork
+horquilla	hairpin; fork (of a bike); range (of prices)
 estrago	havoc, ravages (estragos)
 pique	rivalry, tiff
 despachar	to serve; to dispatch, to deal with
@@ -4075,16 +4058,16 @@ apañar	to fix; to manage, to get by (apañarse)
 errante	wandering	adj
 pretendiente	suitor; pretender	noun
 cercanía	proximity, closeness; local train (cercanías)
-rayado	scratched; striped; obsessed	adj
+rayado	scratched; striped	adj
 resguardar	to protect, to shelter
-infinidad	countless number, infinity
+infinidad	countless number; infinity
 bacalao	cod
 sustancial	substantial	adj
 canguro	kangaroo; babysitter
 enérgico	energetic, forceful	adj
 barniz	varnish
-emisor	issuer, transmitter	noun
-cítrico	citrus; citrus fruit	adj
+emisor	sender; transmitter; issuer	noun
+cítrico	citrus; citric	adj
 decepcionante	disappointing	adj
 eliminatoria	qualifying round, knockout tie
 dictado	dictation
@@ -4094,9 +4077,9 @@ contrastar	to contrast; to check
 desviación	deviation; diversion
 tempestad	storm
 estiércol	manure, dung
-trompa	trunk; horn
-etiquetado	labelled; labelling	noun
-porte	bearing, appearance; carriage
+trompa	elephant's trunk; French horn; Fallopian tube
+etiquetado	labelling	noun
+porte	bearing, appearance; delivery charges (portes)
 tedioso	tedious	adj
 burger	burger bar; burger
 estudioso	studious; scholar	adj
@@ -4116,8 +4099,7 @@ incisión	incision
 precipicio	precipice, cliff
 aliar	to form an alliance (aliarse); to ally
 contradictorio	contradictory	adj
-amiguita	little friend; girlfriend
-guerrilla	guerrilla warfare; guerrilla group
+guerrilla	guerrilla group, guerrillas; guerrilla warfare
 preciosidad	beautiful thing, beauty
 paisano	fellow countryman; civilian
 apestoso	stinking	adj
@@ -4126,11 +4108,11 @@ cantina	canteen, station bar
 divisar	to make out, to spot
 pesimista	pessimistic; pessimist	adj
 bolos	bowling, skittles
-ensueño	daydream, fantasy
+ensueño	daydream, fantasy; dreamlike (de ensueño)
 espesor	thickness
 casquillo	shell case; cap
 antaño	in days gone by, long ago	adv
-calmante	painkiller, sedative; soothing	noun
+calmante	painkiller, sedative	noun
 balazo	shot, bullet wound
 recarga	refill, recharge, top-up
 irritante	irritating	adj
@@ -4141,7 +4123,7 @@ bautizo	christening, baptism
 traba	obstacle
 entablar	to strike up, to start
 rodaja	slice
-sosa	caustic soda; bland, dull
+sosa	caustic soda
 estadía	stay
 chorrada	nonsense, silly thing
 telón	curtain
@@ -4158,7 +4140,6 @@ decadencia	decline, decadence
 súplica	plea
 fisura	crack, fissure
 iceberg	iceberg
-cobrado	charged, paid	adj
 rareza	rarity; oddity
 caminante	walker, traveller	noun
 lapso	lapse, period
@@ -4174,7 +4155,7 @@ merodear	to prowl, to hang around
 yegua	mare
 insensato	foolish, senseless	adj
 ramita	twig, sprig
-suburbio	suburb, poor outskirts
+suburbio	poor outskirts, slum area; suburb
 obstinado	stubborn, obstinate	adj
 rentabilidad	profitability
 petrolero	oil; oil tanker	adj
@@ -4182,7 +4163,7 @@ averiar	to break down (averiarse); to damage
 blanquear	to whiten, to bleach; to launder
 sacudida	jolt, shake
 despojar	to strip, to deprive
-tribuna	platform, rostrum; grandstand
+tribuna	grandstand, stand; platform, rostrum
 capó	bonnet, hood
 disponibilidad	availability
 vertedero	rubbish dump, landfill
@@ -4196,12 +4177,12 @@ duramente	hard, harshly	adv
 puntilla	tiptoe (de puntillas); lace trimming
 facciones	features; factions
 inquisición	inquisition
-inválido	invalid; disabled	adj
+inválido	invalid, void; disabled (dated)	adj
 afán	eagerness, desire
 berenjena	aubergine, eggplant
 oruga	caterpillar
 sujetador	bra
-caprichoso	capricious, fussy	adj
+caprichoso	capricious, given to whims	adj
 comprimir	to compress
 atascar	to block, to clog; to get stuck (atascarse)
 liquidación	clearance sale; settlement
@@ -4209,10 +4190,10 @@ visor	viewfinder; viewer
 impío	godless, impious	adj
 moño	bun
 inculcar	to instil
-cabelludo	scalp (cuero cabelludo)	adj
+cabelludo	scalp (cuero cabelludo); hairy, long-haired	adj
 latente	latent	adj
 vereda	path, lane
-pío	tweet, cheep; pious	noun
+pío	tweet, cheep; a word (no decir ni pío)	noun
 batidora	blender, mixer
 errado	mistaken, wrong	adj
 cívico	civic; civil	adj
@@ -4226,13 +4207,13 @@ enfermizo	sickly; unhealthy	adj
 palmada	pat, slap; clap
 azulejo	tile, glazed tile	noun
 mestizo	mixed-race	adj
-dique	dyke, sea wall; dock
+dique	dyke, dam, sea wall; dock
 centígrado	centigrade, Celsius	adj
 anticonceptivo	contraceptive	noun
 incomodidad	discomfort
-nórdico	Nordic; duvet	adj
+nórdico	Nordic; duvet (un nórdico)	adj
 rumorear	to be rumoured (rumorearse)
-medallón	medallion
+medallón	medallion; locket
 utensilio	utensil, tool
 marginado	marginalized, excluded	adj
 hetero	straight, hetero	adj
@@ -4255,7 +4236,7 @@ carcajada	burst of laughter, guffaw
 repartidor	delivery man, delivery person
 impedimento	obstacle, impediment
 reaparecer	to reappear
-incidencia	impact; incident
+incidencia	incident, problem; incidence; impact
 perjudicado	injured party, victim; harmed	noun
 caparazón	shell
 pelín	a tiny bit
@@ -4275,7 +4256,7 @@ merienda	afternoon snack, tea
 confinado	confined	adj
 alarmante	alarming	adj
 lucrativo	lucrative	adj
-forjado	wrought, forged; floor slab	adj
+forjado	wrought, forged; floor slab (el forjado)	adj
 primarias	primary elections, primaries
 liebre	hare
 inquebrantable	unbreakable, unshakeable	adj
@@ -4299,7 +4280,7 @@ esponjoso	spongy, fluffy	adj
 pepinillo	gherkin, pickle
 resentido	resentful	adj
 licenciatura	degree, bachelor's degree
-hervido	boiled; boiling	adj
+hervido	boiled	adj
 gruñir	to growl, to grunt
 mercadería	goods, merchandise
 lirio	iris; lily
@@ -4329,7 +4310,7 @@ escarbar	to dig, to scratch about
 masajear	to massage
 acidez	acidity; heartburn
 reembolso	refund
-bonificación	bonus; discount
+bonificación	discount, rebate; bonus
 magnate	tycoon
 alfil	bishop (chess)
 perplejo	puzzled, perplexed	adj
@@ -4340,7 +4321,7 @@ afectivo	emotional, affective	adj
 estofado	stew
 soberbia	arrogance, pride
 descansado	rested; restful	adj
-tarado	defective; stupid, nuts	adj
+tarado	stupid, nuts; defective	adj
 descalificar	to disqualify; to discredit
 refrán	proverb, saying
 cónyuge	spouse
@@ -4349,7 +4330,7 @@ divisa	foreign currency
 surco	furrow, groove
 cloaca	sewer
 sobrellevar	to cope with, to bear
-cupo	quota; room, space
+cupo	quota
 garbanzo	chickpea
 turbulencia	turbulence
 volátil	volatile	adj
@@ -4358,11 +4339,10 @@ ahumado	smoked	adj
 anclado	anchored	adj
 bucal	oral, mouth	adj
 plagado	riddled, infested	adj
-indefinido	indefinite	adj
+indefinido	indefinite, undefined; permanent (contract)	adj
 desechable	disposable	adj
 carrocería	bodywork
-cazado	hunted, caught	adj
-cacerola	saucepan
+cacerola	cooking pot, casserole (with two handles)
 moho	mould
 cicatrizar	to heal
 termal	thermal	adj
@@ -4377,7 +4357,6 @@ sudeste	south-east
 sureste	south-east
 suroeste	south-west
 noroeste	north-west
-corazoncito	little heart
 extinto	extinct	adj
 apegado	attached, close	adj
 navío	ship
@@ -4385,7 +4364,7 @@ auricular	receiver, earpiece; headphones (auriculares)	noun
 portería	goal; caretaker's lodge
 complicidad	complicity; rapport
 furtivo	furtive; poacher	adj
-portafolio	portfolio
+portafolio	portfolio; briefcase
 fideicomiso	trust
 adjudicar	to award
 empeñado	determined; pawned	adj
@@ -4409,12 +4388,12 @@ orbe	world, globe
 cascabel	small bell, jingle bell
 embarque	boarding; loading
 inducido	induced	adj
-todoterreno	four-wheel drive, off-roader	adj
+todoterreno	off-roader, four-wheel drive (car)	noun
 despedazar	to tear to pieces
-automotor	motor, self-propelled	adj
+automotor	motor, automotive	adj
 intro	intro; Enter key
 pasadizo	passage, passageway
-sketch	sketch
+sketch	comedy sketch, skit
 cifrado	encrypted, coded	adj
 caldero	cauldron
 litera	bunk bed
@@ -4428,10 +4407,10 @@ remolino	whirlpool, whirlwind; cowlick
 apenado	sad, sorry	adj
 despistar	to confuse; to get distracted (despistarse)
 saliente	outgoing; projecting	adj
-incógnito	unknown; incognito	adj
+incógnito	incognito, undercover (de incógnito); unknown	adj
 vitrina	glass cabinet, display case
 inactivo	inactive	adj
-practicante	nurse who gives injections; practising
+practicante	practising believer; nurse who gives injections
 horca	gallows
 tanda	batch, round
 testarudo	stubborn	adj
@@ -4460,10 +4439,10 @@ escotilla	hatch
 retractar	to retract, to take back (retractarse)
 cauteloso	cautious	adj
 coágulo	clot
-vertido	spill, dumping; poured	noun
+vertido	spill; dumping, discharge (of waste)	noun
 bróker	broker
 entreno	training, training session
-locación	location; lease
+locación	location (for filming); lease
 bistec	steak
 albañil	bricklayer, builder
 karaoke	karaoke
@@ -4471,15 +4450,15 @@ aborrecer	to detest, to loathe
 degenerado	degenerate	adj
 mechero	lighter
 meñique	little finger	noun
-policíaco	police, detective	adj
+policíaco	crime, detective (novel, film); police	adj
 disperso	scattered	adj
 limbo	limbo
 pícaro	mischievous, cheeky; rogue	adj
 roce	rubbing, friction; brush
-condominio	joint ownership; condominium
+condominio	joint ownership; block of flats (Latin America)
 traspaso	transfer
 desterrado	exiled, banished	adj
-cabezón	pig-headed, stubborn; big-headed	adj
+cabezón	pig-headed, stubborn; with a big head	adj
 desagradar	to displease
 abominación	abomination
 traumatismo	injury, trauma
@@ -4491,7 +4470,7 @@ acurrucar	to snuggle up, to curl up (acurrucarse)
 desatado	untied; wild, unrestrained	adj
 cerda	sow; bristle
 presencial	face-to-face, in person	adj
-allanar	to level; to break into, to raid
+allanar	to level, to flatten; to break into
 navegante	sailor, navigator
 corrompido	corrupt, corrupted	adj
 rapto	kidnapping, abduction
@@ -4517,7 +4496,7 @@ rabioso	rabid; furious	adj
 enroscar	to screw in, to coil
 abadía	abbey
 enganche	hook, coupling
-rating	rating
+rating	credit rating; TV ratings
 festín	feast
 brasa	ember
 degustar	to taste, to sample
@@ -4549,7 +4528,7 @@ presuntamente	allegedly	adv
 fúnebre	funeral, mournful	adj
 cromo	picture card, sticker; chrome
 dibujante	cartoonist, illustrator	noun
-doblegar	to break, to subdue
+doblegar	to subdue, to bend (someone's will)
 señorito	young master; posh boy
 remarcar	to stress, to emphasize
 nutricional	nutritional	adj
@@ -4559,7 +4538,7 @@ estribillo	chorus, refrain
 jactar	to boast (jactarse)
 nítido	clear, sharp	adj
 escapada	getaway, short break; escape
-sembrado	sown field; sown	noun
+sembrado	sown field	noun
 precario	precarious	adj
 pana	corduroy
 cazuela	casserole, pot
@@ -4569,7 +4548,7 @@ andén	platform
 cuadrilla	team, gang
 desigual	unequal; uneven	adj
 sarcasmo	sarcasm
-pulsación	beat; keystroke
+pulsación	beat (of the heart), pulse; keystroke
 vigilia	wakefulness; vigil
 curandero	healer, folk healer
 bibliotecario	librarian
@@ -4586,7 +4565,7 @@ tributario	tax	adj
 premiado	winning, prize-winning	adj
 matricular	to register; to enrol (matricularse)
 lija	sandpaper
-regresivo	regressive; backward, countdown	adj
+regresivo	regressive, backward	adj
 hostal	guesthouse, cheap hotel
 disuadir	to dissuade
 trabado	stuck, jammed	adj
@@ -4595,11 +4574,10 @@ neblina	mist
 rodante	rolling, on wheels	adj
 bisabuelo	great-grandfather
 inconscientemente	unconsciously	adv
-spider	roadster, convertible
-cotización	contribution; price, quotation
+cotización	social security contribution; share price
 piquete	picket
 edificación	building, construction
-sustrato	substratum
+sustrato	substrate; potting compost
 venidero	coming, future	adj
 procedencia	origin
 compartimiento	compartment
@@ -4608,7 +4586,7 @@ peldaño	step, rung
 riel	rail
 resplandeciente	shining, radiant	adj
 carrete	reel; roll of film
-frenado	braking; slowed down	noun
+frenado	braking	noun
 fábula	fable
 tenor	tenor
 párroco	parish priest
@@ -4633,7 +4611,7 @@ cabellera	hair, head of hair
 talle	waist, figure
 esforzado	hard-working; brave	adj
 sarcástico	sarcastic	adj
-cortador	cutter; cutting	noun
+cortador	cutter	noun
 causante	causing; cause, culprit	adj
 polígono	industrial estate; polygon
 cala	cove
@@ -4653,7 +4631,7 @@ rotundo	categorical, resounding	adj
 orégano	oregano
 planteamiento	approach
 defunción	death
-sien	temple
+sien	temple (side of the head)
 solapa	lapel; flap
 durmiente	sleeping	adj
 discordia	discord
@@ -4661,13 +4639,13 @@ madriguera	burrow, den
 desembarco	landing
 agobiado	overwhelmed, stressed out	adj
 flexión	press-up; bending
-afeitado	shaven; shave	adj
+afeitado	shaven, shaved; shave (el afeitado)	adj
 bestial	brutal; huge, amazing	adj
 concluyente	conclusive	adj
 crujir	to creak, to crunch
 hechizar	to bewitch, to enchant
-quebrantar	to break, to violate
-centenario	centenary; hundred-year-old	adj
+quebrantar	to break, to violate (a law, a promise)
+centenario	hundred-year-old; centenary	adj
 reencuentro	reunion
 llorón	crybaby
 conformidad	agreement, consent
@@ -4679,7 +4657,6 @@ viudo	widower	noun
 arropar	to wrap up, to tuck in
 amenazante	threatening	adj
 legalizar	to legalize
-confirmando	confirmand
 candelabro	candelabra
 propicio	favourable, right	adj
 eclipsar	to eclipse
@@ -4701,17 +4678,17 @@ torero	bullfighter
 flan	crème caramel, custard pudding
 recambio	spare part, refill
 revestir	to cover, to line; to be of (importance)
-facción	faction
+facción	faction; facial features (facciones)
 abolir	to abolish
 ahorcado	hanged man; hangman (game)
 precoz	precocious, early	adj
-descompuesto	rotten; upset, ill	adj
+descompuesto	rotten; upset, distraught	adj
 analógico	analogue	adj
 desilusión	disappointment
 jefatura	headquarters; leadership
 atletismo	athletics
 manso	tame, gentle	adj
-alberca	pond, pool, reservoir
+alberca	water tank, reservoir; swimming pool (Mexico)
 insolente	insolent	adj
 tutela	guardianship
 designado	appointed, designated	adj
@@ -4797,7 +4774,7 @@ cabezazo	header; headbutt
 dolorido	sore, aching	adj
 desenlace	outcome, ending
 revestimiento	covering, coating
-impulsor	driving force; driving	noun
+impulsor	driving force; promoter	noun
 incumplimiento	breach, non-fulfilment
 menear	to shake, to wag
 glamour	glamour
@@ -4809,7 +4786,7 @@ confeccionar	to make, to make up
 parodia	parody
 tripulado	manned	adj
 cursi	corny, twee	adj
-ilusionar	to excite, to thrill; to look forward to
+ilusionar	to excite, to thrill; to get excited (-se)
 galo	Gallic, French	adj
 urgir	to be urgent
 esmoquin	dinner jacket, tuxedo
@@ -4858,13 +4835,12 @@ patilla	sideburn; arm (of glasses)
 nocivo	harmful	adj
 estampa	picture, print
 sabueso	bloodhound; sleuth
-aguardiente	brandy, strong spirit
+aguardiente	strong spirit, liquor; brandy
 desprevenido	unawares, off guard	adj
 sepultura	grave
 descongelar	to defrost, to thaw
 lavavajillas	dishwasher; washing-up liquid
 altibajo	ups and downs (altibajos)
-touch	touchscreen
 colmar	to fill to the brim; to fulfil
 despistado	absent-minded, scatterbrained	adj
 abrigar	to wrap up warm; to harbour
@@ -4881,7 +4857,7 @@ domiciliario	home, house	adj
 sutileza	subtlety
 entrepierna	crotch
 conyugal	marital	adj
-alejamiento	distance; estrangement
+alejamiento	distancing; restraining (orden de alejamiento)
 salpicadura	splash
 labrador	farm worker, farmer; Labrador
 cotizar	to pay contributions; to be quoted
@@ -4904,12 +4880,12 @@ barajar	to shuffle; to consider
 recital	recital, concert
 reconfortar	to comfort
 frívolo	frivolous	adj
-repelente	repellent; insect repellent	adj
+repelente	insect repellent; insufferable know-all	adj
 goleador	goalscorer	noun
 desfigurar	to disfigure
 discográfica	record company
 secretamente	secretly	adv
-cochecito	pram; toy car
+cochecito	pram, pushchair; toy car
 discrepancia	discrepancy, disagreement
 gestar	to brew, to develop (gestarse)
 ortografía	spelling
@@ -4917,9 +4893,9 @@ desconfiado	distrustful, suspicious	adj
 mercadeo	marketing
 hebilla	buckle
 rancio	rancid, stale; old-fashioned	adj
-sor	Sister
+sor	Sister (title of a nun)
 presunción	presumption
-surtir	to supply, to stock
+surtir	to supply, to stock; to work (surtir efecto)
 acrobacia	acrobatics, stunt
 rufián	ruffian, scoundrel
 traviesa	sleeper (on a railway line)
@@ -4952,9 +4928,9 @@ vencimiento	expiry, due date
 bayoneta	bayonet
 incógnita	unknown, mystery
 herpes	herpes
-anclaje	anchorage, anchoring
+anclaje	anchor point; anchoring
 espasmo	spasm
-sacro	sacred; sacrum	adj
+sacro	sacred; sacrum (el sacro)	adj
 redundancia	redundancy, repetition
 sondeo	opinion poll, survey
 pulverizar	to pulverize; to spray
@@ -4964,7 +4940,7 @@ propiciar	to bring about, to favour
 bromista	fond of joking; joker	adj
 pronosticar	to forecast, to predict
 prestamista	moneylender
-peculiaridad	peculiarity
+peculiaridad	peculiarity, quirk
 anchura	width
 perdiz	partridge
 renegar	to renounce, to disown; to grumble
@@ -4976,7 +4952,6 @@ estampar	to print; to crash into (estamparse)
 agendar	to schedule
 tipa	woman, girl (often disrespectful)
 inculpar	to charge, to accuse
-examinando	candidate (in an exam)
 clausurar	to close
 ahogo	breathlessness, suffocation
 tap	tap dancing
@@ -4998,8 +4973,8 @@ juerga	partying, night out
 bañador	swimsuit, swimming trunks
 arrebato	outburst, fit
 elector	voter
-remanente	remaining; remainder	adj
-matador	bullfighter; killing	noun
+remanente	remainder, surplus	noun
+matador	bullfighter, matador	noun
 conservatorio	conservatoire, music school
 malcriado	spoilt, bad-mannered	adj
 calzada	road, roadway
@@ -5032,14 +5007,13 @@ butaca	armchair; seat (in a theatre)
 cabida	room, capacity
 abrazadera	clamp, bracket
 reproche	reproach
-trampolín	trampoline; springboard, diving board
+trampolín	diving board, springboard; trampoline
 realzar	to enhance, to highlight
 contrincante	opponent
 enredo	tangle; mess; affair
-consolador	comforting; dildo	adj
+consolador	dildo	noun
 pender	to hang
 farsante	fraud, fake	noun
-salvada	save
 frialdad	coldness
 insinuación	hint, insinuation
 alegato	plea, statement
@@ -5049,7 +5023,7 @@ gobernadora	governor
 adjuntar	to attach, to enclose
 ocaso	sunset; decline
 carretilla	wheelbarrow
-fumado	stoned, high; smoked	adj
+fumado	stoned, high	adj
 ocurrencia	witty remark, bright idea
 latigazo	lash; shooting pain
 anilla	ring
@@ -5073,7 +5047,7 @@ intimar	to become close
 musculatura	muscles
 jalea	jelly
 sacudido	shaken	adj
-ejecutor	executor; executioner	noun
+ejecutor	executor (of an order, a plan); executioner	noun
 colisionar	to collide
 bulbo	bulb
 transpirar	to perspire
@@ -5089,22 +5063,22 @@ quilate	carat
 canjear	to exchange, to redeem
 redactor	editor, writer
 gratuitamente	free of charge	adv
-almohadilla	hash sign, pad; small cushion
+almohadilla	pad, small cushion; hash sign (#)
 arrendar	to rent, to lease
 tostar	to toast
 amorío	love affair, fling
 escalonar	to stagger, to space out
 serenar	to calm down (serenarse)
-barrote	bar
+barrote	bar (of a cell, cage or window)
 becario	intern; scholarship holder
 pimentón	paprika
 grandullón	big, overgrown; big kid	adj
 reparador	restorative, refreshing	adj
 agachado	crouching	adj
-estancar	to come to a standstill, to stagnate
+estancar	to stagnate, to stall (estancarse); to hold back
 entrometido	nosy, meddling; busybody	adj
-azotado	whipped; hit	adj
-arcade	arcade
+azotado	whipped; battered (by a storm)	adj
+arcade	arcade machine, arcade game
 sanguinario	bloodthirsty	adj
 viscoso	sticky, slimy, viscous	adj
 neoyorquino	New York; New Yorker	adj
@@ -5124,8 +5098,8 @@ terrateniente	landowner
 falsificado	forged, fake	adj
 descomunal	enormous	adj
 fingido	feigned, fake	adj
-cortante	sharp, cutting	adj
-raptor	kidnapper
+cortante	sharp, cutting; curt	adj
+raptor	kidnapper, abductor
 porra	truncheon; thick churro; sweepstake
 pita	pitta bread	noun
 palomo	pigeon, cock pigeon
@@ -5170,28 +5144,27 @@ atragantar	to choke (atragantarse)
 trino	trill, warble
 cabezal	head; headboard
 mercadillo	street market
-ducado	dukedom; ducat
+ducado	duchy, dukedom; ducat
 cervecería	beer bar; brewery
 soplón	grass, informer
 taburete	stool
 pomo	doorknob, knob
 esfinge	sphinx
 sesgo	bias, slant	noun
-plebeyo	commoner; plebeian	adj
-favorecido	favoured; flattering	adj
+plebeyo	commoner (person); plebeian	adj
+favorecido	favoured; looking good (in a photo)	adj
 estaño	tin
 rebuscar	to rummage, to search
-incendiario	inflammatory; arsonist	adj
-rever	to review, to see again
+incendiario	incendiary; inflammatory; arsonist (as a noun)	adj
 aguado	watered-down, watery	adj
 alcaide	prison governor
 mejillón	mussel
 lozano	fresh, healthy-looking	adj
-boliche	jack (in boules); bowling
+boliche	jack (in boules); cup-and-ball; bowling (LatAm)
 adicionar	to add
 aguijón	sting
 condecorar	to decorate, to award a medal to
-fray	Brother, Friar
+fray	Brother, Friar (before a name)
 chungo	dodgy, nasty, tough	adj
 hipotecar	to mortgage
 embutido	cured sausage, cold meats
@@ -5200,11 +5173,11 @@ entrañar	to entail, to involve
 farola	street lamp, lamp post
 férreo	iron, rigid	adj
 acreditado	accredited	adj
-reñir	to quarrel; to tell off
+reñir	to tell off; to quarrel
 culebra	snake
 bruma	mist
 acondicionador	conditioner
-olimpo	Olympus
+olimpo	the greats, hall of fame; Olympus
 expiación	atonement
 trébol	clover; club (cards)
 letrado	lawyer	noun
@@ -5217,7 +5190,6 @@ insatisfecho	dissatisfied	adj
 audacia	boldness, daring
 penumbra	half-light
 punzante	sharp	adj
-intravenosa	intravenous	adj
 husmear	to sniff; to snoop
 ruedo	bullring
 pasador	hair slide; bolt, pin
@@ -5233,7 +5205,6 @@ mensajería	courier service; messaging
 paralítico	paralysed	adj
 desecho	waste
 furor	fury; craze
-yerba	maté; grass
 campanada	stroke (of a bell)
 desenfrenado	wild, unbridled	adj
 hundimiento	sinking; collapse
@@ -5252,7 +5223,7 @@ asador	grill restaurant; spit
 paje	page, pageboy
 mariachi	mariachi
 profesorado	teaching staff
-grabador	recorder; engraver
+grabador	engraver; recorder (Latin America)
 sarcófago	sarcophagus
 restituir	to restore, to return
 seguidamente	straight afterwards	adv
@@ -5263,16 +5234,16 @@ castaña	chestnut; bash
 expedir	to issue
 arista	edge
 carcelero	jailer, warder	noun
-colación	light meal
+colación	to bring up (sacar a colación); light meal
 gentileza	kindness, courtesy
 predisponer	to predispose
 focalizar	to focus
 nabo	turnip
-azote	scourge; lash, smack
+azote	smack (on the bottom); lash; scourge
 licitación	tender, bid
 monada	lovely thing, cutie
 indebido	undue, improper	adj
-volteo	turning over, tumbling
+volteo	turning over; pealing (of bells)
 ingesta	intake, consumption
 apiadar	to take pity (apiadarse)
 acreditación	accreditation, pass
@@ -5292,21 +5263,21 @@ bohemia	bohemian life; bohemian	noun
 cuestionamiento	questioning
 esposado	handcuffed	adj
 elle	they (non-binary)	pron
-papita	potato; crisp
+papita	crisp, chip; little potato
 manco	one-armed, one-handed	adj
 dilatación	dilation, expansion
 cartulina	card, thin cardboard
-tajada	slice; drunkenness
+tajada	slice; cut, share; drunkenness
 certamen	contest, competition
 cenado	having had dinner	adj
 travesti	transvestite
 legua	league (distance)
-cercado	fenced; enclosure	adj
+cercado	fenced, enclosed; enclosure (as a noun)	adj
 verja	railings, iron gate
 pulsador	button, switch
 brinco	hop, jump
-surtido	assortment; assorted	noun
-atraso	delay; backwardness; arrears
+surtido	assortment; assorted (chocolates surtidos)	noun
+atraso	backwardness; arrears (atrasos); delay
 estría	stretch mark; groove
 aval	guarantee, endorsement
 caudillo	leader, strongman
@@ -5327,7 +5298,7 @@ destierro	exile
 ungüento	ointment
 pitufo	Smurf
 decadente	decadent	adj
-baboso	slimy	adj
+baboso	slimy, drooling; creepy, sleazy (of a man)	adj
 simpatizante	sympathizer, supporter	noun
 embustero	liar	noun
 gotera	leak
@@ -5335,7 +5306,7 @@ cornisa	cornice, ledge
 litigio	lawsuit, dispute
 viajante	travelling salesman	noun
 vándalo	vandal
-conejillo	guinea pig (conejillo de indias)
+conejillo	guinea pig (conejillo de Indias)
 pericia	skill, expertise
 tumbo	lurch, jolt
 regocijo	rejoicing, joy
@@ -5346,8 +5317,8 @@ trampilla	trapdoor
 burdeos	burgundy, maroon; Bordeaux (wine)	adj
 subidón	rush, high
 inflable	inflatable	adj
-desgarro	tear
-patrullero	patrol boat, patrol car	noun
+desgarro	tear, rip (in a muscle or cloth)
+patrullero	patrol boat; patrol officer	noun
 bronco	harsh, rough	adj
 borrón	blot, smudge
 popó	poo
@@ -5360,19 +5331,18 @@ pote	stew; jar, pot
 florero	vase
 pudor	modesty, embarrassment
 incapacitado	incapacitated, unfit	adj
-lagrimar	to shed tears
 tifón	typhoon
 crujido	creak, crack, crunch
 cigüeña	stork
 picadillo	mince, minced meat
 acalorado	heated; hot	adj
 portazo	slam (of a door)
-malabar	juggling (malabares)	noun
+malabar	juggling (hacer malabares: to juggle)	noun
 guardabosques	forest ranger, gamekeeper
 alambrado	wire fence, wire netting
 flotador	rubber ring, float	noun
 antipático	unpleasant, unfriendly	adj
-manutención	maintenance, upkeep
+manutención	keep, upkeep (of a person); child support
 sarpullido	rash
 desalmado	heartless	adj
 preferentemente	preferably	adv
@@ -5386,31 +5356,30 @@ transeúnte	passer-by
 suboficial	non-commissioned officer
 migajas	crumbs
 balanceo	swaying, rocking
-metraje	length (of a film)
+metraje	length (of a film); footage
 salvamento	rescue
 curiosear	to have a nose around, to browse
 tuerto	one-eyed	adj
 sigilosamente	stealthily	adv
 degustación	tasting
 ruin	mean, contemptible	adj
-chupado	skinny; dead easy; sucked	adj
+chupado	dead easy; skinny; sucked	adj
 hogareño	home-loving, homely	adj
 granuja	rascal, rogue
 esófago	oesophagus
-rasca	biting cold; scratch card	noun
+rasca	biting cold	noun
 balbucear	to stammer, to babble
 chasquido	click, snap, crack
 grillete	shackle
 galope	gallop
 gatear	to crawl
-comporte	behaviour
 embalaje	packaging, packing
 pegadizo	catchy	adj
 trote	trot
 feligrés	parishioner
 tala	felling, logging
 fiestero	party animal; fond of parties	adj
-chato	snub-nosed, flat; small glass of wine	adj
+chato	snub-nosed, flat; small glass of wine (un chato)	adj
 lentejuela	sequin
 abogacía	legal profession
 payasada	silly antics (payasadas)
@@ -5431,8 +5400,8 @@ motorista	motorcyclist
 habladuría	gossip, rumour (habladurías)
 decoro	decorum, propriety
 índole	kind, nature
-precinto	seal
-saltador	jumper, diver; skipping rope
+precinto	seal (on a package or a door)
+saltador	jumper; diver
 toga	gown, robe; toga
 cristiandad	Christendom
 desconsolado	inconsolable	adj
@@ -5446,7 +5415,7 @@ cartilla	savings book; booklet; primer
 cate	fail (in an exam)
 varonil	manly	adj
 dramaturgo	playwright
-palmo	hand span, inch
+palmo	hand span (about 20 cm); inch (cada palmo)
 catarro	cold
 despecho	spite
 adivinanza	riddle
@@ -5461,15 +5430,13 @@ bocazas	bigmouth
 pocilga	pigsty
 aplastante	crushing, overwhelming	adj
 berrinche	tantrum
-traída	bringing, conveyance
 maquinista	train driver
 espinilla	shin; blackhead
 trecho	stretch, distance
 engendro	monstrosity
-arroje	courage
 manivela	crank, handle
 cerebrito	brainbox
-alarde	show, display
+alarde	boast, showing off; display
 complaciente	obliging	adj
 evasiva	evasive answer, excuse
 estampida	stampede
@@ -5501,7 +5468,7 @@ lis	fleur-de-lis (flor de lis)
 garrote	club, stick; garrotte
 risco	crag, cliff
 dormilón	sleepyhead; sleepy	adj
-marmota	marmot; sleepyhead
+marmota	marmot, groundhog; sleepyhead
 estanco	tobacconist's	noun
 osadía	daring, nerve
 cobijo	shelter
@@ -5528,10 +5495,9 @@ joroba	hump
 chuchería	sweet, bit of junk food; trinket
 penitenciaría	penitentiary
 pueblerino	provincial, small-town	adj
-loft	loft
+loft	loft apartment, open-plan flat
 puchero	stew; stewpot; pout
 veda	close season; ban
-tiberio	rumpus, uproar
 galante	gallant	adj
 paredón	thick wall; firing-squad wall
 maleante	crook, criminal	noun
@@ -5541,7 +5507,6 @@ flechazo	love at first sight; arrow shot
 asomo	hint, trace
 baratija	trinket, knick-knack
 viril	manly, virile	adj
-botox	Botox
 loquero	shrink
 reformatorio	reformatory	noun
 machote	tough guy
@@ -5561,7 +5526,7 @@ insípido	tasteless, bland	adj
 batea	shallow tray; mussel raft
 gachas	porridge
 cantimplora	water bottle, canteen
-paleto	country bumpkin; uncouth	adj
+paleto	uncouth; country bumpkin (as a noun)	adj
 palabrería	empty words, hot air
 enjaular	to cage
 infortunio	misfortune
@@ -5573,15 +5538,14 @@ parranda	night out, partying
 cavernícola	caveman	noun
 quejido	moan, groan
 pequeñez	smallness; trifle
-velatorio	wake, vigil	noun
+velatorio	wake (for the dead)	noun
 pestillo	bolt, latch
 maza	mace, club
 amazona	Amazon; horsewoman
-hojalata	tinplate
+hojalata	tin, tinplate
 acoplamiento	coupling, docking
 cobrador	collector, conductor
 tímpano	eardrum
-podre	rot
 gaita	bagpipes
 capota	convertible roof, hood
 quijada	jaw
@@ -5602,7 +5566,7 @@ gaceta	gazette
 cañería	pipe
 calcomanía	transfer, sticker
 aparejo	tackle, gear
-guasón	joker; joking	adj
+guasón	joking, teasing; joker	adj
 carabina	carbine; chaperone
 tallarín	noodle (tallarines)
 desconsiderado	inconsiderate	adj
@@ -5610,8 +5574,7 @@ hijastro	stepson, stepchild
 perdigón	pellet; young partridge
 alimaña	vermin, pest
 emparedar	to wall in
-debutante	beginner, newcomer	noun
-cuclilla	squatting (en cuclillas)
+debutante	first-timer, person making their debut	noun
 harapo	rag
 drago	dragon tree
 sudoeste	south-west
@@ -5630,7 +5593,7 @@ cielito	darling, sweetheart
 bosquejo	sketch, outline
 amarra	mooring rope
 bambalina	backstage (entre bambalinas)
-novillo	young bull
+novillo	young bull; to play truant (hacer novillos)
 chirrido	screech, squeak
 cortafuegos	firewall; firebreak
 calada	drag, puff
@@ -5639,13 +5602,12 @@ parca	the Grim Reaper
 zapatería	shoe shop
 pelele	puppet, wimp; rompers
 relojería	watchmaker's
-pipi	wee, pee
 bombona	gas bottle, gas cylinder
 santiamén	jiffy (en un santiamén)
 reprimenda	telling-off, reprimand
 cheddar	cheddar
 esternón	breastbone
-cierne	in the making (en ciernes)
+cierne	budding, in the making (en ciernes)
 abridor	bottle opener, opener	noun
 bizco	cross-eyed	adj
 escayola	plaster, plaster cast
@@ -5654,14 +5616,12 @@ ratonera	mousetrap; mousehole
 romo	blunt	adj
 perspicacia	insight, shrewdness
 usanza	custom, fashion
-bastilla	hem
 sortija	ring
 chocolatina	small chocolate bar
 pescuezo	neck, scruff
 bocata	sandwich, baguette
 garito	joint, dive; gambling den
 chanchullo	fiddle, shady deal
-malditamente	damn, damned	adv
 sandez	stupid remark, nonsense
 deflector	deflector	noun
 popo	poo
@@ -5673,71 +5633,65 @@ gominola	gummy sweet
 comendador	knight commander
 cogida	goring
 hombría	manliness
-silba	booing, hissing
 noticiario	news bulletin, newsreel
 exnovio	ex-boyfriend
 tugurio	dive, hovel
 fanfarronear	to boast, to brag
 impertinencia	impertinence
-puf	phew!, ugh!	intj
+puf	ugh!	intj
 picaporte	door handle; door knocker
 guardacostas	coastguard vessel; coastguard
 chorlito	plover; scatterbrain (cabeza de chorlito)
 alborotador	troublemaker; rowdy	noun
 jauría	pack of dogs
 pescadería	fishmonger's
-valet	jack (in cards)
+valet	valet, manservant; jack (in French cards)
 satén	satin
-agachada	squat, crouch
 desguace	scrapyard
 escupido	spat out; spitting image	adj
 standing	standing, high class
-fantasiar	to fantasize
 rosco	ring-shaped cake; zero, nought
 comadrón	male midwife
 ultraje	outrage, insult
 aparador	sideboard
-pateo	stamping, booing
+pateo	stamping (of feet, in protest)
 barullo	racket, din
 zoquete	blockhead, dimwit
 calaña	sort, ilk
 sarta	string (of lies)
 escarmiento	lesson, punishment
 mojigato	prudish	adj
-drogo	junkie; addicted to drugs	adj
 atemorizante	frightening	adj
 empollón	swot	noun
 ántrax	anthrax
 cucú	cuckoo; peekaboo	noun
 paracaidismo	parachuting, skydiving
 fogueo	blank (de fogueo)
-triturador	shredder, crusher
+triturador	waste disposal unit; crusher, shredder
 pacotilla	rubbish, shoddy goods (de pacotilla)
 mocasín	loafer, moccasin
 holgazanear	to laze about
 tobillera	ankle support; anklet
-faldero	womanizer (hombre faldero); lap (dog)	adj
+faldero	lap (perro faldero: lapdog); womanising	adj
 gordinflón	chubby, fatty	adj
-escupo	spit
 caballerosidad	chivalry
 trastienda	back room
-subteniente	second lieutenant
+subteniente	warrant officer (senior NCO)
 malnacido	bastard; despicable	noun
 chistar	to say a word, to answer back
 sabandija	bug; louse, creep
 gaje	perk (gajes); hazard (gajes del oficio)
 bragueta	fly, flies
-retracto	right of first refusal
+retracto	right of first refusal (on a property sold)
 nalgada	smack on the bottom
 pasamontañas	balaclava
 frutería	greengrocer's, fruit shop
-condenadamente	damn, damned	adv
+condenadamente	damn	adv
 petulante	conceited, smug	adj
-criminalística	forensic science, criminology
+criminalística	forensic science
 mequetrefe	good-for-nothing
-afeitada	shave; shaven
+afeitada	shave
 vejestorio	old fogey
-divinar	to divine, to foretell
 arreglárselas	to manage, to get by
 peluquín	toupee, wig
 chincheta	drawing pin
@@ -5749,7 +5703,6 @@ cometido	task, mission
 creído	conceited, full of oneself	adj
 diana	target, bullseye; reveille
 dicha	happiness, joy
-entrego	handover
 hinchada	fans, supporters
 lanzado	forward, fearless; thrown	adj
 movido	eventful, lively; blurred	adj
@@ -5770,11 +5723,10 @@ este	this; east	det
 estos	these	det
 estas	these (feminine)	det
 vuelta	turn, lap; return; change (la vuelta)
-judía	green bean; bean; Jewish woman	noun
+judía	bean; green bean (judía verde); Jewish woman	noun
 adónde	where (to)	adv
 adonde	where, to which	adv
 desconocido	unknown; stranger	adj
-momo	funny face
 esos	those	det
 esas	those (feminine)	det
 aquel	that (over there)	det
@@ -5793,15 +5745,15 @@ quinto	fifth	adj
 tractor	tractor	noun
 apache	Apache	noun
 boludo	idiot; mate (in Argentina)	adj
-electro	electronic music	noun
-virtuoso	virtuoso; virtuous	noun
+electro	ECG (heart test); electro (music)	noun
+virtuoso	virtuoso; virtuous (as an adjective)	noun
 monto	amount	noun
 designar	to appoint, to designate	verb
 confidente	confidant; informer	noun
 cobra	cobra	noun
 visa	visa	noun
 confuso	confusing; confused	adj
-inclusive	including, even	adv
+inclusive	inclusive (del 1 al 5 inclusive); including	adv
 pulsar	to press; to click	verb
 volumen	volume	noun
 combo	combo, set	noun
@@ -5809,10 +5761,7 @@ lentilla	contact lens	noun
 jolín	gosh!, crikey!	intj
 aplacar	to calm, to appease	verb
 enchufado	person with contacts; plugged in	noun
-toy	I am (estoy, said quickly)
 geo	member of a Spanish police special unit	noun
-stress	stress	noun
-eleno	member of the ELN (Colombian guerrilla)	noun
 parecer	to seem; to look like	verb
 
 quitar	to take off, to remove; to take away
@@ -5833,7 +5782,7 @@ amar	to love
 rápido	fast, quick
 suceder	to happen, to occur
 fácil	easy
-listo	clever, smart; ready
+listo	ready (with estar); clever, smart (with ser)
 puerta	door; gate
 llegar	to arrive; to reach, to get to
 cuanto	as much as, all that
@@ -5876,9 +5825,9 @@ comprender	to understand; to comprise
 señor	sir, Mr; gentleman; lord
 gente	people
 puesto	position, job; place; stall
-partir	to leave, to depart; to divide, to split
+partir	to split, to cut; to leave; from (a partir de)
 vivo	alive, living; lively, vivid
-volver	to return, to go back, to come back
+volver	to return, to come back; to do again (volver a)
 montón	a lot, loads (un montón); heap, pile
 demasiado	too much, too many; too
 cara	face; cheek, nerve; side
@@ -5900,11 +5849,11 @@ entregar	to deliver, to hand over; to submit
 nunca	never; ever
 preocupar	to worry, to concern; to worry (preocuparse)
 ocurrir	to happen, to occur; to come to mind (ocurrirse)
-suponer	to suppose, to assume
+suponer	to suppose, to assume; to mean, to involve
 abajo	down; downstairs; below
 arriba	up; upstairs; above
 difícil	difficult, hard
-echar	to throw; to pour; to add
+echar	to throw; to pour, to add; to throw out, to sack
 utilizar	to use
 muerte	death
 oportunidad	opportunity, chance
@@ -5918,7 +5867,7 @@ olvidar	to forget
 jugar	to play
 mantener	to keep; to maintain, to support
 abrir	to open; to turn on
-subir	to go up, to come up; to raise; to upload
+subir	to go up; to get on, get in; to raise; to upload
 bajar	to go down, to come down; to lower; to download
 además	besides, in addition, moreover
 equipo	team; equipment
@@ -5970,7 +5919,7 @@ peso	weight; burden
 finalmente	finally, in the end
 disculpar	to excuse; to apologize (disculparse)
 volar	to fly; to blow up
-verde	green; unripe
+verde	green; unripe; dirty (joke)
 recoger	to pick up, to collect; to tidy up
 molestar	to bother, to disturb
 libertad	freedom, liberty
@@ -6073,10 +6022,10 @@ postrado	bedridden; prostrate
 hotelero	hotel (of the industry)	adj
 canelo	cinnamon-coloured	adj
 semblante	face, look, countenance
-despojo	remains, scraps; plunder
+despojo	remains, scraps (despojos); plunder
 cóndor	condor
 míster	coach (of a football team)
-rubro	line of business (in Latin America)
+rubro	line of business, sector; heading, category
 seto	hedge
 santificar	to sanctify
 engullir	to gobble, to wolf down
@@ -6085,7 +6034,7 @@ superación	overcoming; self-improvement
 vestidura	robe, garment
 nogal	walnut tree, walnut (wood)
 manecilla	hand (of a clock)
-caché	class, cachet; fee (of an artist)
+caché	class, cachet; artist's fee; cache (computing)
 designio	plan, purpose
 entorpecer	to hinder, to slow down
 ávido	eager, hungry (for something)
@@ -6102,7 +6051,7 @@ mermar	to reduce, to shrink
 manar	to flow, to pour out
 fatídico	fateful, ill-fated
 ventajoso	advantageous
-gomita	rubber band; jelly sweet
+gomita	jelly sweet; rubber band
 adorador	worshipper, admirer
 promocional	promotional
 telar	loom
@@ -6118,3 +6067,852 @@ tentativa	attempt
 remisión	remission; referral
 embarcadero	jetty, pier
 callos	tripe (a stew)
+porno	porn, pornography	noun
+chingado	fucking; fucked, broken (Mexico)	adj
+coña	joke, joking (vulgar)	noun
+cagada	cock-up, fuck-up; shit	noun
+
+# From the check of every word, January 2027
+incursionar	to venture into, to dabble in; to make a raid	verb
+capítulo	chapter; episode	noun
+reflector	reflector; spotlight	noun
+refrigeración	cooling; refrigeration	noun
+crematorio	crematorium	noun
+incorporar	to incorporate; to join (-se); to sit up (-se)	verb
+independizar	to become independent, to leave home (-se)	verb
+hendidura	cleft, slit, groove	noun
+transportador	protractor; conveyor	noun
+bien	well; fine, OK; very	adv
+subsidio	benefit, allowance; subsidy	noun
+sierra	mountain range; saw	noun
+rider	delivery rider, food courier	noun
+visualizar	to visualize; to view (on screen)	verb
+graduación	graduation; strength (of alcohol, glasses)	noun
+madame	madam (woman who runs a brothel)	noun
+zas	bang!, whack!	intj
+opacar	to overshadow, to outshine; to make opaque	verb
+tumbado	lying down	adj
+ají	chilli, chilli pepper	noun
+prepago	pay-as-you-go, prepaid (de prepago); prepayment	noun
+irradiar	to radiate; to irradiate	verb
+decorado	decorated; set, scenery (el decorado)	adj
+sistémico	systemic	adj
+plástica	art (school subject)	noun
+copiar	to copy, to write down; to cheat (in an exam)	verb
+sumario	summary; criminal case file (el sumario)	adj
+instalación	installation; facilities (instalaciones)	noun
+reventar	to burst, to explode; to wear out; to annoy	verb
+alano	large Spanish hound; Alan (ancient people)	noun
+desatar	to untie, to undo; to unleash, to spark off	verb
+público	public; audience (el público)	adj
+vegetal	vegetable; plant	noun
+científico	scientific; scientist (el científico)	adj
+leyenda	legend; caption, key (on a picture or map)	noun
+expreso	express, explicit; espresso (café expreso)	adj
+condenación	damnation; condemnation	noun
+discretamente	discreetly, quietly	adv
+anotado	noted down, written down; annotated	adj
+igual	equal, the same; identical; maybe (colloquial)	adj
+tránsito	transit, passage; traffic (mostly Lat. Am.)	noun
+reunir	to gather, to bring together; to meet (reunirse)	verb
+tensión	tension, stress; blood pressure; voltage	noun
+cauce	riverbed; course, channel	noun
+vesícula	gall bladder; vesicle	noun
+análisis	analysis; medical test	noun
+grabadora	tape recorder, sound recorder	noun
+escandaloso	scandalous, outrageous; loud, rowdy	adj
+localización	location; finding; localization	noun
+destinatario	recipient, addressee	noun
+localizador	booking reference; locator, tracker	noun
+piratear	to pirate, to copy illegally; to hack	verb
+indemnización	compensation, damages; severance pay	noun
+eminencia	leading expert; eminence	noun
+olimpíada	Olympics, Olympic Games; olympiad	noun
+mínimo	minimum, minimal; least, smallest	adj
+eólico	wind (energía eólica); aeolian	adj
+involucrar	to involve; to get involved (involucrarse)	verb
+mas	but, however (literary)	conj
+regular	regular, steady; so-so, not great	adj
+pool	pool (the billiards game)	noun
+clip	paper clip; (video) clip	noun
+musicar	to set to music	verb
+inadmisible	unacceptable; inadmissible	adj
+maquis	anti-Franco guerrilla; the Maquis (in France)	noun
+desnudista	stripper; nudist	noun
+manzana	apple; block (of buildings)	noun
+desalojo	eviction; evacuation (of a building)	noun
+oleaje	swell, waves, surf	noun
+ridiculez	ridiculous thing, nonsense; ridiculousness	noun
+creces	more than enough, by far (con creces)	noun
+cañón	cannon, gun; barrel (of a gun); canyon	noun
+diván	couch (as at a psychoanalyst's), divan	noun
+crash	(stock market) crash	noun
+marear	to make dizzy; to get dizzy (marearse); to annoy	verb
+cordillera	mountain range	noun
+parroquia	parish church; parish	noun
+estrangulador	strangler	noun
+rosa	rose; pink (el rosa)	noun
+meter	to put in, insert; to score (a goal)	verb
+minusválido	disabled (dated term)	adj
+cólico	colic	noun
+relajo	relaxation; slackness, laxity	noun
+pasma	the cops, the fuzz	noun
+aeródromo	airfield, aerodrome	noun
+incorporación	joining, addition; incorporation	noun
+masivo	mass, large-scale; massive	adj
+dictamen	expert opinion, report; ruling	noun
+detergente	detergent	noun
+delirante	crazy, wild; delusional, delirious	adj
+posterior	later, subsequent; back, rear	adj
+confrontar	to confront; to compare	verb
+interceptor	interceptor (fighter plane, missile)	noun
+terrestre	terrestrial, of the Earth; land (transport)	adj
+feria	fair, funfair; trade fair	noun
+chequera	chequebook	noun
+apreciación	assessment, opinion; appreciation	noun
+trinar	to warble, chirp; to be fuming (estar que trina)	verb
+derivar	to derive; to lead to; to refer (a patient)	verb
+propulsor	thruster; promoter, driving force	noun
+repasar	to revise (for an exam); to go over, to check	verb
+papeleta	ballot paper; tricky problem; slip (of paper)	noun
+sentimental	sentimental, emotional; love (vida sentimental)	adj
+ansiosamente	anxiously, eagerly	adv
+mariquita	ladybird; sissy, poof (offensive)	noun
+mediodía	midday, noon; lunchtime	noun
+tomografía	CT scan; tomography	noun
+reanimación	resuscitation	noun
+desprendimiento	landslide, rockfall; detachment; generosity	noun
+renunciar	to give up, to renounce; to resign, to quit	verb
+kiki	shag, quickie; small ponytail	noun
+más	more; most; plus	adv
+municipalidad	town hall, town council; municipality	noun
+dulce	sweet; gentle; fresh (agua dulce: fresh water)	adj
+comentar	to comment; to mention, to tell; to discuss	verb
+ocasión	occasion, time; chance, opportunity	noun
+galán	handsome man, heartthrob; leading man	noun
+quebrantado	broken, shattered (health, spirit)	adj
+predeterminado	default; predetermined	adj
+talón	heel; cheque (from a bank)	noun
+ejercer	to practise (a profession); to exercise, exert	verb
+destinado	destined; meant (for); posted, stationed	adj
+liza	battle, contest (as in entrar en liza)	noun
+medir	to measure; to be (1.80 m) tall; to gauge	verb
+moribundo	dying	adj
+corpulento	burly, heavily built, stout	adj
+puntual	punctual, on time; one-off, specific	adj
+pesticida	pesticide	noun
+disturbio	riot, unrest; disturbance	noun
+vecindad	vicinity; neighbourhood	noun
+napa	nappa (soft leather)	noun
+cibernético	cyber (to do with computers); cybernetic	adj
+cajero	cash machine; cashier	noun
+bengala	flare; sparkler	noun
+entretener	to entertain; to delay, to hold up	verb
+revertir	to reverse; to revert	verb
+violación	rape; violation, breach	noun
+empalmar	to join, splice, connect; to follow straight on	verb
+y	and; plus; what about…? (¿y tú?)	conj
+manejo	handling, use; management	noun
+urbano	urban, city	adj
+coherencia	coherence, consistency	noun
+extravagante	eccentric, outlandish, flamboyant	adj
+farmacéutica	pharmacist (woman); pharmaceutical company	noun
+mango	mango; handle (of a knife, a pan)	noun
+entidad	organisation, body; entity	noun
+morcilla	black pudding, blood sausage	noun
+soldadito	toy soldier; little soldier	noun
+fijo	fixed; firm, steady; permanent (job)	adj
+suavemente	gently, softly; smoothly	adv
+sindical	trade-union, union	adj
+abusivo	unfair, exorbitant (price, terms); abusive	adj
+trapecio	trapeze; trapezium (shape); trapezius (muscle)	noun
+improviso	unexpectedly, without warning (de improviso)	adv
+ingeniar	to devise, invent; to manage (ingeniárselas)	verb
+impulso	impulse, urge; boost, momentum	noun
+tranquilizador	reassuring, calming, soothing	adj
+desleal	disloyal; unfair (competition)	adj
+fenomenal	great, fantastic; phenomenal	adj
+atizador	poker (for the fire)	noun
+bocón	big-mouthed, boastful	adj
+cascarón	shell, eggshell	noun
+aplicado	hard-working, studious; applied (science)	adj
+compresor	compressor	noun
+escénico	stage (as in stage fright), theatrical	adj
+corista	backing singer; chorus girl; chorister	noun
+subdirector	deputy director, deputy head, assistant manager	noun
+ace	ace (in tennis)	noun
+patógeno	pathogenic; pathogen	adj
+preferido	favourite; preferred	adj
+jam	jam session (improvised music)	noun
+silicio	silicon	noun
+rechazo	rejection; refusal	noun
+picazón	itch, itching	noun
+prescripción	prescription; expiry (of a crime, a debt)	noun
+solitario	lonely, solitary	adj
+finalización	completion, end	noun
+felicidades	congratulations; happy birthday	intj
+compadre	godfather of one's child; mate, friend	noun
+reñido	hard-fought (contest); at odds	adj
+apoplejía	stroke, apoplexy	noun
+penalizar	to penalise	verb
+humilde	humble, modest; poor, of modest background	adj
+atentar	to make an attack (on); to violate (a right)	verb
+banner	banner (web advert)	noun
+finalizar	to finish, to end	verb
+vergonzoso	shameful, embarrassing; shy, bashful	adj
+touchdown	touchdown (in American football)	noun
+nasa	fish trap, lobster pot	noun
+pavo	turkey; quid (slang: euro); peacock (pavo real)	noun
+neurótico	neurotic	adj
+licuadora	juicer; blender (Latin America)	noun
+acusar	to accuse, to charge (with a crime)	verb
+refrigerador	fridge, refrigerator	noun
+polar	polar; fleece (el polar)	adj
+voltear	to turn over, to flip; to turn	verb
+prólogo	foreword, preface; prologue	noun
+multimedia	multimedia	adj
+escepticismo	scepticism	noun
+cabecilla	ringleader, gang leader	noun
+portal	entrance hall (of a block of flats); web portal	noun
+secretaría	admin office (of a school); secretariat	noun
+currículo	CV; curriculum	noun
+angelino	from Los Angeles; Angeleno	adj
+proyectar	to project; to plan; to show (a film)	verb
+desilusionado	disappointed; disillusioned	adj
+interesado	interested; self-interested, out for gain	adj
+pedante	know-it-all, pompous; pedantic	adj
+observador	observant; observer	adj
+faceta	facet, aspect	noun
+balance	balance sheet; assessment, weighing up	noun
+tac	CT scan, CAT scan; tock (sound)	noun
+soul	soul music	noun
+bla	blah (bla, bla, bla)	intj
+carmen	house with a walled garden (in Granada)	noun
+plaqueta	platelet; wall tile, floor tile	noun
+florín	guilder, florin	noun
+jama	food (slang)	noun
+entierro	burial, funeral	noun
+non	odd (number)	adj
+presentación	presentation; introduction; submission	noun
+torpeza	clumsiness, awkwardness; blunder	noun
+condimento	seasoning; condiment	noun
+evasión	evasion; escape	noun
+admirar	to admire; to amaze; to be amazed (admirarse)	verb
+ayuntamiento	town hall; town council, city council	noun
+singularidad	uniqueness, peculiarity; singularity	noun
+órgano	organ; body, authority, agency	noun
+negrito	black person (patronising, offensive)	noun
+doblemente	doubly, twofold	adv
+bienes	property, assets; goods	noun
+tardanza	delay, lateness	noun
+terminación	ending, end; completion	noun
+feeling	chemistry, rapport; feeling, hunch	noun
+asombrosamente	amazingly, astonishingly	adv
+tranquilizar	to calm down, to reassure; to sedate	verb
+buñuelo	fritter, small doughnut	noun
+oficial	official; officer (el oficial)	adj
+pub	late-night bar; pub	noun
+colegial	school (adj); schoolboy, pupil (el colegial)	adj
+bestia	beast; brute, rough person	noun
+equilibrio	balance, equilibrium	noun
+gimnasia	gymnastics; exercise, PE	noun
+decorador	interior designer, interior decorator	noun
+túnica	tunic, robe	noun
+vigor	vigour; in force (en vigor)	noun
+entregado	dedicated, devoted; delivered, handed in	adj
+tete	bro, mate (Valencia)	noun
+incrementar	to increase; to rise (incrementarse)	verb
+trituradora	shredder; crusher; grinder	noun
+caluroso	hot; warm (welcome, applause)	adj
+pajar	hayloft, barn; haystack (in the needle idiom)	noun
+únicamente	only, solely	adv
+indulgencia	leniency, indulgence	noun
+twist	the twist (dance)	noun
+crítica	criticism; review (of a film, a book)	noun
+bono	voucher, pass; bond; bonus	noun
+orificio	hole, opening; orifice	noun
+soplete	blowtorch	noun
+carpintería	carpentry; carpenter's workshop	noun
+tónico	stressed (syllable); tonic	adj
+oscilar	to swing, to oscillate; to range, to fluctuate	verb
+llorona	crybaby (female); weeping woman (legend)	noun
+cerebral	brain (adj), cerebral	adj
+saber	to know; to know how to; to taste (saber a)	verb
+chiquita	little girl	noun
+preferencia	preference; right of way, priority	noun
+macro	macro (computing)	noun
+recreación	re-creation, reenactment; recreation	noun
+variedad	variety, range; breed	noun
+mísero	measly, paltry; wretched, poor; stingy	adj
+filisteo	Philistine; philistine, uncultured	adj
+fariseo	Pharisee; hypocrite	noun
+martini	vermouth; martini (cocktail)	noun
+manifestar	to express, to show; to protest (manifestarse)	verb
+break	break, pause; break of serve (tennis)	noun
+acreditar	to prove, to certify; to accredit	verb
+churro	churro; botch, mess; fluke (de churro)	noun
+categoría	category; rank, standing	noun
+arrojado	bold, fearless, brave; rash	adj
+alegación	argument, statement (legal); allegation	noun
+compresa	sanitary towel; compress	noun
+soso	bland, tasteless; dull, boring	adj
+obligado	obliged, forced	adj
+succionar	to suck, to suction	verb
+precisión	precision, accuracy	noun
+alubia	bean (dried, for stews)	noun
+progenitor	parent; progenitor	noun
+vehicular	vehicular; common, shared (of a language)	adj
+rarito	a bit odd, weird; weirdo	adj
+conveniente	advisable, suitable; convenient	adj
+laurel	bay leaf, bay tree; laurel	noun
+fiero	fierce, ferocious; wild	adj
+varios	several; various	det
+ritual	ritual	noun
+pascual	Easter, paschal	adj
+señal	sign, signal; mark	noun
+ring	boxing ring	noun
+implicación	involvement; implication	noun
+retirar	to remove, to withdraw; to retire (retirarse)	verb
+prevenir	to prevent, to avert; to warn	verb
+colapsado	jammed, gridlocked, overwhelmed; collapsed	adj
+sujeción	fastening, hold, grip; subjection	noun
+absorbente	absorbent; engrossing; demanding (job, person)	adj
+remodelación	renovation, remodelling; reshuffle (government)	noun
+trascendental	momentous, very important; transcendental	adj
+patineta	skateboard; scooter	noun
+plaga	pest, infestation; plague	noun
+proeza	feat, exploit	noun
+cherry	cherry tomato (tomate cherry)	noun
+destrozado	wrecked, smashed; devastated, shattered	adj
+anterioridad	previously (con anterioridad)	noun
+culto	worship; cult; cultured, educated (adjective)	noun
+reformado	renovated, refurbished; reformed	adj
+amplificador	amplifier	noun
+emotivo	moving, touching; emotional	adj
+representación	representation; performance (of a play)	noun
+estomagar	to sicken, to annoy; to give indigestion	verb
+allende	beyond, on the far side of (literary)	adv
+compensar	to compensate, make up for; to be worth it	verb
+maniático	fussy person; maniac	noun
+jardinero	gardener	noun
+capuchino	cappuccino; Capuchin (monk)	noun
+felicitar	to congratulate; to wish a happy birthday	verb
+valencia	valency (in chemistry)	noun
+mural	mural, wall painting	noun
+idiotez	stupid thing, nonsense; idiocy	noun
+predador	predator	noun
+rival	rival, opponent	noun
+aburrido	boring, dull; bored, fed up	adj
+esclarecer	to clarify, to clear up, to shed light on	verb
+alterno	alternate, every other (días alternos)	adj
+lata	tin, can; nuisance, pain (dar la lata)	noun
+piel	skin; leather; fur; peel	noun
+bazar	cheap general shop; bazaar	noun
+fino	thin, fine; refined, polite	adj
+lamentar	to be sorry, to regret; to lament	verb
+energético	energy (as in energy drink, energy sector)	adj
+dorsal	dorsal, of the back; shirt number (el dorsal)	adj
+negociador	negotiator	noun
+nitro	nitro, nitrous oxide; saltpetre	noun
+traductor	translator	noun
+credencial	pass, ID card; credentials (las credenciales)	noun
+deberes	homework; duties	noun
+fondo	bottom; back; background; fund	noun
+tenazas	pincers; tongs	noun
+vulgar	vulgar, coarse; common, ordinary	adj
+estrangulación	strangulation, strangling	noun
+civil	civil; civilian	adj
+marcha	march; gear; departure; partying (ir de marcha)	noun
+inferior	lower, bottom; inferior	adj
+vincular	to link, to connect; to bind	verb
+luminosidad	brightness; luminosity	noun
+aferrar	to cling to (aferrarse); to grasp, to seize	verb
+cristalino	crystal-clear; crystalline	adj
+intervenir	to intervene, take part; to operate on; to seize	verb
+uniforme	uniform (clothes)	noun
+naranja	orange (colour); orange (the fruit: la naranja)	adj
+dependiente	dependent; shop assistant (el dependiente)	adj
+concentrado	focused; concentrated	adj
+aullido	howl, howling	noun
+incinerar	to incinerate; to cremate	verb
+prohibir	to forbid, to prohibit, to ban	verb
+drag	drag (drag queen shows)	noun
+pueblo	village, town; people (of a nation)	noun
+antena	aerial, antenna; feeler (of an insect)	noun
+mayo	May	noun
+femenino	female, women's; feminine	adj
+babear	to drool, to dribble, to slobber	verb
+zip	zip file	noun
+mole	huge mass, hulk	noun
+panceta	pork belly, streaky bacon	noun
+alzar	to lift, to raise; to rise up (alzarse)	verb
+todo	all; every; everything; whole	det
+marginal	marginal; deprived, on the fringes of society	adj
+súbdito	subject (of a king or a state)	noun
+tipografía	typography; font, typeface	noun
+seguidor	follower; fan, supporter	noun
+antorcha	torch (with a flame)	noun
+ancho	wide, broad; loose (clothes); width (el ancho)	adj
+leproso	leper	noun
+analgésico	painkiller	noun
+dominio	control, rule; command, mastery; domain	noun
+conceder	to grant, to award; to concede, to admit	verb
+aproximación	approximation; approach	noun
+tónica	tonic water; general trend	noun
+invertido	upside down, inverted; invested (money, time)	adj
+circunferencia	circumference; circle (the line)	noun
+frutilla	strawberry	noun
+demanda	demand; lawsuit	noun
+tener	to have; to be (20 years old, hungry); to hold	verb
+disputar	to compete for, to play (a match); to dispute	verb
+macho	male; macho, tough; mate (¡macho!)	adj
+enloquecer	to go mad, to go crazy; to drive mad	verb
+gratificación	bonus, reward, gratuity; gratification	noun
+torcer	to twist, to bend; to turn; to sprain	verb
+leucemia	leukaemia	noun
+motín	riot; mutiny	noun
+escándalo	scandal; racket, fuss	noun
+erizo	hedgehog; sea urchin (erizo de mar)	noun
+forense	forensic; forensic pathologist (el forense)	adj
+respirador	ventilator, respirator	noun
+mondo	bare, clean; plain and simple (mondo y lirondo)	adj
+impar	odd (of a number)	adj
+brear	to beat up; to hammer (with taxes, questions)	verb
+tutoría	tutorial (with a tutor); tutoring; guardianship	noun
+cisco	row, rumpus; coal dust	noun
+mara	gang (Central American)	noun
+inflexión	inflection; turning point (punto de inflexión)	noun
+recibimiento	welcome, reception	noun
+underground	underground (alternative culture)	noun
+vísperas	eve, days before (en vísperas de); vespers	noun
+cinismo	shamelessness, brazenness; cynicism	noun
+laico	secular; lay	adj
+agudo	sharp, acute; high-pitched; witty	adj
+planilla	form; payroll; spreadsheet	noun
+trance	trance; difficult moment, ordeal	noun
+mitad	half; middle	noun
+inaugurar	to open (officially), to inaugurate	verb
+patología	illness, condition; pathology	noun
+práctica	practice; internship, work placement (prácticas)	noun
+negociación	negotiation; bargaining	noun
+enamoramiento	falling in love; infatuation, crush	noun
+confiado	trusting; confident, overconfident	adj
+descenso	descent, drop; decline; relegation (sport)	noun
+urgencia	emergency; urgency; A&E (urgencias)	noun
+reacción	reaction	noun
+camiseta	T-shirt; shirt (of a sports team)	noun
+reformar	to renovate, to do up (a house); to reform	verb
+edredón	duvet, quilt	noun
+disparador	trigger; shutter release (on a camera)	noun
+desgarrar	to tear, to rip; to break (someone's heart)	verb
+peregrinación	pilgrimage	noun
+comunicar	to communicate; to be engaged (phone line)	verb
+áloe	aloe, aloe vera	noun
+renacimiento	Renaissance; rebirth, revival	noun
+gendarme	gendarme (French police officer)	noun
+cuan	as (literary); how (with an accent: cuán)	adv
+inepto	inept, incompetent	adj
+agresión	assault, attack; aggression	noun
+progresivamente	progressively, gradually	adv
+comediante	actor; play-actor, faker; comedian	noun
+refugio	shelter, refuge	noun
+escuadrón	squadron; squad	noun
+disposición	disposal (a mi disposición); willingness; layout	noun
+confundir	to confuse, to mix up; to be wrong (confundirse)	verb
+fundamentalmente	mainly, basically; fundamentally	adv
+sobar	to paw, to grope; to sleep (slang); to knead	verb
+oprimir	to oppress; to press	verb
+congresista	member of Congress (US); conference delegate	noun
+tory	Tory	noun
+mundano	worldly, earthly; fond of high society	adj
+poli	cop; the police (la poli)	noun
+propagar	to spread; to propagate	verb
+pasar	to happen; to pass, to go by; to spend (time)	verb
+monja	nun	noun
+pasaje	passage, excerpt; ticket (for a boat or plane)	noun
+carga	load; burden; cargo; charge (of a battery)	noun
+violinista	violinist	noun
+participante	participant, contestant	noun
+mortificar	to torment, to annoy; to mortify (the flesh)	verb
+lamentable	regrettable; pitiful, deplorable	adj
+continuo	continuous, constant, continual	adj
+carey	tortoiseshell; hawksbill turtle	noun
+filial	subsidiary, branch; reserve team (el filial)	noun
+paro	unemployment, the dole; strike, stoppage	noun
+honrar	to honour	verb
+recorrer	to travel across, to tour; to cover (a distance)	verb
+traición	betrayal, treachery; treason	noun
+excusado	toilet (old-fashioned)	noun
+billonario	trillionaire; billionaire (loosely)	noun
+falsificar	to forge, to fake; to falsify	verb
+renuncia	resignation; giving up, renunciation	noun
+publicación	publication; post (online)	noun
+multimillonario	multimillionaire, hugely rich; multimillion	adj
+esperar	to wait; to hope; to expect	verb
+nosotros	we; us (after a preposition)	pron
+ene	the letter N	noun
+formación	training, education; formation	noun
+tapiz	tapestry	noun
+sobrepeso	excess weight, being overweight	noun
+arveja	pea	noun
+plomería	plumbing; plumber's shop	noun
+loar	to praise (literary)	verb
+fiambre	cold cuts, cold meat; corpse (slang)	noun
+clasificar	to classify, to sort; to qualify (clasificarse)	verb
+encabezado	header, heading; headline (in Latin America)	noun
+fibra	fibre (in food, in cloth, for the internet)	noun
+sórdido	sordid, sleazy, seamy	adj
+embotellado	bottled; bottling (as a noun)	adj
+consejero	adviser; regional minister; board member	noun
+topless	going topless; topless (en topless)	noun
+mariano	Marian, of the Virgin Mary	adj
+senado	senate	noun
+acelerado	fast, accelerated; wound up	adj
+episodio	episode	noun
+accionar	to activate, to set in motion	verb
+mosaico	mosaic	noun
+tutorial	tutorial (how-to video or text)	noun
+profe	teacher, prof	noun
+no	no; not	adv
+muestra	sample; sign, token; exhibition	noun
+digno	worthy; dignified; decent (un sueldo digno)	adj
+bayo	cream-coloured (of a horse)	adj
+sintetizar	to summarise, to sum up; to synthesise	verb
+edén	Eden, paradise	noun
+masajista	masseur, masseuse, massage therapist	noun
+lógicamente	logically; naturally, of course	adv
+vaquera	cowgirl; denim (cazadora vaquera)	noun
+tréboles	clubs (playing cards); clovers	noun
+lanza	spear, lance	noun
+cosquilleo	tingling, tickling	noun
+utilidad	usefulness, utility	noun
+magnesio	magnesium; chalk (for gymnastics, climbing)	noun
+iluminación	lighting; illumination; enlightenment	noun
+acorazado	armoured; battleship (el acorazado)	adj
+protestar	to protest; to complain, to moan	verb
+envergadura	scale, magnitude; wingspan	noun
+publicista	advertising executive	noun
+parpadeo	blink; flicker	noun
+reconocimiento	recognition; (medical) check-up; reconnaissance	noun
+concreto	specific, particular; concrete (not abstract)	adj
+recaudador	tax collector; collector (of money)	noun
+doblar	to fold; to double; to bend, to turn; to dub	verb
+sermonear	to lecture, to preach at, to tell off	verb
+merced	favour; mercy (a merced de: at the mercy of)	noun
+recortar	to cut out; to trim; to cut back (spending)	verb
+claudia	greengage (ciruela claudia)	noun
+menos	less, fewer; least; except; minus	adv
+articulado	articulated, jointed	adj
+violentar	to force (open); to make uncomfortable	verb
+pastor	shepherd, herder; (Protestant) minister, pastor	noun
+ponencia	conference paper, presentation; report	noun
+refrigerante	cooling; coolant (el refrigerante)	adj
+gancho	hook, peg; appeal, pulling power	noun
+retirada	withdrawal; retreat	noun
+tip	tip, piece of advice	noun
+intermedio	intermediate; interval (el intermedio)	adj
+relevancia	importance, significance; relevance	noun
+babor	port (left side of a ship)	noun
+stop	stop sign	noun
+balanceado	balanced	adj
+lobby	pressure group, lobby; lobby (of a hotel)	noun
+parmesano	Parmesan (cheese)	noun
+tau	tau (Greek letter)	noun
+adoptado	adopted	adj
+encantamiento	enchantment, spell	noun
+victimar	to murder, to kill	verb
+aeroplano	aeroplane (old-fashioned word)	noun
+imaginable	imaginable, conceivable	adj
+cantinero	bartender, barman	noun
+ahondar	to go deeper (into), to delve; to deepen	verb
+calibrar	to calibrate; to gauge	verb
+diezmar	to decimate	verb
+gráfico	graphic; graph, chart (el gráfico)	adj
+parentesco	kinship, family relationship	noun
+omitir	to omit, to leave out	verb
+discográfico	record (compañía discográfica: record label)	adj
+inconsciente	unconscious; reckless, irresponsible	adj
+alterar	to alter; to upset; to get upset (alterarse)	verb
+trotar	to trot; to jog	verb
+chinche	bedbug; nuisance, pest (person)	noun
+armónica	harmonica, mouth organ	noun
+colector	main sewer; manifold; collector (device)	noun
+inigualable	unrivalled, matchless, incomparable	adj
+tejano	denim; jeans (los tejanos); Texan	adj
+extintor	fire extinguisher	noun
+espiritismo	spiritualism, spiritism	noun
+tensar	to tighten, to pull taut; to tense	verb
+sedán	saloon car, sedan	noun
+recolectar	to harvest, to pick; to collect, to gather	verb
+colaborador	contributor, collaborator	noun
+juliana	julienne (vegetables cut in thin strips)	noun
+condenar	to sentence, to convict; to condemn	verb
+pelotudo	stupid, idiotic	adj
+embarazo	pregnancy	noun
+añada	vintage (of a wine), year's harvest	noun
+asfalto	asphalt, tarmac	noun
+inerte	lifeless, motionless; inert	adj
+corporal	body, bodily	adj
+anglosajón	Anglo-Saxon; English-speaking	adj
+expulsar	to expel, to throw out; to send off (sport)	verb
+mismo	same; -self (yo mismo); right (ahora mismo)	adj
+premiar	to reward, to give a prize to	verb
+pues	well; so, then; because, since	conj
+legislatura	parliamentary term, term of office	noun
+reglamento	rules, regulations	noun
+informal	informal, casual; unreliable (person)	adj
+reglamentario	regulation, required by the rules; statutory	adj
+baza	trick (in cards); trump card, asset	noun
+ciclista	cyclist	noun
+canapé	canapé (food); storage bed base	noun
+tártaro	Tatar; tartare (sauce, steak)	adj
+dorso	back (of a hand or a page), reverse	noun
+vasallo	vassal	noun
+inauguración	opening (ceremony); inauguration	noun
+técnico	technical; technician	adj
+aditivo	additive	noun
+transformador	transformer	noun
+jumbo	jumbo jet	noun
+humo	smoke; fumes	noun
+matemático	mathematical; mathematician	adj
+asaltante	attacker, assailant; robber, raider	noun
+artillero	gunner, artilleryman	noun
+salchichón	salami-type cured sausage	noun
+embolia	embolism; stroke	noun
+túnel	tunnel	noun
+open	open (golf or tennis tournament)	noun
+melena	long hair; mane (of a lion)	noun
+limonada	lemonade (still, made with lemon juice)	noun
+aflorar	to emerge, to appear, to surface	verb
+subjefe	deputy chief, assistant chief	noun
+diurno	daytime; diurnal	adj
+sangría	sangria (drink); indentation; bloodletting	noun
+editor	publisher; editor	noun
+designación	appointment (to a post); designation	noun
+legal	legal, lawful; trustworthy (un tío legal)	adj
+firma	signature; firm, company	noun
+alcista	rising, upward; bullish	adj
+escurrir	to drain; to wring; to slip (escurrirse)	verb
+quiropráctico	chiropractor	noun
+simpatizar	to get on with; to sympathize (with a cause)	verb
+pal	for the, to the (para el)	contraction
+conejo	rabbit	noun
+asumir	to take on; to accept; to assume, to suppose	verb
+heavy	heavy metal (music, fan); intense (slang)	adj
+pecar	to sin; to be too… (pecar de)	verb
+golfo	gulf; scoundrel, good-for-nothing	noun
+sabina	savin (a kind of juniper)	noun
+piscina	swimming pool	noun
+servicio	service; toilet (in a public place)	noun
+round	round (in boxing)	noun
+particularidad	distinctive feature, peculiarity	noun
+reforma	reform; renovation, building work (in a house)	noun
+clandestinidad	hiding, life underground; secrecy	noun
+ticket	receipt; ticket	noun
+blando	soft; flabby; lenient, weak	adj
+hospicio	orphanage, poorhouse (in the past)	noun
+justiciero	avenging, seeking justice; vigilante	adj
+copiloto	front-seat passenger; co-pilot	noun
+mediados	in the middle of, mid- (a mediados de)	adv
+táctil	touch (pantalla táctil); tactile	adj
+oscurecer	to get dark; to darken	verb
+régimen	regime; diet; scheme	noun
+comandante	commander; major (army); captain (of a plane)	noun
+música	music	noun
+químico	chemical; chemist (scientist)	adj
+verdad	truth; right?, isn't it? (¿verdad?)	noun
+vice	deputy, second-in-command	noun
+identificador	identifier, ID	noun
+roque	(quedarse roque) fast asleep	adj
+peligroso	dangerous	adj
+informador	informer, informant; journalist	noun
+sucesivamente	and so on (y así sucesivamente); successively	adv
+promover	to promote, to encourage, to advance	verb
+excitar	to arouse, to turn on; to excite	verb
+impreso	printed; form (to fill in)	adj
+prospecto	patient information leaflet; prospectus	noun
+neuronal	neural, neuronal	adj
+tragedia	tragedy, disaster; tragedy (play)	noun
+brazalete	bracelet; armband	noun
+cuadrilátero	boxing ring; quadrilateral	noun
+compadecer	to pity, to feel sorry for	verb
+pedófilo	paedophile	noun
+morder	to bite; to gnaw	verb
+teja	roof tile	noun
+retener	to hold back, to keep; to detain; to retain	verb
+sugestión	suggestion (influence on the mind)	noun
+recurrente	recurring, recurrent	adj
+baño	bathroom, toilet; bath	noun
+honorable	honourable	adj
+impulsar	to drive, to propel; to boost, to promote	verb
+chocante	surprising, startling; shocking; off-putting	adj
+press	press (weightlifting), as in bench press	noun
+contaminante	polluting; pollutant (noun)	adj
+rincón	corner (of a room); nook, cosy corner; retreat	noun
+organismo	organism; public body, agency; human body	noun
+periodo	period (of time); period (menstruation)	noun
+metálico	metallic, metal; cash (en metálico)	adj
+exuberante	lush, luxuriant; shapely, voluptuous	adj
+educar	to bring up (a child); to educate	verb
+pasante	articled clerk, trainee lawyer; intern, trainee	noun
+tema	topic, subject; issue; unit (of a course); song	noun
+interrogación	question mark; questioning, interrogation	noun
+shopping	shopping; shopping centre (Argentina)	noun
+zumba	Zumba (dance fitness class)	noun
+tracto	tract (digestive, respiratory, urinary)	noun
+prescribir	to prescribe; to expire, to lapse (of a crime)	verb
+conciencia	conscience; awareness; consciousness	noun
+academia	tuition centre (languages, exams); academy	noun
+cubierto	covered; overcast; cutlery (los cubiertos)	adj
+enfoque	approach; focus	noun
+recibo	receipt; bill (for electricity, water)	noun
+tráfico	traffic; trafficking (in drugs, people)	noun
+facilitar	to make easier, to facilitate; to provide	verb
+operar	to operate (on); to have an operation (operarse)	verb
+barracón	barrack hut; prefab hut	noun
+gilda	pintxo of olive with anchovy and chilli	noun
+sanción	penalty, fine; sanction	noun
+relieve	relief (raised surface, shape of the land)	noun
+vestigio	trace, vestige, remnant	noun
+colmado	full to the brim, heaped	adj
+almuerzo	lunch; mid-morning snack	noun
+anidar	to nest	verb
+conquistar	to conquer; to win over, to win someone's heart	verb
+cosaco	Cossack	noun
+averiguación	enquiry, investigation	noun
+subvencionar	to subsidise, to fund	verb
+admitir	to admit; to accept, to agree to; to let in	verb
+remedio	remedy, cure; solution; medicine	noun
+parachoques	bumper	noun
+impactante	striking, stunning; shocking	adj
+collar	necklace; collar (of a dog or cat)	noun
+propagación	spread; propagation	noun
+polarizar	to polarise, to divide	verb
+obra	work (of art); play (theatre); building work	noun
+empresario	businessman, entrepreneur; employer	noun
+trust	trust (business cartel)	noun
+estímulo	stimulus; encouragement, incentive	noun
+ale	come on!, hurry up!	intj
+ubicar	to place, to locate; to be located (ubicarse)	verb
+tabaco	tobacco; cigarettes	noun
+celibato	celibacy	noun
+puño	fist; cuff; handle, grip	noun
+cigarro	cigarette; cigar	noun
+inmunológico	immune; immunological	adj
+vuelco	overturning; dramatic change, turnaround	noun
+gabinete	cabinet (ministers); office, practice	noun
+supervisor	supervisor	noun
+discusión	argument, row; discussion, debate	noun
+texto	text	noun
+disfrazado	dressed up, in fancy dress; disguised	adj
+espartano	Spartan; spartan, austere	adj
+habitable	habitable, fit to live in	adj
+delantero	front; forward, striker (in football)	adj
+cálculo	calculation; calculus; (kidney) stone	noun
+replicante	replicant (human-like android)	noun
+despierto	awake; bright, sharp	adj
+desintoxicación	detoxification, detox	noun
+difamación	defamation, libel, slander	noun
+tao	the Tao (the "way" in Taoism)	noun
+levante	east; east wind; eastern Spain (el Levante)	noun
+advertencia	warning	noun
+bowling	bowling; bowling alley	noun
+augusto	majestic, venerable (literary)	adj
+pos	(en pos de) after, in pursuit of	prep
+pasional	passionate; of passion (crimen pasional)	adj
+timonel	helmsman; cox, coxswain	noun
+misterioso	mysterious; eerie	adj
+división	division; split, divide	noun
+combinado	combined; mixed drink, cocktail (el combinado)	adj
+polo	pole; ice lolly; polo shirt	noun
+resumen	summary, abstract	noun
+someter	to subject; to undergo (someterse a); to subdue	verb
+apostador	gambler, punter	noun
+justo	just, right, exactly; fair	adv
+tamil	Tamil	adj
+comparecencia	appearance (in court, before parliament)	noun
+agradable	pleasant, nice	adj
+rifa	raffle	noun
+cano	white, grey (of hair); white-haired, grey-haired	adj
+güey	dude, guy, mate; idiot, dumbass	noun
+emplear	to use; to employ, to hire	verb
+mandarín	Mandarin	adj
+juventud	youth; young people	noun
+recompensa	reward; bounty	noun
+salvajemente	savagely, brutally; wildly	adv
+empeorar	to get worse; to worsen, to make worse	verb
+fausto	happy, auspicious; pomp, splendour	adj
+empaque	presence, bearing; packaging	noun
+junto	together; joined; next to (junto a)	adj
+coqueto	flirtatious; fond of looking good	adj
+cíborg	cyborg	noun
+diésel	diesel	noun
+radiactividad	radioactivity	noun
+gánster	gangster	noun
+bongó	bongo	noun
+sóftbol	softball	noun
+dandi	dandy	noun
+bótox	Botox	noun
+cuclillas	squatting (en cuclillas)	noun
+# Words that came into the list in their place.
+hepático	hepatic, liver
+rallar	to grate
+intravenoso	intravenous
+pentagrama	stave, staff (in music)
+desacelerar	to slow down, to decelerate
+paramilitar	paramilitary
+transmutar	to transmute
+triunfador	winning; winner
+archipiélago	archipelago
+periódicamente	periodically, regularly
+trastero	storage room, junk room
+unificación	unification
+templar	to warm up (a little); to calm; to temper
+coexistir	to coexist
+desentrañar	to unravel, to get to the bottom of
+patrono	patron saint; employer, boss
+ondulado	wavy
+tantear	to sound out, to test; to feel one's way
+aturdir	to stun, to daze
+taponar	to plug, to block
+pompón	pompom
+milisegundo	millisecond
+congestión	congestion
+intrínseco	intrinsic, inherent
+obtención	obtaining, acquisition
+sentadilla	squat
+intrincado	intricate, complicated
+curvar	to bend, to curve
+absorto	absorbed, engrossed
+chicha	maize drink (in Latin America); meat, flesh
+cuajada	curd (a dessert of set sheep's milk)
+patentar	to patent
+palpable	palpable, obvious
+abstención	abstention
+perico	parakeet, budgie
+cauto	cautious
+sensacionalista	sensationalist
+regio	royal, regal
+hilar	to spin (thread); to string together
+prodigioso	prodigious, extraordinary
+running	running, jogging
+anatómico	anatomical; ergonomic
+güero	blond, fair-skinned (Mexico)	adj
+lira	lira (currency); lyre
+denominación	name, designation
+notablemente	remarkably, considerably
+sostener	to hold (up), to support; to maintain, to claim
+canto	singing, song; edge
+recopilación	compilation, collection
+arreglo	repair; arrangement, agreement
+liberador	liberating; liberator	adj
+sobresaliente	outstanding; top mark (9 or 10 out of 10)	adj
+recuperación	recovery; resit (exam)
+bolsa	bag; stock exchange
+artimaña	trick, ruse
+comedia	comedy; play-acting
+delegación	delegation; local office, branch
+comunitario	community, communal; of the EU
+vikingo	Viking	adj
+coeficiente	coefficient	noun
+diminutivo	diminutive	noun

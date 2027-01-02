@@ -1422,6 +1422,10 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      talk of sex. Rape, suicide, gore and slurs are for none, unless a `keep`
      line says that somebody read the sentence and it is a fact or a joke.
      Nor are those listed in `curation/bad_sentences.txt`.
+   - Only what somebody read and found right is picked (`read.rs`). A
+     sentence with a wrong translation gets one of our own from
+     `curation/english.tsv` when it is worth keeping, and then names only who
+     wrote the Spanish.
    - The test `the_database_keeps_to_the_lists_of_what_is_fit_to_show` judges
      the words, sentences and phrases of the database itself once more, so
      one built before a line was added can't be pinned.
@@ -1489,6 +1493,16 @@ word is a row in `curation/promises.tsv`: *pila* means "battery" first, it is
 stops before it writes anything. So does one that finds hardly anything in a
 source, loses much of what the published database has, or leaves one of the
 2,000 commonest words without an example.
+
+**Nothing rests on one reader's word.** Two guards stop the build. Every
+meaning in `curation/glosses.tsv` has to be in the English Wiktionary, among
+the translations of the Spanish one or in those on Tatoeba, or to have a row in
+`curation/backing.tsv` that says who else has it (`backing.rs`). And every
+word, set phrase and pair of synonyms has to have been read as it is now, which
+`curation/read_cards.tsv` knows by a mark of its text; sentences that nobody
+read are left out (`read.rs`, `curation/read_sentences.tsv`). The test
+`everything_in_the_database_was_read` holds `content.db` against both lists.
+[WORD_CHECK.md](WORD_CHECK.md) says how something is read, and by whom.
 
 **The build report.** The build prints what a person should look at: meanings
 and definitions that read oddly or may be of another meaning than the card's,
@@ -1703,9 +1717,13 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | A word wrongly flagged Latin-American | A line in `curation/not_regional.txt` |
 | A word, or a way to say something, that Spain doesn't use | A line in `curation/regional.txt` for a word nobody should be taught; in `curation/not_from_spain.txt` for what makes a sentence a poor example |
 | A bad example sentence | A line in `curation/bad_sentences.txt` |
+| A good example with a wrong or too polite English | A row in `curation/english.tsv`: the Spanish as Tatoeba has it, and what it says |
+| A meaning that the build says has no source | Another wording, or a row in `curation/backing.tsv` with who else has it |
+| Whatever of these changes what a player reads | Two read it, and `--read` notes it: [WORD_CHECK.md](WORD_CHECK.md) |
 | A word that makes a sentence one for the 18+ sessions, or for none; a sentence wrongly judged by such a word | A line in `curation/unfit.tsv` |
 | An example under the wrong word because an English form wasn't recognised | A row in `curation/english_forms.tsv` |
 | A headword that should be spelled differently | A row in `curation/spellings.tsv`, and a hand edit of `curation/word_ids.tsv`, as its header says |
 
 Every curation file starts with a comment that says what belongs in it and
-how a line is written. A change to any of them takes a pipeline rebuild.
+how a line is written. A change to any of them takes a pipeline rebuild. The two
+that start with `read_` are written by the pipeline.
