@@ -1,0 +1,13 @@
+# Everyday words of Spain that the subtitles hardly have, since films are made
+# elsewhere. They are in the list however seldom they are counted. One or more
+# to a line.
+# food and drink
+merluza gazpacho turrón bocata fabada torrija crepe
+# shops and things
+papelería frutería pescadería estanco polideportivo grapadora chincheta
+bombona lentilla aplique
+# the rest
+jolín tilde nochevieja pedicura apocalipsis
+
+# From the check of every word, January 2027
+rallar

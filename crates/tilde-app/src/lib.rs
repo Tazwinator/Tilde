@@ -15,6 +15,7 @@ pub mod hearing;
 pub mod keeper;
 pub mod lessons;
 pub mod life;
+pub mod moved;
 pub mod own;
 pub mod phrases;
 pub mod progress;
@@ -90,7 +91,7 @@ fn session_gone() -> String {
 
 impl AppState {
     pub fn new(content: ContentDb, mut user: Connection, tts: tts::Tts, app_dir: PathBuf) -> AppState {
-        spread_out(&mut user, &content);
+        settle(&mut user, &content);
         AppState {
             content: Mutex::new(content),
             user: Mutex::new(user),
@@ -154,11 +155,16 @@ impl AppState {
     }
 }
 
-/// Words that are taken as known and all fall due on one day get days of their
-/// own (see `session::spread_out`). Whenever progress is opened, because it
-/// may be from an older Tilde, or from a backup that one made. If it fails, all
-/// is as it was, and the next start tries again.
-fn spread_out(user: &mut Connection, content: &ContentDb) {
+/// What progress needs before it is used with this dictionary: whenever it is
+/// opened, because it may be from an older Tilde, or from a backup that one
+/// made. What is known of a word goes to the word it is part of now (`moved`),
+/// and words that are taken as known and all fall due on one day get days of
+/// their own (`session::spread_out`). If either fails, all is as it was, and
+/// the next start tries again.
+fn settle(user: &mut Connection, content: &ContentDb) {
+    if let Err(e) = db::in_transaction(user, |tx| moved::carry_over(tx, content)) {
+        eprintln!("could not carry over what is known of words that have another name now: {e}");
+    }
     if let Err(e) = db::in_transaction(user, |tx| session::spread_out(tx, content)) {
         eprintln!("could not spread out the known words: {e}");
     }
@@ -1336,7 +1342,7 @@ pub fn word_detail(state: &AppState, word_id: i64) -> Option<WordDetail> {
             es: s.es,
             en: s.en,
             mined: false,
-            author: s.author,
+            credit: s.credit,
         })
         .collect();
     Some(WordDetail {
@@ -1988,7 +1994,7 @@ fn replace(
     sessions.clear();
     state.finished.locked().clear();
     drop(sessions);
-    spread_out(&mut conn, &state.content.locked());
+    settle(&mut conn, &state.content.locked());
     drop(turn);
     // So that there is a backup of what is there now: the newest one is the
     // safety copy of what it replaced. (Nothing, after a reset.)

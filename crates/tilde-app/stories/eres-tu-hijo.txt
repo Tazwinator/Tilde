@@ -37,7 +37,7 @@ Yo no soy su hijo.
 
 —¿No?
 = "No?"
-Bueno, pues buenas noches.
+Bueno, buenas noches.
 = "Well, good night then."
 ~ bueno: well
 ~ buenas noches: good night
@@ -155,7 +155,7 @@ Luis no sabe qué decir.
 —Carmen.
 = "Carmen."
 
-—Pues hasta mañana, Carmen.
+—Entonces, hasta mañana, Carmen.
 = "See you tomorrow, then, Carmen."
 ~ hasta mañana: see you tomorrow
 
@@ -190,8 +190,8 @@ Luis no sabe qué decir.
 = Why does Carmen call Luis?
 - Porque él es su hijo.
 = Because he is her son.
-- Porque necesita dinero.
-= Because she needs money.
+- Porque no tiene dinero.
+= Because she has no money.
 + Porque está sola.
 = Because she is alone.
 @ —Porque estoy sola, Luis.

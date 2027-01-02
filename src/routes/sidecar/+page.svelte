@@ -191,7 +191,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div
-  class="flex min-h-dvh flex-col gap-5 bg-black/95 px-8 lying:gap-2 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+var(--bottom))] text-white/90 phone:gap-4 phone:pl-[max(1rem,env(safe-area-inset-left))] phone:pr-[max(1rem,env(safe-area-inset-right))]"
+  class="flex min-h-dvh flex-col gap-5 bg-black/95 px-8 lying:gap-2 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] lying:pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+var(--bottom))] text-white/90 phone:gap-4 phone:pl-[max(1rem,env(safe-area-inset-left))] phone:pr-[max(1rem,env(safe-area-inset-right))]"
 >
   <Unsent class="mb-4" />
   {#if view.phase === "loading"}
@@ -291,7 +291,7 @@
         <!-- new buttons for every round: one that kept the focus would answer the next question to an Enter -->
         {#each options as opt, i (`${view.idx}|${i}`)}
           <button
-            class="@container rounded-2xl px-5 py-6 {textSize(opt)} font-bold transition-all phone:py-3.5 lying:py-2.5
+            class="@container rounded-2xl px-5 py-6 {textSize(opt, "text-2xl lying:text-xl")} font-bold transition-all phone:py-3.5 lying:py-2.5
               {chosen === null
               ? 'bg-white/5 hover:bg-white/12'
               : i === (round.type === 'choice' || round.type === 'listen' ? round.answerIndex : -1)

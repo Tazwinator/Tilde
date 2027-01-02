@@ -11,4 +11,4 @@ salud enfermedad enfermo sano dolor fiebre tos resfriado gripe catarro alergia a
 médico doctor enfermero dentista paciente hospital clínica farmacia urgencia ambulancia cita receta medicina medicamento pastilla jarabe vacuna inyección operación cirugía venda tirita análisis
 doler curar sanar toser estornudar respirar vomitar marear sangrar romper torcer caer mejorar empeorar recuperar cuidar descansar operar tragar
 # keeping well
-ejercicio gimnasio dieta peso adelgazar engordar sudar estirar dormir sueño cansancio cansado débil delgado gordo embarazado
+ejercicio gimnasio dieta peso adelgazar engordar sudar estirar dormir sueño cansancio cansado débil delgado gordo embarazada

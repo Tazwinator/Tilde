@@ -7,8 +7,8 @@ familia familiar padre madre papá mamá hijo hija hermano hermana abuelo abuela
 marido mujer esposo esposa pareja novio novia suegro suegra cuñado yerno nuera padrastro madrastra padrino madrina ahijado pariente
 bebé niño niña chico chica adolescente adulto anciano gemelo mellizo huérfano viudo mascota
 # what happens
-nacer crecer criar cuidar educar casar divorciar embarazado parto nacimiento boda matrimonio divorcio bautizo funeral herencia heredar
-cumpleaños aniversario navidad regalo fiesta reunión vacaciones celebrar felicitar regalar cumplir abrazar besar reñir regañar obedecer consentir visitar
+nacer crecer criar cuidar educar casar divorciar embarazada parto nacimiento boda matrimonio divorcio bautizo funeral herencia heredar
+cumpleaños aniversario navidad nochevieja regalo fiesta reunión vacaciones celebrar felicitar regalar cumplir abrazar besar reñir regañar obedecer consentir visitar
 # how they are
 mayor menor pequeño joven viejo casado soltero divorciado travieso cariñoso orgulloso mimado unido
 infancia niñez juventud edad apellido apodo generación recuerdo tradición

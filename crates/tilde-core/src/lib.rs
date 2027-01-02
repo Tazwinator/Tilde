@@ -4,6 +4,12 @@ pub mod srt;
 
 pub const APP_NAME: &str = "Tilde";
 
+/// The layout of the word database, which it says of itself (`version` in its
+/// `meta`): goes up with every change that an older Tilde couldn't read, or
+/// that this one can't do without. The pipeline writes it, and the app starts
+/// with no other.
+pub const CONTENT_VERSION: &str = "5";
+
 /// The key a word is searched by: lowercase, with accents, diaeresis and ñ
 /// folded, so a query typed on any keyboard finds it. Answer checking keeps
 /// ñ apart (grading.ts); this is only for lookup. The content database

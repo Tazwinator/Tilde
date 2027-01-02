@@ -1,0 +1,148 @@
+# Ways to say it that Spain doesn't have, in sentences that are fine otherwise.
+# A sentence with one is an example only when a word has no better one: it
+# comes after all the others, as do those with a word that the list marks as
+# Latin America's (regional.txt, or Wiktionary).
+#
+# One to a line, as the words of a sentence are written. "(manejar)" stands for
+# any form of that word. What follows a tab is English that has to be there
+# too: "manejar" is fine for handling things.
+
+# words
+(auto)	car
+(carro)	car
+(jugo)	juice
+(boleto)	ticket
+(papa)	potato
+(manejar)	drive
+(manejar)	driver
+(manejar)	driving
+(anteojos)
+(refrigerador)
+(refrigeradora)
+(departamento)	apartment
+(piso)	floor
+(saco)	jacket
+(chico)	smaller
+(apurar)	hurry
+(enojar)
+(enojado)
+(enfadoso)
+(rentar)
+(platicar)
+(lucir)	look
+(extrañar)	miss
+(regresar)	back
+(plata)	money
+(cachetada)
+(camión)	bus
+(computadora)
+(estampilla)
+(lentes)	glasses
+(banqueta)	sidewalk
+(cuadra)	block
+(cuadra)	blocks
+(encendedor)	lighter
+(alberca)	pool
+(pileta)	pool
+(botar)	throw
+(valija)
+(frijol)
+(durazno)
+(ahorita)
+preparatoria	high school
+trastes	dishes
+carne molida
+(paleta)	lollipop
+(paleta)	lollipops
+# "vos", whatever follows it
+vos
+
+# turns of phrase
+qué tan
+qué tanto
+más nada
+más nadie
+recién me
+recién se
+recién lo
+recién ahora
+recién llegó
+recién llegué
+recién llega
+recién terminé
+recién terminó
+recién empieza
+recién empecé
+recién empezó
+recién hoy
+vas seguido
+muy seguido
+tan seguido
+presión alta
+presión arterial alta
+anda a la
+de repente	maybe
+en la noche	at night
+en la mañana	in the morning
+en la tarde	in the afternoon
+(dar) vuelta
+(papa)	fries
+(competencia)	competitions
+gripa
+prender la luz
+prende la
+(medias)	socks
+aló
+qué bueno que
+(tomar) en cuenta
+(ver) diferente
+(ver) igual
+(ver) iguales
+te ves	look
+se ve	looks
+se ven	look
+te veías	looked
+se veía	looked
+# "jugar al tenis", "jugar a las cartas"
+(jugar) ajedrez
+(jugar) baloncesto
+(jugar) básquetbol
+(jugar) béisbol
+(jugar) bridge
+(jugar) cartas
+(jugar) dominó
+(jugar) fútbol
+(jugar) go
+(jugar) golf
+(jugar) hockey
+(jugar) mahjong
+(jugar) pacman
+(jugar) póker
+(jugar) póquer
+(jugar) rugby
+(jugar) tenis
+(jugar) tetris
+(jugar) videojuegos
+(jugar) voleibol
+# "intentar", and "tardar" or "llevar tiempo"
+(tratar) otra vez
+(tratar) de nuevo
+(tratar) una vez más
+(tomar) tiempo
+(tomar) mucho tiempo
+(tomar) más tiempo
+(tomar) algún tiempo
+(tomar) varias horas
+(tomar) dos horas
+(tomar) ocho horas
+(tomar) cinco minutos
+(tomar) un segundo
+(tomar) solo unos minutos
+(tomar) nueve años
+(tomar) dos años
+(tomar) más de cinco años
+# what one must do is "deber"; "deber de" is what must be so
+deberías de
+debería de
+deberíamos de
+deberían de

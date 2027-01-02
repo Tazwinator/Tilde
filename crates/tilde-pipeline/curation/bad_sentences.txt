@@ -123,3 +123,374 @@ El acordeón es un instrumento con forma de caja, y fuelles que se contraen con 
 Mi bebé es muy mamón.
 La muerte de los Mamonas Assassinas sin duda marcó la historia de la música brasilera.
 ¿Qué prefieres, un llorasangre o un monstruo de Gila?
+
+# the English says something else, often the opposite
+Les alegra veros.
+Les alegra verte.
+Tengo dinero a montones.
+Este es el portátil que suelo usar.
+Esto es algo que quiere Yanni.
+No me convence.
+Ahora le llamo.
+La comida está servida.
+Espero que vaya bien.
+La madre de Mary nunca le enseñó a tejer.
+No valió la pena que Lander hiciera las modificaciones necesarias.
+Se prohíbe a los partidos hablar de sus propuestas políticas durante la jornada de reflexión.
+¿Doble o pasas?
+Ella amarró sus zapatos.
+Salí con muchas ganas.
+En serio, no te cortes.
+No hace falta ser gentil.
+Tienes todo hacia atrás.
+¡Qué pesado eres!
+Delo por hecho.
+La calavera no chilla.
+En definitiva, no volveré a hacer eso.
+
+# poor or wrong Spanish
+Todavía es oscuro.
+Eso es de todo mi agrado.
+No miembros pagan 50 dólares extra.
+Había pasado mucho tiempo que no veía libélulas en esta área.
+Una gramática de referencia más conveniente y detallada, aún no he encontrado.
+Ustedes no saben precisamente dónde nacieron.
+Este servicio está temporalmente no disponible.
+Se rompió el grifo y me puse perdido de agua.
+Qué mas da la botella siempre que nos emborrachemos.
+Que hermoso atardecer, ¿cierto?
+¡No hay quién lo aguante!
+No hay nada más qué decir.
+Sobre todo, se paciente.
+¡No da de comer al trol!
+Ella está delante de mi.
+El dióxido de carbono también se le llama CO₂.
+En definitiva, la conferencia internacional fue un suceso.
+¡Mucho gusto conocerte!
+¿Cómo le va a nuestros vecinos?
+Adiós y vayan a salvo.
+Eso hubiera sido menos mal.
+Saqué la basura mientras que no estabas. De nada.
+La unión de Escocia e Inglaterra se dio a lugar en 1706.
+¿Qué día estamos?
+Estoy un poco ida.
+Sangra brotó de su herida.
+Él vive encima mío.
+La frase ejemplo número 354618 causó mucha confusión en la página web Tatoeba.
+Soy un temblor de tierra.
+Guarda tu espíritu.
+
+# a poor first example of its word: a turn of phrase, another meaning, or
+# another word spelled alike ("cada persona cuenta" is contar)
+Mira esta casa.
+Vamos al trabajo.
+Cada persona cuenta.
+Cada minuto cuenta.
+Cada palabra cuenta.
+Se venden recuerdos.
+Pago con tarjeta.
+Tengo un poco de frío.
+
+# not said so in Spain, or not meaning that there
+Tengo la presión baja.
+Vengo aquí seguido.
+¿Terminaste de comer recién?
+Están dando comerciales.
+El cierre no quiere cerrar.
+Vayamos en colectivo.
+La luz se prendió.
+Tom ganó la competencia.
+Necesito estar en esa junta.
+Me da pena cantar en público.
+Me enteré de que era fiolo.
+¿Está con dolor de cabeza?
+¡Hasta luego, muchachada!
+Este auto está como nuevo.
+El auto de Sami fue dejado abandonado a millas de su hogar.
+¿Cuándo se introdujeron las papas en Japón?
+El olor a pasto recién cortado evoca la imagen de las calurosas tardes de verano.
+Nada más por ser un alumno aplicado, te puedes ganar toda tu colegiatura de regreso.
+
+# "simpatía" is being likeable or liking somebody, never sympathy
+Siento una profunda simpatía por ti.
+Tom cuenta con mi simpatía.
+Su simpatía era pura apariencia.
+A menudo descubres que la simpatía se convierte en amor.
+Hay poca simpatía en la carta.
+Él sentía cierta simpatía por el niño.
+Sentí simpatía por él.
+Su simpatía es solo aparente.
+Sentimos simpatía hacia ella.
+Sentí simpatía hacia él.
+Tom sintió simpatía hacia Mary.
+Te agradezco tu simpatía.
+Ella no necesita simpatía, sino apoyo.
+
+# read on their own, with the eyes of somebody in the first weeks (January
+# 2027): what follows are the poor ones among the 3,300 sentences that only
+# have words of the 300 commonest
+# - the English says something else, or nothing that anybody says
+Dalo por hecho.
+Ellos se dicen a sí mismos.
+Ha salido ahora.
+Hasta que llegues.
+Quiero volver ese día.
+Me has dado tanto.
+Deberías haber venido antes.
+Su número es grande.
+Ella es amiga mía.
+Esa es la única manera.
+En caso de que necesites algo.
+No puedo mostrarte.
+No tenía ganas.
+No has visto nada.
+Lo pasaban bien.
+No lo encontré.
+Llámame cuando puedas.
+¡Demos el primer paso!
+Siempre uno los dos.
+# - not Spanish as anybody speaks it, or a word for word translation
+Algunos así piensan.
+Nosotros no vimos.
+Nosotros miraremos eso.
+Nos hace mejor.
+Espera por nosotros.
+Espera por ella.
+Esperad por mí.
+Espera por Mary.
+Espera por Tom.
+Yo siento Coke.
+Seguilo a Tomás.
+¿Hasta tú, Brutus?
+Estoy muy bajo.
+¿Tu madre sabe?
+¿Tu padre sabe?
+Tratamos por horas.
+¡Tienes que tratar!
+Nadie puede cambiar la historia, aunque muchos han tratado.
+Estoy llegando hoy.
+Estamos en un acuerdo.
+María parece hombre.
+¿Soy niño bueno?
+Tom va después.
+Claro, debo decirle.
+Seguro puedo ayudar.
+Aún tengo por hacer.
+¡Creé en el amor!
+¡Me estoy poniendo chico!
+Pasó la última semana.
+Eso fue nuestro acuerdo.
+Ese es el punto.
+Ella tiene un buen punto.
+Creo que has hecho tu punto.
+Ese es un muy buen punto.
+Ese no es el punto aquí.
+No hay punto en intentar hacer eso hoy.
+Es bueno ser caritativos, pero ¿a quién? Es el punto.
+Pudo haber sido cualquier de nosotros.
+En caso que quieras, yo lo haré.
+Un punto es un punto pequeño.
+Aunque yo te digo, tú no lo haces.
+Ella llamaba ayuda.
+Él toma demasiado.
+Tom toma mucho.
+Se lo mantengo.
+Estábamos en cuatro.
+Estará él cuatro días.
+No me tiene sentido.
+Incluso Tom no sabía qué hacer.
+Incluso yo no lo puedo creer.
+Él perdió su vista.
+Este vino tiene buen gusto.
+Permíteme por favor conocer el estado.
+Él siempre encuentra una salida en todo.
+Si te queda el saco, póntelo.
+Lo vi la semana pasada por primera vez en eras.
+A todo el mundo, buenas noches, buenas tardes, y buen día.
+¿Por mucho tiempo?
+¿Me puedes decir?
+¿Qué es, pues, olvidar, si no es morir?
+Y así, he llegado.
+Pasamos buenos tiempos.
+¿Esta viene bien?
+¿Este viene bien?
+Puedo ponerlo bien.
+Eso estaría bueno.
+Eso está nuevo.
+¿Cómo hace fuera?
+# - a mistake in writing or grammar that no rule sees
+Soy de Columbia.
+Somos de Columbia.
+¿Cuántos humanos viven el la Tierra?
+Tom explicó como funcionaba el sistema.
+Tom explicó como sería la emboscada.
+No sé como sería el país sin él en la presidencia.
+Tom sabe como manipular un rifle.
+El vendedor mostró como usar la máquina.
+¿Puedes explicar como se puede reconocer la excelente labor de los empleados?
+Emet tiene mucho interés en el fútbol, pero sencillamente no sabe como jugarlo.
+Tom le pidió a Mary que averiguara como postular para una visa.
+Muéstrame como hacerlo.
+Deberíais de saberlo.
+Si podría, lo haría.
+¿Y entonces que pasó?
+Eso no paso así.
+Sabe muy bueno.
+¿Que prefieres, trotar o andar en bicicleta?
+Mary tomo la píldora del día después.
+Aseguraron que mi mamá no iba fallecer, mas no era la realidad.
+No te acerques al bulldog, en caso que mordiera.
+La misma cosa aplica para mi.
+# - about politics, where a beginner only wants to read a sentence
+Taiwan no es parte de China.
+Puedes quitar el NNC.
+Estoy en contra de Israel.
+# - for the 18+ sessions, and read again after somebody from Spain had played one
+#   the English says something else, or the Spanish is English word for word
+Que se vaya a la mierda.
+No me toques los cojones.
+Cago en tu leche.
+Tengo que salir cagando.
+No jodas. Mi pellejo está en juego.
+¡No jodas conmigo!
+Jode a tu madre.
+¡Joder! Mi media tiene una carrera.
+El mundo me debe, así que ¡jódete!
+Fue en este momento en que Tom se fijó que se cagó.
+Le dije a Tom que él era un cabrón y él me dio.
+Había un puto número de ellos ahí.
+Ve a la cárcel cachonda.
+¡Esa es una perra loca de mierda!
+Esa es una fulana loca del culo.
+4 ó 5 bolígrafos en el bolsillo de la camisa es una clara señal de ser un gilipollas.
+Algunos hombres llevan colecciones grandes de material pornográfico.
+Algunos afirman que el albergue español es una película pornográfica.
+María tiene siliconas.
+Creo que él tiene un maní.
+Tom tiene un fetiche del pie.
+#   another word, or a name: no example of "verga" or "joder"
+Verga es un escritor famoso.
+La verga está rota.
+Él me vergueó cuando me dijo: "¡Qué verga quieres!".
+A María le gusta salir de joda.
+#   a mistake in writing or grammar
+Hoy hace un calor de la ostia.
+Carro grande polla pequeña.
+Sami le vió los pezones a Layla.
+La hermana de María es una autentica perra.
+Una caca al día matiene lejos al doctor.
+¿Usas medidas anticonceptivas cada vez que mantiene actividades sexuales?
+¿Dónde coños lo puse?
+¿Dónde coños lo dejé?
+¿Dónde coños la puse?
+¿Dónde coños la dejé?
+¿Dónde coños los puse?
+¿Dónde coños las puse?
+¿Dónde coños los dejé?
+¿Dónde coños las dejé?
+#   in Spain it means something else ("cogemos" is "we take"), or nobody says it
+Cogemos casi todos los días.
+No tenías que venirte tan pronto.
+Tenerla parada todo un día es raro después de todo, ¿o no?
+Ésta es mi concha.
+¡La concha de tu hermana!
+No solamente lo aconsejé, sino también le hice un pete.
+Mary tiene lolas falsas.
+¡Soy un pelotudo! ¡Que alguien me mate!
+¡Pelotudo de mierda!
+Tomás se está haciendo la paja.
+Tomás se está haciendo una pajilla.
+Entre nos, la bruja gorda y fea está a dieta.
+Estoy seguro que esas nalguitas exquisitas atraen a muchos galanotes.
+¿Qué acabaste de decirme, tú maldito pedazo de mierda?
+¡Mierda, mi polola ya volvió! ¿Qué hacemos?
+¡Por la mierda!, ¡¿quién es el imbécil que se atreve a llamarme a la mitad de la noche?!
+No quiero que te hagas mierda.
+Creo que mi alemán está como mierda.
+Creo que hablo alemán realmente como la mierda.
+Desde que él la dejó, ella estuvo hablando mierda de él con todos sus amigos.
+¡Váyanse todos para la mierda!
+¡Váyanse todos para el carajo!
+Tom no está jodiendo.
+Tom no estaba jodiendo.
+Tom le dijo a Mary que no estaba jodiendo.
+Ya deja de estar jodiéndome.
+Puta que me fastidias. Arruinaste completamente el momento.
+Chinga tu madre, puta.
+¡Canto de cabrón!
+Me estás cagando.
+Estás cagando fuego.
+Ese tipo caga plata.
+Me hizo cagar de risa.
+¿Estará Tom tratando de cagar nuestra noche?
+Lo voy a cagar a piñas.
+Te voy a cagar a trompadas.
+Me re cagó a pedos.
+Maldita pervertida, ¡me cagaste la vida!
+Sospecho que alguien se cagó un pedo.
+Qué lástima que aquel puto culero todavía no haya estirado la pata.
+Si yo fuese Tom le habría metido un coñazo a María en la cara.
+#   only nasty: there is no joke in it
+Cuando follamos te apesta el coño porque eres una puta sucia.
+
+# Rude ones that two readers would not teach: dubbed-film Spanish, mistakes,
+# and what Latin America says (January 2027).
+A la mierda con The New York Times.
+Aun si no tenemos suerte en el primer intento, podemos seguir follando hasta que yo quede embarazada.
+Después de tener sexo anal con mi novia, usualmente necesitamos lavarnos bien.
+Después de tener sexo anal con mi novio, usualmente necesitamos lavarnos bien.
+El autor de la lengua Slovio incluso hizo un sitio porno en esa lengua.
+El rápido zorro marrón también podría irse a joder al perro vago.
+Ella y su novio estaban mirando porno.
+Empaca tus mierdas y vete.
+Es tremenda zorra.
+Es un desarrollador de software de puta madre.
+Esa maldita puta me robó mi tarjeta de crédito.
+Ese pelón es un reverendo gilipollas o como decimos en México un súper pendejo.
+Estamos agotados porque follamos todo el día.
+Hace un puto calor de madre.
+Joder, ¿dónde puse las llaves de mi casa?
+Jordan Peterson es jungiano, y significa que habla pura mierda.
+La matemática es una mierda.
+La última vez que estuve en un acto sexual yo era el semen.
+Los políticos son llamados putas, porque escuchan a las personas que no están de acuerdo con nosotros.
+Mary, Mary, muy al contrario, arregla tu coño, se ve estrafalario.
+Me dijo que no podía ir y yo así de "Güey, no seas mamón y ven con nosotros."
+Me dio una erección.
+Me pregunto si mi madre me está ocultando algo: Me llamó "hijo de puta" hoy.
+Mierda, acabo de comprar una alfombra nueva y el gato ya vomitó en ella.
+Mira, no quiero hacer nada para cagarla con Tom.
+Misma mierda, diferente día.
+No confío en el gobierno ni la oposición, son la misma mierda.
+No existe tal cosa como una erección inoportuna.
+No importa cuánto la cagaras, si eres guapa se te perdonará todo.
+No me dejaste un carajo.
+No solamente lo aconsejé, sino también le di una mamada.
+No tienes los cojones para traducir esta frase.
+No tienes los cojones.
+Procrastinar es como masturbarse, es divertido hasta que te das cuenta que te estás jodiendo a ti mismo.
+Quien dice que no tiene arrepentimientos dice de hecho: -Soy un pendejo.
+Si te invitan a tu primera orgía, no te aparezcas desnudo.
+Si yo la cago, ¿Qué es lo peor que puede ocurrir?
+Tom se está cagando de risa.
+Un país sin casa de putas no es país.
+¡Aparta tus jodidas manos de mí, bastardo!
+¡Cierra la jodida puerta!
+¡Cómo quiero dejar de pisar tantos putos legos de mierda!
+¡Esto es un asalto! ¡Saquen todo lo que tengan o se los carga la chingada!
+¡Mierda! ¡Perdí mis llaves!
+¡Váyanse todos a la mierda!
+¡¿Qué carajo estás haciendo aprovechándote de su proximidad para aferrarte a él como una camiseta mojada?!
+¿Cagó el perro?
+¿Me estáis jodiendo?
+¿Me estás jodiendo?
+¿Pero dónde carajo dejé estas pilas recargables?
+¿Qué carajo estás haciendo acá?
+¿Qué carajo pasó?
+¿Qué mierda dijiste?
+¿Qué mierda es eso?
+¿Qué mierda te pasa?
+Él consigue todo porque es un lameculos.
+
+# a name here, and a word for a quickie in the list
+¿Por qué no podemos preguntarle a Kiki?

@@ -1038,6 +1038,8 @@ pub struct Phrase {
     pub gloss_en: String,
     pub example_es: Option<String>,
     pub example_en: Option<String>,
+    /// Whose example it is, to be shown with it.
+    pub credit: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1047,8 +1049,8 @@ pub struct ExSentence {
     pub es: String,
     pub en: Option<String>,
     pub mined: bool,
-    /// Who wrote it on Tatoeba.
-    pub author: Option<String>,
+    /// Whose it is, to be shown with it.
+    pub credit: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

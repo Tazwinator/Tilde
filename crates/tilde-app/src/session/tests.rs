@@ -87,7 +87,7 @@ fn give_card(user: &Connection, word_id: i64, stability: f64) {
 /// An example sentence as the dictionary hands it over: `form` is the
 /// token it is linked to its word by.
 fn example(es: &str, en: Option<&str>, form: &str) -> Example {
-    Example { id: 0, es: es.into(), en: en.map(String::from), form: form.into(), author: None }
+    Example { id: 0, es: es.into(), en: en.map(String::from), form: form.into(), credit: None }
 }
 
 #[test]
@@ -716,6 +716,7 @@ fn match_chunks_never_hold_two_words_that_mean_the_same() {
 fn build_tiles_are_never_dealt_solved() {
     // as `norm` in grading.ts: what the round is graded on
     assert_eq!(graded_as("  ¡Hola — ¿Qué   tal, tío?"), "hola qué tal tío");
+    assert_eq!(graded_as("ese pa\u{ad}quete pesado\u{200b}."), "ese paquete pesado");
 
     // duplicate words and a tile that is only punctuation: orders other
     // than the original that are graded as right
@@ -902,7 +903,7 @@ fn generated_sessions_keep_what_each_round_promises() {
                         assert!(["el", "la"].contains(&article.as_str()) && ["m", "f"].contains(&gender.as_str()) && !gloss.is_empty());
                     }
                     Round::NewPhrase { phrase, example_es, .. } => {
-                        assert!(crate::phrases::is_asked(&phrase.es) && example_es.is_some(), "{}", phrase.es);
+                        assert!(example_es.is_some(), "{}", phrase.es);
                     }
                     Round::Build { tiles, answer, .. } => {
                         assert_ne!(graded_as(&tiles.join(" ")), graded_as(answer), "dealt solved: {tiles:?}");

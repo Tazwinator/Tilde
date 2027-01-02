@@ -10,6 +10,7 @@ export type Verdict = "right" | "slip" | "wrong";
 
 /**
  * Lowercase, punctuation removed (¿ ¡ « » “ ” … too), spaces collapsed. Keeps accents.
+ * What takes no room on the page (a zero-width space) nobody can type: it goes too.
  * `graded_as` in crates/tilde-app/src/session/rounds.rs does the same in Rust, so that a
  * sentence-building round is never dealt in an order this would call right:
  * change one, change the other.
@@ -18,6 +19,7 @@ export function norm(s: string): string {
   return s
     .normalize("NFC")
     .toLowerCase()
+    .replace(/\p{Cf}/gu, "")
     .replace(/[\p{P}\p{S}]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

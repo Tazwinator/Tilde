@@ -1,0 +1,104 @@
+# Words that Spain doesn't use, or not in this sense, though Wiktionary doesn't
+# say so: what people say there instead is in the list too ("móvil" for
+# celular, "melocotón" for durazno). Nobody is taught them. One or more to a
+# line.
+vos celular computador jalar halar chance nomás tina elevador maní clóset
+atorar plática pibe parlante aventar heladera remera durazno
+pileta vocero frutilla lapicera mucama mesada resfrío pizarrón nafta
+estampilla visa aló
+fierro
+
+# From the check of every word, January 2027
+incursionar
+graficar
+peleador
+serial
+gringo
+intendente
+costo
+opacar
+metete
+saudita
+planeación
+pendejo
+agendar
+pool
+desempacar
+temporario
+chequera
+ómnibus
+huevón
+mall
+municipalidad
+camarógrafo
+pendejada
+confiable
+chita
+bocón
+sismo
+refrigerador
+chingado
+represa
+monto
+maple
+patineta
+rubro
+velorio
+mercadeo
+locación
+grasoso
+pilotear
+emparedado
+contestadora
+planilla
+computación
+audicionar
+monitorear
+malvavisco
+baterista
+normar
+calmo
+viejita
+automotor
+lindo
+lavada
+arveja
+afeitada
+disquera
+penthouse
+pasantía
+sobretodo
+anteojos
+adicionar
+balanceado
+faltante
+victimar
+cantinero
+epa
+rin
+paramédico
+popo
+tap
+inversionista
+calificado
+alambrado
+valija
+gin
+financiamiento
+depto
+nalgada
+monitoreo
+enojado
+papita
+enojar
+estadía
+vibra
+bowling
+gago
+noticiero
+prendido
+empacar
+güero
+viejita
+normar
+cremar

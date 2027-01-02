@@ -21,18 +21,13 @@ const RAREST: i64 = 6500;
 
 /// Nouns that are not asked about.
 const NOT_ASKED: &[&str] = &[
-    // more than one gender, by meaning or by taste, or the wrong one in the
-    // dictionary
-    "azúcar", "capital", "coma", "cura", "disco", "editorial", "final", "frente", "génesis", "lente", "maratón", "modelo",
-    "orden", "pendiente", "policía", "radio", "vodka",
-    // of a man they are masculine and of a woman feminine
-    "asistente", "bebé", "cliente", "coach", "coronel", "dirigente", "fiscal", "gerente", "huésped", "júnior", "líder",
-    "presidente", "profe", "sheriff", "sobreviviente", "teniente", "titular", "vicepresidente",
+    // more than one gender, by meaning, by who it is or by taste. Those that
+    // the dictionary has with "el/la" are left out without being named here
+    "bebé", "capital", "coma", "cura", "disco", "editorial", "final", "frente", "génesis", "lente", "maratón", "modelo",
+    "orden", "pendiente", "policía", "radio", "titular",
     // nobody needs to learn these
-    "actriz", "barón", "compadre", "conde", "dios", "duque", "hombre", "madame", "madre", "mami", "mamá", "marqués", "mujer",
+    "actriz", "barón", "compadre", "conde", "dios", "duque", "hombre", "madre", "mami", "mamá", "marqués", "mujer",
     "padre", "papi", "papá", "príncipe", "rey", "varón",
-    // no nouns: "a través de", "de repente"
-    "repente", "través",
 ];
 
 /// What the end of a noun says about its gender: nearly always this one. The
@@ -93,12 +88,16 @@ pub(super) fn hint_of(noun: &WordCard) -> Hint {
 
 /// Whether a word is a noun with one right article.
 pub(super) fn is_asked(word: &WordCard) -> bool {
+    has_one_article(word) && !NOT_ASKED.contains(&word.lemma.as_str())
+}
+
+/// Whether the dictionary says so.
+fn has_one_article(word: &WordCard) -> bool {
     word.pos.as_deref() == Some("noun")
         && matches!(word.article.as_deref(), Some("el" | "la"))
         && matches!(word.gender.as_deref(), Some("m" | "f"))
         && word.gloss_en.is_some()
         && word.rank <= RAREST
-        && !NOT_ASKED.contains(&word.lemma.as_str())
 }
 
 /// The words whose meaning the player has got right twice, or says that they
@@ -210,11 +209,16 @@ mod tests {
     }
 
     #[test]
-    fn the_nouns_left_out_are_in_the_dictionary() {
+    fn the_nouns_left_out_would_be_asked_otherwise() {
         let content = content();
         for name in NOT_ASKED {
             let words: Vec<_> = content.word_ids_by_lemma(name).into_iter().filter_map(|id| content.word(id)).collect();
-            assert!(words.iter().any(|w| w.article.is_some() && w.rank <= RAREST), "\"{name}\" needn't be left out");
+            assert!(words.iter().any(has_one_article), "\"{name}\" needn't be left out");
+        }
+        // what is the one for a man and the other for a woman has both
+        for name in ["líder", "cliente", "presidente", "artista"] {
+            let word = content.word_ids_by_lemma(name).into_iter().find_map(|id| content.word(id)).unwrap();
+            assert!(word.article.as_deref() == Some("el/la") && !is_asked(&word), "{name}");
         }
     }
 

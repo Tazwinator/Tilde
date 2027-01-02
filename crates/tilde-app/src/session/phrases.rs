@@ -217,7 +217,7 @@ fn gap(ctx: &mut GenCtx, id: i64, phrase: &SetPhrase) -> Option<(Round, &'static
 
 /// How many phrases are due again: of those only for adults, or of the others.
 pub(super) fn due(user: &Connection, content: &ContentDb, adults: bool) -> usize {
-    let theirs = content.every_phrase().into_iter().filter(|p| crate::phrases::is_asked(&p.es) && content.is_adult_phrase(p.id) == adults);
+    let theirs = content.every_phrase().into_iter().filter(|p| content.is_adult_phrase(p.id) == adults);
     let asked: HashSet<String> = theirs.map(|p| p.es).collect();
     deck::items(user, KIND).into_iter().filter(|(key, card)| card.is_due() && asked.contains(key)).count()
 }

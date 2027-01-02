@@ -6,6 +6,7 @@ use crate::reading::ReadingIndex;
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
+use tilde_core::CONTENT_VERSION;
 use tilde_core::types::{ConjRow, Phrase, SynonymGroup, WordCard, WordLink};
 
 pub struct ContentDb {
@@ -41,9 +42,8 @@ pub struct Example {
     /// The word as the sentence has it ("comió" for "comer"), in lowercase:
     /// the token the pipeline linked the sentence to the word by.
     pub form: String,
-    /// Who wrote it on Tatoeba, whose licence asks for that to be said. None
-    /// for a sentence from Wiktionary, which is the work of many.
-    pub author: Option<String>,
+    /// Whose it is: see `credit`.
+    pub credit: Option<String>,
 }
 
 impl ContentDb {
@@ -51,12 +51,20 @@ impl ContentDb {
     /// directories, where SQLite can't create the -shm file a WAL-mode database
     /// (as built by older pipelines) needs even for reads.
     pub fn open(path: &std::path::Path) -> Result<ContentDb, String> {
-        let conn = open_immutable(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        // opening is lazy; read something so a damaged file fails here, not
-        // in the middle of a session
-        conn.query_row(&format!("SELECT {WORD} FROM words LIMIT 1"), [], |_| Ok(()))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        ContentDb::over(conn).map_err(|e| format!("{}: {e}", path.display()))
+        let wrong = |e: String| format!("{}: {e}", path.display());
+        let conn = open_immutable(path).map_err(|e| wrong(e.to_string()))?;
+        // opening is lazy; read something so that what is no database at all,
+        // or was built for another Tilde, fails here and says so, and not in
+        // the middle of a session
+        conn.query_row(&format!("SELECT {WORD} FROM words LIMIT 1"), [], |_| Ok(())).map_err(|e| wrong(e.to_string()))?;
+        let version = conn
+            .query_row("SELECT value FROM meta WHERE key = 'version'", [], |r| r.get::<_, String>(0))
+            .map_err(|e| wrong(e.to_string()))?;
+        if version != CONTENT_VERSION {
+            return Err(wrong(format!("es la versión {version} del diccionario, y este Tilde necesita la {CONTENT_VERSION}")));
+        }
+        undamaged(path, &conn).map_err(wrong)?;
+        ContentDb::over(conn).map_err(|e| wrong(e.to_string()))
     }
 
     fn over(conn: Connection) -> rusqlite::Result<ContentDb> {
@@ -124,6 +132,12 @@ impl ContentDb {
                 reading.get_or_init(|| read_sentences(&conn));
             }
         });
+    }
+
+    /// The words that were in the dictionary once and are part of another one
+    /// now, each with that one: see `moved`.
+    pub fn merged(&self) -> rusqlite::Result<Vec<(i64, i64)>> {
+        self.conn.prepare("SELECT id, word_id FROM merged ORDER BY id")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
     }
 
     pub fn meta(&self, key: &str) -> Option<String> {
@@ -483,7 +497,7 @@ impl ContentDb {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT s.id, s.es, s.en, l.form, s.author FROM sentences s
+                "SELECT s.id, s.es, s.en, l.form, s.source, s.author, s.en_author FROM sentences s
                  JOIN sentence_links l ON l.sentence_id = s.id
                  WHERE l.word_id = ?1 AND LENGTH(s.es) BETWEEN 15 AND 140
                  ORDER BY l.quality, l.sentence_id",
@@ -499,7 +513,7 @@ impl ContentDb {
     pub fn example(&self, word_id: i64, sentence_id: i64) -> Option<Example> {
         self.conn
             .query_row(
-                "SELECT s.id, s.es, s.en, l.form, s.author FROM sentences s
+                "SELECT s.id, s.es, s.en, l.form, s.source, s.author, s.en_author FROM sentences s
                  JOIN sentence_links l ON l.sentence_id = s.id
                  WHERE l.word_id = ?1 AND s.id = ?2",
                 rusqlite::params![word_id, sentence_id],
@@ -564,23 +578,28 @@ impl ContentDb {
     }
 
     /// The set phrases a search finds, matched as words are (see `search`):
-    /// the one typed, then those that start with it, then those that have it
-    /// as whole words, in Spanish or in English. A lone word finds none: the
-    /// ones it is in are on its own card.
+    /// the one typed, then those that start with it, then those that mean
+    /// just that ("of course", before "of course not"), then those that have
+    /// it as whole words, in Spanish or in English. A lone word finds none:
+    /// the ones it is in are on its own card.
     pub fn search_phrases(&self, query: &str, limit: usize) -> Vec<Phrase> {
         let q = tilde_core::search_key(&as_asked(query));
         let wanted = key_words(&q);
         if wanted.len() < 2 {
             return Vec::new();
         }
+        // `gloss_parts` has verbs without their "to"
+        let meant = if wanted[0] == "to" { &wanted[1..] } else { &wanted[..] };
         let tier = |phrase: &Phrase| {
             let key = tilde_core::search_key(&phrase.es);
             if key == q {
                 Some(0)
             } else if key.starts_with(&q) {
                 Some(1)
-            } else if has_words(&key, &wanted) || has_words(&phrase.gloss_en, &wanted) {
+            } else if gloss_parts(Some(&phrase.gloss_en)).iter().any(|part| key_words(part) == meant) {
                 Some(2)
+            } else if has_words(&key, &wanted) || has_words(&phrase.gloss_en, &wanted) {
+                Some(3)
             } else {
                 None
             }
@@ -604,10 +623,11 @@ impl ContentDb {
     fn phrases(&self, rest: &str, params: impl rusqlite::Params) -> Vec<Phrase> {
         let mut stmt = self
             .conn
-            .prepare(&format!("SELECT p.id, p.es, p.gloss_en, p.example_es, p.example_en FROM phrases p {rest}"))
+            .prepare(&format!("SELECT p.id, p.es, p.gloss_en, p.example_es, p.example_en, p.source, p.author, p.en_author FROM phrases p {rest}"))
             .unwrap();
         stmt.query_map(params, |r| {
-            Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)? })
+            let credit = credit(r.get(5)?, r.get(6)?, r.get(7)?);
+            Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)?, credit })
         })
         .map(|rows| rows.filter_map(|r| r.ok()).collect())
         .unwrap_or_default()
@@ -637,11 +657,11 @@ impl ContentDb {
     pub fn form_index(&self) -> FormIndex {
         // What each word brings to the choice between the words a form could
         // belong to. Read once, not joined to every form.
-        let words: HashMap<i64, (String, i64, bool)> = self
+        let words: HashMap<i64, (String, i64, bool, bool)> = self
             .conn
-            .prepare(&format!("SELECT id, lemma, rank, {TEACHABLE} FROM words"))
+            .prepare(&format!("SELECT id, lemma, rank, {TEACHABLE}, homograph FROM words"))
             .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?))))
+            .query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))))
             .map(|rows| rows.filter_map(|r| r.ok()).collect())
             .unwrap_or_default();
         // One row per (form, word). A form can be listed for a word under
@@ -662,10 +682,10 @@ impl ContentDb {
             .unwrap_or_default();
         let mut index = FormIndex { exact: HashMap::new(), folded: HashMap::new() };
         for (form, word_id, tagged, not_just_imperative) in rows {
-            let Some((lemma, rank, teachable)) = words.get(&word_id) else {
+            let Some((lemma, rank, teachable, homograph)) = words.get(&word_id) else {
                 continue;
             };
-            let fit = fit(form != *lemma, *teachable, tagged, not_just_imperative, *rank, word_id);
+            let fit = fit(form != *lemma || *homograph, *teachable, tagged, not_just_imperative, *rank, word_id);
             // A form without accents is found as it is spelled, so only the
             // others need an entry to be found without theirs.
             let unaccented = tilde_core::srt::strip_accents(&form);
@@ -749,6 +769,26 @@ fn open_immutable(path: &std::path::Path) -> rusqlite::Result<Connection> {
     )
 }
 
+/// Reads the whole file once, which takes a tenth of a second: a page that is
+/// damaged would only be noticed by whoever needs it, in some session.
+fn undamaged(path: &std::path::Path, conn: &Connection) -> Result<(), String> {
+    // the tests open the same file hundreds of times
+    #[cfg(test)]
+    {
+        static SOUND: std::sync::Mutex<Option<HashSet<(std::path::PathBuf, u64)>>> = std::sync::Mutex::new(None);
+        let size = std::fs::metadata(path).map_or(0, |file| file.len());
+        if !SOUND.lock().unwrap().get_or_insert_default().insert((path.into(), size)) {
+            return Ok(());
+        }
+    }
+    let _ = path;
+    match crate::db::check(conn) {
+        crate::db::Health::Ok => Ok(()),
+        crate::db::Health::Damaged => Err("el archivo está dañado".into()),
+        crate::db::Health::Unknown(e) => Err(e),
+    }
+}
+
 fn read_sentences(conn: &Connection) -> Arc<ReadingIndex> {
     let read = || Arc::new(ReadingIndex::build(conn).expect("the dictionary's sentences can be read"));
     // The tests open the same file hundreds of times, and this takes seconds
@@ -793,7 +833,20 @@ fn sqlite_file_uri(path: &str, windows: bool) -> String {
 }
 
 fn example_from_row(r: &rusqlite::Row) -> rusqlite::Result<Example> {
-    Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)?, author: r.get(4)? })
+    let credit = credit(r.get(4)?, r.get(5)?, r.get(6)?);
+    Ok(Example { id: r.get(0)?, es: r.get(1)?, en: r.get(2)?, form: r.get(3)?, credit })
+}
+
+/// Whose an example is, as it is shown with it, which the licences ask for:
+/// who wrote the Spanish on Tatoeba and who the English, where it says so, or
+/// Wiktionary, whose pages are the work of many.
+fn credit(source: Option<String>, author: Option<String>, en_author: Option<String>) -> Option<String> {
+    if source? == "wiktionary" {
+        return Some("Wiktionary".into());
+    }
+    let mut names: Vec<String> = author.into_iter().chain(en_author).collect();
+    names.dedup();
+    Some(if names.is_empty() { "Tatoeba".into() } else { format!("{} · Tatoeba", names.join(", ")) })
 }
 
 fn word_from_row(r: &rusqlite::Row) -> rusqlite::Result<WordCard> {
@@ -898,7 +951,9 @@ fn has_words(gloss: &str, wanted: &[String]) -> bool {
 ///
 /// A form that is itself a dictionary word is that word: "madre" is also
 /// listed as the feminine of "padre", and "casa" as a form of "casar", but a
-/// sentence saying "madre" or "casa" is about those words. Otherwise it goes
+/// sentence saying "madre" or "casa" is about those words. Not so the few that
+/// the dictionary marks as `homograph`: "llama" is hardly ever a flame, and
+/// "era" no age, but "llamar" and "ser". Otherwise it goes
 /// to a word that can be taught, for which it is a regular form rather than
 /// a spelling only listed with it ("ves" is in the tables of "ver", and
 /// merely listed with "ir"), and not only as an imperative ("sé" is "I know"
@@ -928,7 +983,7 @@ impl tilde_core::srt::WordMatcher for FormIndex {
 }
 
 /// How well a word fits a written form, smallest first: (not its dictionary
-/// form, not teachable, only listed with it, only an imperative, rank, word id).
+/// form, or seldom that word, not teachable, only listed with it, only an imperative, rank, word id).
 /// The id is last: it settles a tie, and it is what a lookup answers with.
 type Fit = (bool, bool, bool, bool, i64, i64);
 
@@ -944,14 +999,15 @@ impl tilde_core::srt::WordMatcher for ContentDb {
             let mut stmt = self
                 .conn
                 .prepare_cached(&format!(
-                    "SELECT f.form, w.id, w.lemma, w.rank, {TEACHABLE}, MAX(f.tag != ''), MAX(f.tag != '' AND f.tag NOT LIKE 'imperativo|%')
+                    "SELECT f.form, w.id, w.lemma, w.rank, {TEACHABLE}, MAX(f.tag != ''), MAX(f.tag != '' AND f.tag NOT LIKE 'imperativo|%'),
+                            w.homograph
                      FROM forms f JOIN words w ON w.id = f.word_id WHERE {which} GROUP BY f.form, w.id"
                 ))
                 .ok()?;
             let rows = stmt.query_map([key], |r| {
                 let (written, lemma): (String, String) = (r.get(0)?, r.get(2)?);
                 let fits = !unaccented || (written != form && tilde_core::srt::strip_accents(&written) == form);
-                Ok(fits.then_some(fit(written != lemma, r.get(4)?, r.get(5)?, r.get(6)?, r.get(3)?, r.get(1)?)))
+                Ok(fits.then_some(fit(written != lemma || r.get(7)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(3)?, r.get(1)?)))
             });
             let fits: Vec<Fit> = rows.ok()?.filter_map(|r| r.ok().flatten()).collect();
             fits.into_iter().min().map(|fit| fit.5)
@@ -1049,9 +1105,11 @@ mod tests {
                 "PRAGMA journal_mode=WAL;
                  CREATE TABLE words(id INTEGER PRIMARY KEY, lemma TEXT, pos TEXT, rank INTEGER,
                                     gloss_en TEXT, gloss_es TEXT, article TEXT, gender TEXT, ipa TEXT, register TEXT);
+                 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                  INSERT INTO words VALUES (1, 'hablar', 'verb', 1, 'to speak', NULL, NULL, NULL, NULL, NULL);",
             )
             .unwrap();
+            conn.execute("INSERT INTO meta VALUES ('version', ?1)", [CONTENT_VERSION]).unwrap();
         }
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
 
@@ -1074,8 +1132,10 @@ mod tests {
         assert!(content.is_adult(rude) && content.has_word(rude) && !content.word_ids().contains(&rude));
     }
 
+    const BUNDLED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db");
+
     fn bundled() -> ContentDb {
-        ContentDb::open(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db"))).unwrap()
+        ContentDb::open(std::path::Path::new(BUNDLED)).unwrap()
     }
 
     #[test]
@@ -1141,8 +1201,9 @@ mod tests {
             assert!(index.knows(form), "{form}");
             assert!(index.lookup(&tilde_core::srt::strip_accents(form)).len() == 1, "{form} without accents");
         }
-        // and a word's own name always leads to it
-        let mut stmt = content.conn.prepare("SELECT id, lemma FROM words").unwrap();
+        // and a word's own name always leads to it, unless the dictionary says
+        // that it mostly is a form of another
+        let mut stmt = content.conn.prepare("SELECT id, lemma FROM words WHERE NOT homograph").unwrap();
         let words = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))).unwrap();
         for (id, lemma) in words.map(|r| r.unwrap()) {
             assert_eq!(index.lookup(&lemma), [id], "{lemma}");
@@ -1155,7 +1216,7 @@ mod tests {
         let mut stmt = content
             .conn
             .prepare(&format!(
-                "SELECT f.form, f.word_id, f.form = w.lemma, {TEACHABLE}, MAX(f.tag != '')
+                "SELECT f.form, f.word_id, f.form = w.lemma AND NOT w.homograph, {TEACHABLE}, MAX(f.tag != '')
                  FROM forms f JOIN words w ON w.id = f.word_id GROUP BY f.form, f.word_id"
             ))
             .unwrap();
@@ -1189,12 +1250,12 @@ mod tests {
         let content = ContentDb::scratch(
             "INSERT INTO words(id, lemma, lemma_key, pos, rank, gloss_en) VALUES
                (7, 'vino', 'vino', 'noun', 1, 'wine'), (8, 'venir', 'venir', 'verb', 2, 'to come');
-             INSERT INTO sentences(id, es, en, source, reference, author) VALUES
-               (1, 'El vino no es para mí.', 'It is not for me.', 'tatoeba', '101', 'ana'),
-               (2, '¿Ustedes beben vino?', 'Do you drink wine?', 'tatoeba', '102', 'ana'),
-               (3, 'Él vino corriendo.', 'He came running.', 'tatoeba', '103', 'ana'),
-               (4, 'Compramos dos Vinos tintos.', 'We bought two red wines.', 'wiktionary', 'vino', NULL),
-               (5, 'Vino.', 'Wine.', 'tatoeba', '105', 'ana');
+             INSERT INTO sentences(id, es, en, source, reference, author, en_author) VALUES
+               (1, 'El vino no es para mí.', 'It is not for me.', 'tatoeba', '101', NULL, NULL),
+               (2, '¿Ustedes beben vino?', 'Do you drink wine?', 'tatoeba', '102', 'ana', 'luis'),
+               (3, 'Él vino corriendo.', 'He came running.', 'tatoeba', '103', 'ana', 'ana'),
+               (4, 'Compramos dos Vinos tintos.', 'We bought two red wines.', 'wiktionary', 'vino', NULL, NULL),
+               (5, 'Vino.', 'Wine.', 'tatoeba', '105', 'ana', NULL);
              INSERT INTO sentence_links(sentence_id, word_id, form, quality) VALUES
                (1, 7, 'vino', 1), (2, 7, 'vino', 0), (3, 8, 'vino', 0), (4, 7, 'vinos', 0), (5, 7, 'vino', 0);",
         );
@@ -1210,9 +1271,10 @@ mod tests {
         assert_eq!(served(8, 6), these(&[(3, "vino")]));
         let first = content.sentences_for_word(7, 1).remove(0);
         assert_eq!((first.es.as_str(), first.en.as_deref()), ("¿Ustedes beben vino?", Some("Do you drink wine?")));
-        // the name to credit, where there is one
-        let authors: Vec<Option<String>> = content.sentences_for_word(7, 2).into_iter().map(|s| s.author).collect();
-        assert_eq!(authors, [Some("ana".to_string()), None]);
+        // whose they are: both of them, the Spanish and the English
+        let credits = |word_id: i64| -> Vec<String> { content.sentences_for_word(word_id, 6).into_iter().map(|s| s.credit.unwrap()).collect() };
+        assert_eq!(credits(7), ["ana, luis · Tatoeba", "Wiktionary", "Tatoeba"]);
+        assert_eq!(credits(8), ["ana · Tatoeba"]);
     }
 
     #[test]
@@ -1306,6 +1368,24 @@ mod tests {
         let junk = dir.join("junk.db");
         std::fs::write(&junk, b"this is not a database at all, just bytes").unwrap();
         assert!(ContentDb::open(&junk).is_err());
+
+        // one page gone bad in the last table of a file that is fine
+        let whole = std::fs::read(BUNDLED).unwrap();
+        let mut bad = whole.clone();
+        let at = bad.len() / 4096 * 3 / 4 * 4096;
+        bad[at..at + 4096].fill(0xA5);
+        let damaged = dir.join("damaged.db");
+        std::fs::write(&damaged, &bad).unwrap();
+        let e = ContentDb::open(&damaged).err().expect("is refused");
+        assert!(e.contains("dañado") || e.contains("malformed"), "{e}");
+
+        // and the dictionary of another Tilde
+        let older = dir.join("older.db");
+        std::fs::write(&older, &whole).unwrap();
+        Connection::open(&older).unwrap().execute("UPDATE meta SET value = '4' WHERE key = 'version'", []).unwrap();
+        let e = ContentDb::open(&older).err().expect("is refused");
+        assert!(e.contains("versión 4") && e.contains(CONTENT_VERSION), "{e}");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -1318,10 +1398,15 @@ mod tests {
             // without their accents, and with an "ñ" among them
             "murcielago", "añadio", "jamon", "cancion", "dimelo", "manana", "mañana", "nino", "salio", "avion",
         ];
-        for form in known {
+        for form in known.iter().chain(["llama", "era", "espera", "baja"].iter()) {
             assert_eq!(content.lookup(form), index.lookup(form), "{form}");
             assert_eq!(content.knows(form), index.knows(form), "{form}");
         }
         assert!(content.lookup("xyz").is_empty() && content.lookup("").is_empty());
+        // "me llama" is no flame, and "era" seldom an age; "casa" is a house
+        let word = |form: &str| index.lookup(form).first().and_then(|id| content.word(*id)).map(|w| w.lemma);
+        for (form, lemma) in [("llama", "llamar"), ("era", "ser"), ("casa", "casa"), ("llamas", "llamar"), ("vela", "vela")] {
+            assert_eq!(word(form).as_deref(), Some(lemma), "{form}");
+        }
     }
 }

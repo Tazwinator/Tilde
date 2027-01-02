@@ -130,8 +130,9 @@ resolves the app data directory, and:
 1. Takes `tilde.lock` in that directory (`lock_instance`). The plugin works
    over the session bus; the lock file is the backstop where there is none.
    If another Tilde holds it, a native dialog says so and the app exits.
-2. Opens `content.db`. If it is missing or unreadable, a native dialog
-   explains that reinstalling fixes it, and the app exits.
+2. Opens `content.db`, and checks the whole file (`PRAGMA quick_check`) and its
+   schema version. If it is missing, damaged or made for another Tilde, a
+   native dialog says which and that reinstalling fixes it, and the app exits.
 3. Opens `tilde_user.db` with `recovery::open_progress`. `db::find` checks
    the whole file (`PRAGMA quick_check`) before it migrates it. If the file is
    damaged, this computer's newest backup that can be read takes its place,
@@ -157,6 +158,11 @@ resolves the app data directory, and:
      undoing it is theirs to choose in Settings; they start fresh and are told
      so. If a backup can't be unpacked because of the disk, Tilde doesn't
      start: a full disk is no reason to begin with nothing.
+   - What a new word database or an older Tilde left to be done is done then
+     (`settle`): progress with words that became part of another goes over to
+     it ([Word ids](#contentdb-what-there-is-to-learn)), and a pile of reviews
+     is [spread out](#scheduling-and-progression). A restored backup is
+     settled too.
 4. Discovers the speech engines (`Tts::discover`).
 5. In the background (`AppState::tidy_up`), deletes the temporary files a
    killed run left behind (`backup::sweep_stale`): in the data directory, the
@@ -229,24 +235,31 @@ question a name (`Idempotency-Key`), keeps it if no answer comes
 Read-only, and opened with SQLite's `immutable=1` (`sqlite_file_uri` writes
 the path as a URI, a Windows path included). It is built by the pipeline,
 kept on a release page and bundled as a Tauri resource. Its schema version
-(`version` in `meta`) is 4; an older file fails to open.
+(`version` in `meta`) has to be the one that this Tilde reads,
+`tilde_core::CONTENT_VERSION`; any other file is refused.
 
 | Table | Holds |
 | --- | --- |
-| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, for a noun its `gender` and the `article` it is learned with ("el agua" is feminine), the pronunciation in Spain (`ipa`), and the flags `region` (`latam`: used only outside Spain) and `register` (`vulgar`, or `slur` for an insult to a group of people): what has one is only for [adults](#what-is-only-for-adults) |
+| `words` | One row per lemma: its `id`, its frequency `rank` (1 = most common), `lemma_key` (the lemma as a search is matched against it), `pos`, `gloss_en`, `gloss_es`, for a noun its `gender` and the `article` it is learned with ("el agua" is feminine), the pronunciation in Spain (`ipa`), and the flags `homograph` (written like a form of another word, which it mostly is: *era*), `region` (`latam`: used only outside Spain) and `register` (`vulgar`, or `slur` for an insult to a group of people): what has one is only for [adults](#what-is-only-for-adults) |
 | `forms` | Every written form and the lemma it belongs to, with a tag (`plural`, `participio`, `tense\|person`) |
 | `form_keys` | The search key of every form that has an accent or an ñ, so that a search typed without them finds its word |
 | `conjugations` | Verb tables from Wiktionary: `(word_id, tense, person) → form` |
-| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote it, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does). A sentence that only the 18+ sessions may show has a `register` of `vulgar` |
+| `sentences`, `sentence_links` | Es–en pairs, with where each is from and who wrote the Spanish and the English, and the words each one is an example of. Ids run from the easiest sentence to the hardest. A link records the token that is the word (`form`) and whether the English shows the word's gloss (`quality` 0 when it does). A sentence that only the 18+ sessions may show has a `register` of `vulgar` |
 | `synonyms` | Words that mean the same, each under the part of the gloss it shares (*pasar* is *ocurrir* in "to happen" only) |
-| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example, and the words each is shown with. `register` is as in `sentences` |
-| `meta` | Schema version, build time, counts, attribution text and the sha256 of each source |
+| `phrases`, `phrase_words` | Set phrases (*echar de menos*) with an example and whose it is, and the words each is shown with. `register` is as in `sentences` |
+| `merged` | The ids of words that became part of another (*nuestras*, *fué*), and of which |
+| `meta` | Schema version, build time, counts, attribution text and the sha256 of each source and of the curation files |
 
 **Word ids.** A word's `id` is not its rank. It is the same in every build
 of the database (see [the pipeline](#the-content-pipeline)), because the
-player's cards are keyed by it. A rebuild can still drop a word. Its card
-then stays in the user database, untouched, and works again if the word
-returns; meanwhile it is neither served, counted nor reset. `ContentDb`
+player's cards are keyed by it. A rebuild can find that a word is really part
+of another, as *nuestras* is of *nuestro*. Then `merged` names both, and
+`moved.rs` hands over what the player has: the answers, the card (unless the
+other word has one that was asked about), what they typed in and the sentences
+they mined. It does the same for a set phrase that got another wording (`REWORDED`).
+A rebuild can also drop a word altogether. Its card then stays in the user
+database, untouched, and works again if the word returns; meanwhile it is
+neither served, counted nor reset. `ContentDb`
 reads the set of ids once (`word_ids`), and whatever feeds sessions and
 numbers in `deck.rs` takes that set and filters by it. The words that are only
 for adults are not in it: they are in a set of their own (`adult_ids`).
@@ -282,8 +295,10 @@ for adults are not in it: they are in a set of their own (`adult_ids`).
   and kept (about 10 MB). See [below](#which-sentences-are-shown).
 - **Set phrases** (`phrases_of`, `search_phrases`) are listed with their
   words in Explorar, and found by a search of more than one word.
+- **Whose an example is** (`credit`) comes with it, for Explorar to show.
 - **`FormIndex`** maps a written form back to one word, for sentence
-  mining. A form that is itself a headword is that word. Otherwise it goes
+  mining. A form that is itself a headword is that word, unless the word is a
+  `homograph`: *era* in a subtitle is *ser*, not an age. Otherwise it goes
   to a teachable word that has it in its tables, and not only as an
   imperative; among those, to the commonest. An exact spelling wins over
   the accent-free fallback. The index is built on each call (about 0.2 s in
@@ -668,9 +683,9 @@ The same goes for the sentences with a set phrase. `ReadingIndex` finds them
 when it is built: every sentence that has the phrase's words in a row, its
 verb in any form and with the pronoun that goes with it (*me doy cuenta*),
 and whose English says what the phrase means (`phrases::shows`). So *a la
-vez* is not found where it is "to the time". `phrases.rs` also lists the
-phrases that are not asked about at all, and those that mean nearly the same,
-of which one is never a wrong answer to another.
+vez* is not found where it is "to the time". `phrases.rs` also lists the phrases
+that mean nearly the same (`ALIKE`), of which one is never a wrong answer to
+another.
 
 `tests/progression.rs` plays a month with three players, from nothing, from
 300 words and from 2,000, and checks all of this against the `forms` table
@@ -1324,16 +1339,21 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
    entries notes which written forms belong to which lemma.
    A variant (*quizás*, *sólo*) belongs to the word it is a variant of.
    Where Spain writes the variant (*vídeo*), `curation/spellings.tsv` makes
-   it the headword.
+   it the headword. A word that is really another one (*fué*, *nuestras*) is
+   in `curation/merged.tsv`: it goes, and its count and the player's progress
+   with it go to the other.
 3. **Rank.** Each count is lemmatised (*tengo* and *tiene* count for
    *tener*), and a word is common when both say so (`frequency.rs`): films alone
    teach *sheriff* before *gestión*, and YouTube alone overrates
    *suscribirse*. The 12,000 commonest lemmas that get a gloss are kept,
    and so is every word that was ever in the list, however rare it now
-   looks, so that nobody's card loses its word. Four curation lists steer
-   the count: a form in `curation/exclude.txt` counts for nothing, a form in
+   looks, so that nobody's card loses its word, and the everyday words of Spain
+   in `curation/wanted.txt`, which films from elsewhere hardly have. More
+   curation lists steer the count: a form in `curation/exclude.txt` counts for nothing, a form in
    `curation/inflections.txt` counts for the word it inflects, a form in
-   `curation/lemmas.txt` stays a word of its own, and a word in
+   `curation/lemmas.txt` stays a word of its own, a noun in
+   `curation/homographs.tsv` shares its count with the verb it is written like
+   a form of (nine *velas* in ten are candles, and one is *ver*), and a word in
    `curation/uncounted.txt` goes behind all the others because its count is
    really another word's (*mas* for *más*).
 4. **Details.** A second pass collects glosses, inflections and
@@ -1345,6 +1365,8 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      Latin-American, vulgar, archaic or slang are passed over when there is
      a plainer one. A sense that names Spain is Peninsular, whatever other
      regions it names.
+   - What a verb means with *se* only comes after what it means without, and
+     says so: "to lift; to get up (levantarse)".
    - A sense that is a list is cut after a whole alternative. One that is a
      long description can only be cut in the middle: it then ends in "…"
      and is left out when the word has a whole sense. A word left with only
@@ -1363,24 +1385,36 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      the gloss it would be taught by comes from a vulgar sense or can only
      be said rudely. *Cubana* had such a gloss, and got a better one.
    - A word is flagged `latam` when every sense is labelled as used outside
-     Spain, unless `curation/not_regional.txt` lists it.
+     Spain, unless `curation/not_regional.txt` lists it, or when
+     `curation/regional.txt` does: Wiktionary doesn't say it of *celular*.
    - A noun, pronoun or article loses the forms of the other gender when
      that counterpart is a word of its own: *padre* is no form of *madre*.
    - A noun gets its gender and article, from `curation/genders.tsv` where
-     Wiktionary's is not Spain's, and a word its Peninsular pronunciation.
+     Wiktionary's is not Spain's.
+   - How a word is said in Spain is worked out from how it is written
+     (`say.rs`), which is right for every word that is Spanish. Borrowed words
+     have Wiktionary's pronunciation, or that of `curation/ipa.tsv`.
+   - Verb tables are Wiktionary's, without the cells that
+     `curation/conjugations.tsv` takes out (*habe*).
    - Synonyms are Wiktionary's, kept only when both words are taught and
      share a meaning on their cards. `curation/bad_synonyms.tsv` lists the
      pairs a learner should not take for each other.
-   - Spanish definitions come from Wikcionario (`definiciones.rs`): the
-     first current Peninsular sense of the word's part of speech, without
-     wiki markup. That sense is often not the everyday one, and Wikcionario
-     changes every week, so the commonest words take their definition from
+   - Spanish definitions come from Wikcionario (`definiciones.rs`): a current
+     Peninsular sense of the word's part of speech, without wiki markup, if
+     there is one that it translates as the word's card does. That is often
+     not the everyday one, or worded for scholars, and Wikcionario changes
+     every week, so the commonest words take their definition from
      `curation/definiciones.tsv` instead.
 5. **Sentences and phrases** (`sentences.rs`). Pairs whose words are mostly in the list
    are kept, about a dozen for each word, and linked to the words they show.
    They are Tatoeba's, and Wiktionary's own usage examples for words still
    short of them. Pairs written with *vos* forms are left out: they are not
    Castilian.
+   - A pair that would teach a mistake is left out (`flaw`): an accent missing,
+     a question that isn't opened, a day that is another one in English.
+   - The sentences that Tilde's own texts quote by their number on Tatoeba, in
+     the lessons, the situations and the gifts, are always picked
+     (`quoted.rs`). The build stops if one is gone.
    - Before anything is picked, for a word or for a phrase, every pair is
      judged by its words, Spanish and English (`unfit.rs`), against
      `curation/unfit.tsv`. It is plain, or for the 18+ sessions, or for none.
@@ -1388,6 +1422,10 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      talk of sex. Rape, suicide, gore and slurs are for none, unless a `keep`
      line says that somebody read the sentence and it is a fact or a joke.
      Nor are those listed in `curation/bad_sentences.txt`.
+   - Only what somebody read and found right is picked (`read.rs`). A
+     sentence with a wrong translation gets one of our own from
+     `curation/english.tsv` when it is worth keeping, and then names only who
+     wrote the Spanish.
    - The test `the_database_keeps_to_the_lists_of_what_is_fit_to_show` judges
      the words, sentences and phrases of the database itself once more, so
      one built before a line was added can't be pinned.
@@ -1397,6 +1435,9 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      *CO* of "CO2" is no example of *co*.
    - A token that is a word's own headword is that word, unless the English
      shows another reading and not that one: *vino* with "came" is *venir*.
+     Somebody doing it shows a verb: "I work in Milan" has no *el trabajo*. A
+     word in `curation/homographs.tsv` that mostly is a form of another has to
+     be shown itself.
    - A token that is nobody's headword goes to the readings the English
      shows, or to all of them when it shows none.
    - The English shows a reading when it has every word of one sense of
@@ -1406,9 +1447,10 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
      form of *nombrar*, and after *haber* comes a participle.
    - Each link stores its token (`form`) and whether its word is shown
      (`quality`). It is not when the token has two readings that fit, or is
-     part of a name (*Estados Unidos* is no example of *estado*).
-   - A pair with a word used only outside Spain is numbered after all the
-     others. It is picked only for words still short of examples, and the app
+     part of a name (*Estados Unidos* is no example of *estado*). A word that
+     the sentences always write with a capital is a name (*Marco*).
+   - A pair with a word used only outside Spain, or a way to say it that
+     `curation/not_from_spain.txt` lists, is numbered after all the others. It is picked only for words still short of examples, and the app
      shows it last.
    - The pairs for the 18+ sessions are numbered after even those. They are
      few, so all of them are picked, and they take no other pair's place.
@@ -1416,8 +1458,9 @@ The CSP in `tauri.conf.json` allows no remote content. Audio is played from
    Of Wiktionary's set phrases (`phrases.rs`), those are kept that at least
    three sentences have, and whose gloss the English shows often enough. A
    sentence that is not fit to show counts for this, but is never the
-   example. A line in `curation/bad_phrases.txt` leaves a phrase out. A phrase
-   is judged like a sentence, by its own words and those of its gloss; one
+   example. `curation/phrases.tsv` corrects a phrase's meaning, or adds one that
+   the dictionary doesn't have (*de nada*), and a line in
+   `curation/bad_phrases.txt` leaves a phrase out. A phrase is judged like a sentence, by its own words and those of its gloss; one
    that Wiktionary has only as vulgar is for the 18+ sessions too. For those
    one good example is enough, and no other phrase gets one of theirs.
 
@@ -1426,6 +1469,9 @@ same word in every build. `curation/word_ids.tsv` records the id of every
 lemma ever selected (`ids.rs`): a build looks its lemmas up there, only new
 lemmas get new ids, and no line is ever removed.
 
+- `curation/merged.tsv` and the registry together say where the progress with
+  a word that is gone belongs, and the build stops if the word of a published
+  id has gone nowhere.
 - Every build first holds the registry against the published database, the
   one `content.db.pin` names, and stops before writing anything if a
   published word would get another id. It downloads that database when
@@ -1440,8 +1486,27 @@ lemmas get new ids, and no line is ever removed.
   pinned database (the one `content.db.pin` names) and the registry
   disagree.
 
-**The build report.** The build prints what a person should look at:
-curated definitions of words no longer in the list, sentences listed in the
+**What was mended stays mended** (`audit.rs`). The sources change, and nobody
+reads 13,000 words again. So every fault that somebody found in a published
+word is a row in `curation/promises.tsv`: *pila* means "battery" first, it is
+*el pijama*, *sed* is among the 3,000 commonest. A build that breaks a promise
+stops before it writes anything. So does one that finds hardly anything in a
+source, loses much of what the published database has, or leaves one of the
+2,000 commonest words without an example.
+
+**Nothing rests on one reader's word.** Two guards stop the build. Every
+meaning in `curation/glosses.tsv` has to be in the English Wiktionary, among
+the translations of the Spanish one or in those on Tatoeba, or to have a row in
+`curation/backing.tsv` that says who else has it (`backing.rs`). And every
+word, set phrase and pair of synonyms has to have been read as it is now, which
+`curation/read_cards.tsv` knows by a mark of its text; sentences that nobody
+read are left out (`read.rs`, `curation/read_sentences.tsv`). The test
+`everything_in_the_database_was_read` holds `content.db` against both lists.
+[WORD_CHECK.md](WORD_CHECK.md) says how something is read, and by whom.
+
+**The build report.** The build prints what a person should look at: meanings
+and definitions that read oddly or may be of another meaning than the card's,
+curated rows for words no longer in the list, sentences listed in the
 curation files that no source has any more, every word marked for the 18+
 sessions, how many pairs each word of `curation/unfit.tsv` kept out, the commonest *vos* tokens (a name among them
 belongs in `curation/exclude.txt`), and the commonest words left without a
@@ -1450,7 +1515,12 @@ usable example. It ends with what changed against the published database
 word under a new headword, and the glosses that changed among the 5,000
 commonest words.
 
-The database is written under a temporary name and renamed into place.
+The database is written under a temporary name and renamed into place. It
+records the sha256 of the curation files, and the test
+`the_database_was_built_with_the_corrections_as_they_are` fails when one was
+changed and the database not rebuilt. What was built is noted in
+`content.db.rebuilt`, so `fetch-content-db.sh` doesn't put the published one
+back over a rebuild that isn't published yet.
 Rebuild when the pipeline or curation changes, or when the sources have
 enough that is new, and check what changed before publishing
 it. [WORD_DATABASE.md](WORD_DATABASE.md) has the steps, and a check to make
@@ -1460,7 +1530,7 @@ every couple of weeks.
 
 | What goes wrong | What happens |
 | --- | --- |
-| `content.db` missing or damaged | A native dialog, then the app exits; progress untouched |
+| `content.db` missing, damaged anywhere in the file, or made for another Tilde | A native dialog that says which, then the app exits; progress untouched |
 | User DB damaged, anywhere in the file, or gone | This computer's newest backup takes its place. The first screen says so, with the backup's date and where the damaged file is kept. On a server, a message to the player's phone too |
 | The power goes while that is being done | The next start goes on where it stopped |
 | User DB can't be opened or written to (permissions) | Tilde doesn't start and says why; the file is left as it is |
@@ -1477,6 +1547,7 @@ every couple of weeks.
 | The server was updated while a page was open | The page loads itself again as soon as the player goes to another one or starts a session: an old page doesn't know the rounds a newer server sends |
 | The speech recogniser fails | The player is told that it wasn't their fault, and can say it again; after two failures in a row Tilde no longer listens, until it starts again |
 | ntfy doesn't answer | The log says so, nothing waits for it, and the message is sent again, later and later, up to an hour apart |
+| A word becomes part of another in a new dictionary | What the player knows of it goes over to the other |
 | A word leaves the dictionary | Its card is kept but neither served nor counted, and works again if the word returns |
 | A command panics | The lock it held recovers, so later commands still work; the UI shows an error |
 | A command never answers | The UI gives up after 30 s and shows an error; after 10 minutes if it is a whole backup |
@@ -1612,8 +1683,10 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | A new box that Spanish is typed into | `TypedAnswer.svelte` for an answer; otherwise `Letters.svelte` under the box, with `autocapitalize="off"` and the like as there |
 | A new screen | Its folder in `src/routes/`, with a `<PageTitle>` and its English. The robot player finds it by itself. What opens over the page closes by `closesOnBack`, and a page that can lose something has a `LeaveQuestion` |
 | A new setting | `Settings` in `types.rs` and `contract.ts`, `settings()` and `settings_set` in `lib.rs`, and the settings page. One that must hold from the first screen on, as sound does, is also read in `+layout.svelte` |
-| A set phrase that makes a bad question, or two that mean the same | `NOT_ASKED` or `ALIKE` in `phrases.rs` |
-| A noun that shouldn't be asked for its article | `NOT_ASKED` in `session/articles.rs` |
+| Two set phrases that mean nearly the same | `ALIKE` in `phrases.rs` |
+| A noun that is said with either article, or with none, so that it shouldn't be asked | `NOT_ASKED` in `session/articles.rs` |
+| A set phrase under another wording in the new `content.db` | `REWORDED` in `moved.rs`, so that progress with the old one goes over |
+| The layout of `content.db` | `db.rs` in the pipeline, `content.rs`, and `CONTENT_VERSION` in `tilde-core`, which is what makes an older file be refused |
 | A verb tense, or when one is worth opening | `TENSES` in `tenses.rs`, and its texts in `src/lib/tenses.ts` |
 | A grammar lesson | A file in `crates/tilde-app/lessons/`, written as the top of `lessons.rs` says, and its line in `lessons::FILES` |
 | An everyday situation | A few lines in `crates/tilde-app/situations.txt`, as the top of `progress.rs` says. `cargo test -p tilde-app --lib tests::progress` says if a sentence isn't in the dictionary word for word, takes another tense, or comes at the wrong place |
@@ -1624,21 +1697,33 @@ there a known security hole in them? What the weekly run finds is in an issue.
 | A topic, or its words | A file in `crates/tilde-app/topics/`, written as the top of `topics.rs` says, and its line in `topics::FILES`. Its name is its key, which is stored: never rename one. `cargo test -p tilde-app --lib topics` finds words that the dictionary doesn't have or doesn't teach |
 | A schema change | A new step at the end of `db::MIGRATIONS`; for a new table also a line in `db::TABLES`, with the version that brings it. `progress_reset` empties what is listed there |
 | Something more that grading changes in a `Session` | The field, and `SessionMark` with it, so a failed save can put it back |
+| Anything below that was wrong in a published word | The row that mends it, and one in `curation/promises.tsv`, so that it stays mended |
 | A bad English gloss, or a wrong part of speech | A row in `curation/glosses.tsv`: lemma, gloss of at most 48 characters, and the part of speech as an optional third column |
 | A wrong Spanish definition | A row in `curation/definiciones.tsv`: lemma and definition, or `-` for none |
 | A form taught as a word of its own (*nueva*, *pienso*) | A line in `curation/inflections.txt`, the forms that are no words of their own. Its count goes to the word it inflects, and so does the count of whatever is a form of it |
+| A word that is really another one: an old spelling, the same word in another gender | A row in `curation/merged.tsv` |
 | A form that should be a word of its own (*muy*, *fuera*) | A line in `curation/lemmas.txt` |
+| A noun that goes unseen behind a verb it is written like a form of (*vela*) | A row in `curation/homographs.tsv`: the noun, and how many in a hundred are it |
+| An everyday word of Spain that is missing | `curation/wanted.txt` |
 | A name, an English word or a misspelling in the list | A line in `curation/exclude.txt`. Such a form counts for nothing, is never a word, and is stored as a form of none |
 | A word far too early in the list because its count is another word's | A line in `curation/uncounted.txt` |
-| A noun with the wrong gender | A row in `curation/genders.tsv` |
+| A noun with the wrong gender, or an article where it has none ("mayo") | A row in `curation/genders.tsv`; `-` for no article |
 | Two synonyms that aren't | A row in `curation/bad_synonyms.tsv` |
-| A set phrase not worth showing, or with the wrong meaning | A line in `curation/bad_phrases.txt` |
+| A set phrase with the wrong meaning, or a missing one | A row in `curation/phrases.tsv` |
+| A set phrase not worth showing | A line in `curation/bad_phrases.txt` |
+| A wrong pronunciation | `say.rs` if the rule is wrong, a row in `curation/ipa.tsv` if it is that word |
+| A verb form that nobody uses | A row in `curation/conjugations.tsv` |
 | A rude word in a normal lesson, or a harmless one marked as rude | A line in `curation/registers.tsv` |
 | A word wrongly flagged Latin-American | A line in `curation/not_regional.txt` |
+| A word, or a way to say something, that Spain doesn't use | A line in `curation/regional.txt` for a word nobody should be taught; in `curation/not_from_spain.txt` for what makes a sentence a poor example |
 | A bad example sentence | A line in `curation/bad_sentences.txt` |
+| A good example with a wrong or too polite English | A row in `curation/english.tsv`: the Spanish as Tatoeba has it, and what it says |
+| A meaning that the build says has no source | Another wording, or a row in `curation/backing.tsv` with who else has it |
+| Whatever of these changes what a player reads | Two read it, and `--read` notes it: [WORD_CHECK.md](WORD_CHECK.md) |
 | A word that makes a sentence one for the 18+ sessions, or for none; a sentence wrongly judged by such a word | A line in `curation/unfit.tsv` |
 | An example under the wrong word because an English form wasn't recognised | A row in `curation/english_forms.tsv` |
 | A headword that should be spelled differently | A row in `curation/spellings.tsv`, and a hand edit of `curation/word_ids.tsv`, as its header says |
 
 Every curation file starts with a comment that says what belongs in it and
-how a line is written. A change to any of them takes a pipeline rebuild.
+how a line is written. A change to any of them takes a pipeline rebuild. The two
+that start with `read_` are written by the pipeline.

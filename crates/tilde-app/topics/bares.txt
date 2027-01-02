@@ -5,7 +5,7 @@ en: Bars and restaurants
 # where and who
 bar restaurante café cafetería taberna discoteca terraza barra mesa camarero cocinero cliente dueño
 # ordering
-pedir pedido reservar reserva carta menú plato ración entrante postre bocadillo ensalada tortilla jamón gamba aceituna patata croqueta marisco pan
+pedir pedido reservar reserva carta menú plato ración entrante postre bocadillo bocata ensalada tortilla jamón gamba aceituna patata croqueta marisco pan
 beber tomar brindar brindis invitar pagar cobrar cuenta propina tarjeta factura precio
 bebida caña cerveza vino copa vaso botella agua refresco zumo hielo limón ron ginebra whisky champán cóctel té
 rico caro barato gratis lleno vacío libre ocupado picante frito

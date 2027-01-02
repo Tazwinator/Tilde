@@ -276,9 +276,12 @@ pub(super) fn spaced_words(s: &str) -> String {
 /// `src/lib/grading.ts` (lowercase, punctuation to spaces, spaces
 /// collapsed). The two must stay in step.
 pub(super) fn graded_as(s: &str) -> String {
+    // what takes no room on the page, as a zero-width space
+    let unseen = |c: &char| matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}' | '\u{feff}');
     let spaced: String = s
         .to_lowercase()
         .chars()
+        .filter(|c| !unseen(c))
         .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
     spaced.split_whitespace().collect::<Vec<_>>().join(" ")

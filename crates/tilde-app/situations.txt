@@ -14,28 +14,15 @@ decir de dónde eres
 = We're from France.
 @ 464349 lukaszpp
 
-## amigos
-hablar de tus amigos
-= talk about your friends
-? Tengo un amigo.
-= I have a friend.
-@ 2489900 Shishir
-? Somos buenos amigos.
-= We are good friends.
-@ 854139 macronoid
-? Tengo una amiga.
-= I have a friend.
-@ 3929513 cueyayotl
-
 ## lo-que-quieres
 decir qué quieres
 = say what you want
-? Quiero ver más.
-= I want to see more.
-@ 2671393 Shishir
-? Quiero lo mejor.
-= I want the best.
-@ 1701397 marcelostockle
+? Quiero un Toyota.
+= I want a Toyota.
+@ 758966 darinmex
+? Quiero ser mejor.
+= I want to be better.
+@ 1406582 hayastan
 ? Pero no quiero.
 = But I don't want to.
 @ 2937088 Zaghawa
@@ -65,6 +52,19 @@ decir que no puedes
 ? No puedo hacer eso, señor.
 = I can't do that, sir.
 @ 5106265 cueyayotl
+
+## amigos
+hablar de tus amigos
+= talk about your friends
+? Tengo un amigo.
+= I have a friend.
+@ 2489900 Shishir
+? Somos buenos amigos.
+= We are good friends.
+@ 854139 macronoid
+? Tengo una amiga.
+= I have a friend.
+@ 3929513 cueyayotl
 
 ## que-te-parece
 decir qué te parece algo
@@ -106,19 +106,6 @@ preguntar a alguien cómo está
 = Is everything all right?
 @ 989468 hayastan
 
-## que-es-esto
-hacer preguntas sobre algo
-= ask questions about something
-? ¿Cómo se dice...?
-= How do you say...?
-@ 602234 Leono
-? ¿Para qué es esto?
-= What is this for?
-@ 2001712 marcelostockle
-? ¿Esto es nuevo?
-= Is this new?
-@ 3338515 Shishir
-
 ## gracias
 dar las gracias
 = say thank you
@@ -158,18 +145,18 @@ decir qué te gusta
 = I don't like this one.
 @ 791706 Shishir
 
-## familia
-hablar de tu familia
-= talk about your family
-? Esta es mi madre.
-= This is my mother.
-@ 740598 chinopinyin
-? Tengo dos hijos.
-= I have two children.
-@ 1240412 Shishir
-? ¿Cómo está tu madre?
-= How is your mother?
-@ 1238869 Shishir
+## que-es-esto
+hacer preguntas sobre algo
+= ask questions about something
+? ¿Cómo se dice...?
+= How do you say...?
+@ 602234 Leono
+? ¿Para qué es esto?
+= What is this for?
+@ 2001712 marcelostockle
+? ¿Esto es nuevo?
+= Is this new?
+@ 3338515 Shishir
 
 ## adonde-fuiste
 contar adónde fuiste
@@ -184,6 +171,19 @@ tense: pretérito
 ? Fuimos a Rusia.
 = We went to Russia.
 @ 1691449 marcelostockle
+
+## familia
+hablar de tu familia
+= talk about your family
+? Esta es mi madre.
+= This is my mother.
+@ 740598 chinopinyin
+? Tengo dos hijos.
+= I have two children.
+@ 1240412 Shishir
+? ¿Cómo está tu madre?
+= How is your mother?
+@ 1238869 Shishir
 
 ## hasta-luego
 despedirte
@@ -250,19 +250,6 @@ preguntar dónde está alguien
 = Where is Jim?
 @ 644858 Shishir
 
-## donde-vives
-hablar de dónde vives
-= talk about where you live
-? Vivo en Yokohama.
-= I live in Yokohama.
-@ 736698 Shishir
-? ¿Vives en Tokio?
-= Do you live in Tokyo?
-@ 540476 Shishir
-? ¿En qué ciudad vives?
-= What city do you live in?
-@ 2699101 hunzerf
-
 ## ayuda
 pedir ayuda
 = ask for help
@@ -275,6 +262,19 @@ pedir ayuda
 ? ¿Puedo pedirte un favor?
 = May I ask a favor of you?
 @ 539192 Leono
+
+## donde-vives
+hablar de dónde vives
+= talk about where you live
+? Vivo en Yokohama.
+= I live in Yokohama.
+@ 736698 Shishir
+? ¿Vives en Tokio?
+= Do you live in Tokyo?
+@ 540476 Shishir
+? ¿En qué ciudad vives?
+= What city do you live in?
+@ 2699101 hunzerf
 
 ## quedar
 quedar con alguien
@@ -416,9 +416,9 @@ pedir permiso para ir al baño
 ? ¿Puedo usar el baño?
 = May I use the bathroom?
 @ 1392574 marcelostockle
-? ¿Puedo pasar al baño?
-= May I use your toilet?
-@ 950678 hayastan
+? Necesito ir al baño.
+= I need to go to the bathroom.
+@ 1868680 Shishir
 
 ## espanol
 hablar de los idiomas

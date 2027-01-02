@@ -9,27 +9,43 @@
 # their count goes to the other word.
 
 # hasty spellings, English, and other words' counts
-vario mas ma car face perfect deal hit bla uds hood run hard page kan homo golden finir ultimar morar normar mio mego box ademar musicar manir accionar borra quemada entrego caracter quejo mondo ale tac queme rema metete
-jo ene swing finar timar data feriar aspar visar
+vario mas hit bla kan ultimar morar normar box musicar accionar mondo ale tac metete
+jo ene swing timar visar
 
 # names of people, places and brands
-carolina escobar fausto áfrico
-jorge carmen corea cuba brasil martín marta moisés claudia ramón cristina
-catalina simón irlanda patricio mariano perpetua luis diana salvador vega césar
-jamaica panamá napoleón valencia holanda castro camilo paco navarro honda chad
-rivera pisa lucio cecilia indiana nintendo benito rafa pamela guinea sancho
-malta medina toledo rebeca coronado rin cristóbal adrián gaza ortega congo gil
-carmelo chihuahua dina alejo memo paulino soto vito damasco zapata babilonia
-adán judas nasa quijote colón grey heleno galileo augusto lidia plutón mónico
-sena flavio juliana gago carey sato ucranio arabio malasio himalayo bélgico
-kiki luca cao dallar petra mara luisiano prusio
+fausto
+carmen cuba marta moisés claudia
+patricio mariano diana salvador vega césar
+panamá valencia castro navarro honda
+lucio pamela
+malta medina rebeca coronado rin gil
+chihuahua memo soto damasco zapata
+adán judas nasa quijote heleno augusto lidia
+juliana gago carey malasio himalayo
+kiki luca mara
 
 # forms, listed in inflections.txt too
-botones rayos cometido cuartos cobra lanzado levante tomado retirado cómoda
-doméstica romana turca casera gruesa ancha redonda cuadrada plana rosada
-compuesta ordenada frita primitiva automática ingenua borracha previa
-instantánea hinchada tibia cuernos naranjas pilas narices descubierta picada
-pegada dejada nadando corro valgo canso abusado creces plumas pesas grillos
-caracoles saltos tendencias creído gastado revelado extendido dicha sufrido movido ligado
-planeo ordenando procura vencida duela abarca lanzada conserva mediana alza
-porta pase importe noto bellísima buscarla croquetas cariñosa
+creces plumas
+
+# verbs that live off a hasty spelling, a name or an English word: "numero"
+# is número, "mateo" is Mateo, "enserio" is "en serio", "ojala" is ojalá
+matear numerar piar balar victimar combar paginar barritar
+enseriar brear
+estomagar
+
+raer
+
+# more names, and words of other languages
+liza cisco roque
+can pos pal break soul sport tao country
+press drago
+tete maple tau elle zas lira lolo
+pascal
+ecuador macedonia mole 
+
+# From the check of every word, January 2027
+madame
+angelino
+olimpo
+pascual
+retracto

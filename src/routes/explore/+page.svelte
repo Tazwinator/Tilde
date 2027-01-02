@@ -219,6 +219,7 @@
   {#if p.exampleEs}
     <p class="text-base italic text-white/80">"{p.exampleEs}"</p>
     {#if p.exampleEn}<p class="text-base text-white/55">{p.exampleEn}</p>{/if}
+    {#if p.credit}<p class="mt-0.5 text-xs text-white/35">{p.credit}</p>{/if}
   {/if}
 {/snippet}
 
@@ -390,7 +391,7 @@
                 <div class="mt-2 rounded-2xl bg-white/5 p-3">
                   <p class="text-lg italic">"{s.es}"</p>
                   {#if s.en}<p class="text-base text-white/55">{s.en}</p>{/if}
-                  {#if s.author}<p class="mt-0.5 text-xs text-white/35">{s.author} · Tatoeba</p>{/if}
+                  {#if s.credit}<p class="mt-0.5 text-xs text-white/35">{s.credit}</p>{/if}
                 </div>
               {/each}
             {/if}

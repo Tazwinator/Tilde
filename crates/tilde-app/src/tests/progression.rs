@@ -35,7 +35,7 @@ impl Forms {
         let known = |token: &str| match self.0.get(&token.to_lowercase()) {
             Some(forms) => forms.iter().any(|(word, tag)| met.contains(word) && is_open(tag)),
             // a name, or the one common word that the dictionary lacks
-            None => token.starts_with(char::is_uppercase) || token == "tus",
+            None => token.starts_with(char::is_uppercase),
         };
         let tokens = sentence.split(|c: char| !c.is_alphabetic()).filter(|token| !token.is_empty());
         tokens.filter(|token| !known(token)).map(String::from).collect()

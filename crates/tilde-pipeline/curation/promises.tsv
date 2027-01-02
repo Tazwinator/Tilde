@@ -1,0 +1,140 @@
+# What was wrong once and must never be again. A build that breaks one of these
+# stops before it writes anything (src/audit.rs). Every fault that somebody
+# finds in a published word gets a row here with its correction.
+#
+# word<TAB>what<TAB>value, where what is one of
+#   means     its meaning starts with the value
+#   article   el, la, el/la, los or las
+#   within    it is among so many commonest words
+#   beyond    it is not among so many commonest words
+#   gone      (value -) it is no word of its own, but a form of another
+#
+# the everyday meaning comes first, and nobody is taught a meaning that is odd
+# next to it ("pila" is a battery before it is a sink, "sed" no form of ser)
+pila	means	battery
+caña	means	small
+tapa	means	lid, cover; tapa
+sed	means	thirst
+vela	means	candle
+merluza	means	hake
+novia	means	girlfriend
+llama	means	flame
+coche	means	car
+móvil	means	mobile phone
+ordenador	means	computer
+piso	means	flat
+zumo	means	juice
+grifo	means	tap
+carta	means	letter
+cuenta	means	bill
+cola	means	tail; queue
+banco	means	bank; bench
+hoja	means	leaf; sheet
+mono	means	monkey
+cubo	means	bucket
+tarta	means	cake
+bolso	means	handbag
+raya	means	line
+ola	means	wave
+cara	means	face
+quedar	means	to stay
+acordar	means	to agree; to remember (acordarse
+levantar	means	to lift; to get up (levantarse
+digital	means	digital
+euro	means	euro
+caballo	means	horse
+hermano	means	brother
+padre	means	father
+capital	means	capital (city)
+frente	means	forehead
+cura	means	priest
+patata	means	potato
+orden	means	order
+tractor	means	tractor
+combo	means	combo
+efectivo	means	cash
+# the article that people in Spain use
+pijama	article	el
+app	article	la
+capital	article	la
+agua	article	el
+foto	article	la
+moto	article	la
+mano	article	la
+mapa	article	el
+día	article	el
+problema	article	el
+programa	article	el
+idioma	article	el
+leche	article	la
+sal	article	la
+miel	article	la
+nariz	article	la
+flor	article	la
+frente	article	la
+orden	article	la
+tecnología	article	la
+gafas	article	las
+vacaciones	article	las
+líder	article	el/la
+presidente	article	el/la
+cliente	article	el/la
+coronel	article	el/la
+huésped	article	el/la
+pendiente	article	el
+editorial	article	la
+cava	article	el
+sobrecarga	article	la
+# everyday words of Spain are near the top
+sed	within	3500
+novia	within	1500
+vela	within	3500
+móvil	within	2000
+ordenador	within	2500
+vídeo	within	600
+euro	within	2000
+patata	within	3500
+gafas	within	3500
+tarjeta	within	1200
+ducha	within	3000
+camarero	within	4000
+enfadar	within	3000
+quejarse	within	3500
+levantar	within	800
+sentar	within	500
+zumo	within	5000
+aparcar	within	4500
+piso	within	1500
+vale	within	300
+guapo	within	1500
+tío	within	700
+# words that are nearly always a form of another one
+era	beyond	2000
+llama	beyond	3000
+cobra	beyond	5000
+# forms that were taught as words, and names and English that are none
+nuestras	gone	-
+vuestras	gone	-
+algunas	gone	-
+santa	gone	-
+tercera	gone	-
+matemática	gone	-
+algunos	gone	-
+muchas	gone	-
+buena	gone	-
+sheldon	gone	-
+ok	gone	-
+the	gone	-
+bob	gone	-
+# the 18+ words, as people in Spain use them: somebody from there played a whole
+# session in December 2026 and found one wrong, most likely "joder", which was
+# "to fuck" before anything else
+joder	means	fuck!
+hostia	means	damn!
+jodido	means	screwed
+cagado	means	shit-scared
+coña	means	joke
+cagada	means	cock-up
+nai	gone	-
+folla	gone	-
+vergas	gone	-

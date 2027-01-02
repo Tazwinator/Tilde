@@ -8,7 +8,7 @@
 
 use crate::content::{ContentDb, FORM_OF, MEANS_SO, STARTS_SO};
 use crate::deck::{self, Card, Subject};
-use crate::{adults, phrases, session};
+use crate::{adults, session};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::HashSet;
 use tilde_core::srt::{match_sentence, nfc, sentence_key, strip_accents, tokenize_es, WordMatcher};
@@ -100,7 +100,7 @@ impl Mine {
         if all.is_empty() {
             return Mine::default();
         }
-        let set: HashSet<String> = content.every_phrase().into_iter().map(|p| p.es).filter(|es| phrases::is_asked(es)).collect();
+        let set: HashSet<String> = content.every_phrase().into_iter().map(|p| p.es).collect();
         let mut mine = Mine::default();
         for own in all {
             let card = deck::load(conn, &own.subject()).unwrap_or_default();

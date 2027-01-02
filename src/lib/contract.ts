@@ -597,8 +597,8 @@ export interface ExSentence {
   es: string;
   en: string | null;
   mined: boolean;
-  /** who wrote it on Tatoeba */
-  author: string | null;
+  /** whose it is ("ana, luis · Tatoeba"), to be shown with it */
+  credit: string | null;
 }
 
 export interface CardStateInfo {
@@ -640,6 +640,8 @@ export interface Phrase {
   glossEn: string;
   exampleEs: string | null;
   exampleEn: string | null;
+  /** whose example it is */
+  credit: string | null;
 }
 
 export interface ImportReport {

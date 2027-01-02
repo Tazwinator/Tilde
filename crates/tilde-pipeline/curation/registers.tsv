@@ -22,15 +22,15 @@ polla	vulgar
 jodidamente	vulgar
 hostia	vulgar
 verga	vulgar
-vergas	vulgar
 pendejo	vulgar
 huevón	vulgar
 chocho	vulgar
-folla	vulgar
 cagarla	vulgar
 mamón	vulgar
 pajero	vulgar
 putada	vulgar
+cagada	vulgar
+coña	vulgar
 pinche	vulgar
 
 # sex
@@ -94,7 +94,6 @@ circuncisión	plain
 excitar	plain
 
 # not rude at all
-cubana	plain
 suicida	plain
 suicidio	plain
 suicidar	plain
@@ -107,3 +106,12 @@ varón	plain
 decapitar	plain
 rapidito	plain
 bichito	plain
+fierro	plain
+
+# From the check of every word, January 2027
+kiki	vulgar
+negrito	slur
+chingar	vulgar
+moro	slur
+pelotudo	vulgar
+consolador	vulgar

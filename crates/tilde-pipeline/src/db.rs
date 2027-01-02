@@ -5,9 +5,7 @@ use crate::phrases::Kept;
 use crate::sentences::Picked;
 use rusqlite::{params, Connection};
 use std::path::Path;
-use tilde_core::search_key;
-
-pub const SCHEMA_VERSION: &str = "4";
+use tilde_core::{search_key, CONTENT_VERSION};
 
 const SCHEMA: &str = "
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -24,8 +22,12 @@ CREATE TABLE words(
   article TEXT,  -- the one it is learned with: 'el', 'la', 'el/la', 'los', 'las'
   ipa TEXT,      -- how it is said in Spain, '/ˈkasa/'
   region TEXT,   -- 'latam' when every sense is labelled as used outside Spain
-  register TEXT  -- a word for the 18+ sessions: 'vulgar', or 'slur' when it insults people for what they are
+  register TEXT, -- a word for the 18+ sessions: 'vulgar', or 'slur' when it insults people for what they are
+  homograph INTEGER NOT NULL DEFAULT 0  -- 1 when it is written like a form of a commoner word, and mostly is that: 'llama'
 );
+CREATE TABLE merged(  -- words that were in the list once, and are part of another word now
+  id INTEGER PRIMARY KEY,
+  word_id INTEGER NOT NULL REFERENCES words(id));
 CREATE UNIQUE INDEX idx_words_rank ON words(rank);
 CREATE UNIQUE INDEX idx_words_lemma ON words(lemma COLLATE NOCASE);
 CREATE INDEX idx_words_key ON words(lemma_key);
@@ -33,7 +35,7 @@ CREATE TABLE forms(
   form TEXT NOT NULL,
   word_id INTEGER NOT NULL REFERENCES words(id),
   tag TEXT NOT NULL DEFAULT '',  -- '', 'plural', 'feminine plural', 'participio', 'tense|person'
-  PRIMARY KEY(form, word_id, tag));
+  PRIMARY KEY(form, word_id, tag)) WITHOUT ROWID;
 CREATE INDEX idx_forms_word ON forms(word_id);
 CREATE TABLE form_keys(  -- search keys of forms whose key differs from the form itself
   key TEXT NOT NULL,
@@ -44,7 +46,7 @@ CREATE TABLE conjugations(
   tense TEXT NOT NULL,
   person TEXT NOT NULL,  -- '' for gerundio and participio
   form TEXT NOT NULL,
-  PRIMARY KEY(word_id, tense, person));
+  PRIMARY KEY(word_id, tense, person)) WITHOUT ROWID;
 CREATE TABLE sentences(
   id INTEGER PRIMARY KEY,
   lang TEXT NOT NULL DEFAULT 'es',
@@ -53,13 +55,15 @@ CREATE TABLE sentences(
   source TEXT NOT NULL,     -- 'tatoeba' or 'wiktionary'
   reference TEXT NOT NULL,  -- its number on Tatoeba, or the Wiktionary entry
   author TEXT,              -- who wrote it, where the source says
+  en_reference TEXT,        -- the same of the English, on Tatoeba
+  en_author TEXT,
   register TEXT);           -- 'vulgar' when only the 18+ sessions may show it
 CREATE TABLE sentence_links(
   sentence_id INTEGER NOT NULL REFERENCES sentences(id),
   word_id INTEGER NOT NULL REFERENCES words(id),
   form TEXT NOT NULL DEFAULT '',      -- the token, lowercased, that is this word in the sentence
   quality INTEGER NOT NULL DEFAULT 1, -- 0 = the English shows this word's gloss
-  PRIMARY KEY(sentence_id, word_id));
+  PRIMARY KEY(sentence_id, word_id)) WITHOUT ROWID;
 CREATE INDEX idx_sentence_links_word ON sentence_links(word_id, quality, sentence_id);
 CREATE TABLE synonyms(  -- both ways round
   word_id INTEGER NOT NULL REFERENCES words(id),
@@ -74,6 +78,11 @@ CREATE TABLE phrases(  -- 'echar de menos', commonest first
   gloss_en TEXT NOT NULL,
   example_es TEXT,
   example_en TEXT,
+  source TEXT,        -- of the example: see sentences
+  reference TEXT,
+  author TEXT,
+  en_reference TEXT,
+  en_author TEXT,
   register TEXT);     -- 'vulgar' when only the 18+ sessions may show it
 CREATE TABLE phrase_words(  -- the words a phrase is shown with
   word_id INTEGER NOT NULL REFERENCES words(id),
@@ -93,6 +102,8 @@ pub struct Content<'a> {
     /// word id → its synonyms, in the order to show them
     pub synonyms: &'a [(i64, Vec<Synonym>)],
     pub phrases: &'a [Kept],
+    /// (id of a word that is none any more, id of the one it is part of)
+    pub merged: &'a [(i64, i64)],
     pub meta: &'a [(&'a str, String)],
 }
 
@@ -108,20 +119,41 @@ pub fn write(out: &Path, content: &Content) -> Result<(), String> {
     std::fs::rename(&tmp, out).map_err(|e| format!("rename to {}: {e}", out.display()))
 }
 
-/// The word list of an existing content database, to check a build against.
+/// The words of an existing content database, to check a build against.
 pub fn read_words(path: &Path) -> rusqlite::Result<Vec<crate::ids::Listed>> {
     let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    let mut stmt =
-        conn.prepare("SELECT lemma, id, rank, COALESCE(gloss_en, '') FROM words ORDER BY rank")?;
+    let mut stmt = conn.prepare(
+        "SELECT lemma, id, rank, COALESCE(gloss_en, ''), article, gloss_es,
+           (SELECT es FROM sentence_links l JOIN sentences s ON s.id = sentence_id
+            WHERE word_id = words.id AND s.register IS NULL
+            ORDER BY quality, sentence_id LIMIT 1)
+         FROM words ORDER BY rank",
+    )?;
     let rows = stmt.query_map([], |r| {
         Ok(crate::ids::Listed {
             lemma: r.get(0)?,
             id: r.get(1)?,
             rank: r.get(2)?,
             gloss: r.get(3)?,
+            article: r.get(4)?,
+            definition: r.get(5)?,
+            example: r.get(6)?,
         })
     })?;
     rows.collect()
+}
+
+/// The sentences of an existing content database: Spanish and English.
+pub fn read_sentences(path: &Path) -> rusqlite::Result<Vec<(String, String)>> {
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut query = conn.prepare("SELECT es, COALESCE(en, '') FROM sentences")?;
+    let rows = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    rows.collect()
+}
+
+/// What the source doesn't say is NULL.
+fn known(text: &str) -> Option<&str> {
+    Some(text).filter(|t| !t.is_empty())
 }
 
 fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
@@ -134,8 +166,8 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
             let mut word = tx.prepare(
                 "INSERT INTO words(
                    id, lemma, lemma_key, pos, rank, gloss_en, gloss_es,
-                   gender, article, ipa, region, register)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                   gender, article, ipa, region, register, homograph)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             )?;
             let mut form =
                 tx.prepare("INSERT OR IGNORE INTO forms(form, word_id, tag) VALUES (?1, ?2, ?3)")?;
@@ -158,7 +190,8 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                     w.article,
                     w.ipa,
                     w.region,
-                    w.register
+                    w.register,
+                    crate::lexicon::mostly_another(&w.lemma)
                 ])?;
                 for (f, tag) in &w.forms {
                     form.execute(params![f, id, tag])?;
@@ -173,22 +206,28 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                     conj.execute(params![id, c.tense, c.person, c.form])?;
                 }
             }
+            let mut merged = tx.prepare("INSERT INTO merged(id, word_id) VALUES (?1, ?2)")?;
+            for (id, word_id) in content.merged {
+                merged.execute(params![id, word_id])?;
+            }
             let mut sentence = tx.prepare(
-                "INSERT INTO sentences(es, en, source, reference, author, register)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO sentences(
+                   es, en, source, reference, author, en_reference, en_author, register)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             let mut link = tx.prepare(
                 "INSERT OR IGNORE INTO sentence_links(sentence_id, word_id, form, quality)
                  VALUES (?1, ?2, ?3, ?4)",
             )?;
             for s in content.sentences {
-                let author = Some(&s.credit.author).filter(|a| !a.is_empty());
                 sentence.execute(params![
                     s.es,
                     s.en,
                     s.credit.source,
                     s.credit.reference,
-                    author,
+                    known(&s.credit.author),
+                    known(&s.credit.en_reference),
+                    known(&s.credit.en_author),
                     s.adult.then_some("vulgar")
                 ])?;
                 let sid = tx.last_insert_rowid();
@@ -204,8 +243,10 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                 }
             }
             let mut phrase = tx.prepare(
-                "INSERT INTO phrases(id, es, key, gloss_en, example_es, example_en, register)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO phrases(
+                   id, es, key, gloss_en, example_es, example_en,
+                   source, reference, author, en_reference, en_author, register)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             let mut phrase_word =
                 tx.prepare("INSERT INTO phrase_words(word_id, phrase_id) VALUES (?1, ?2)")?;
@@ -218,8 +259,13 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                     p.text,
                     key,
                     p.gloss,
-                    p.example.0,
-                    p.example.1,
+                    p.example.es,
+                    p.example.en,
+                    p.example.credit.source,
+                    p.example.credit.reference,
+                    known(&p.example.credit.author),
+                    known(&p.example.credit.en_reference),
+                    known(&p.example.credit.en_author),
                     register
                 ])?;
                 for word_id in &p.word_ids {
@@ -227,7 +273,7 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
                 }
             }
             let mut m = tx.prepare("INSERT INTO meta(key, value) VALUES (?1, ?2)")?;
-            m.execute(params!["version", SCHEMA_VERSION])?;
+            m.execute(params!["version", CONTENT_VERSION])?;
             for (k, v) in content.meta {
                 m.execute(params![k, v])?;
             }
@@ -243,23 +289,15 @@ fn build(path: &Path, content: &Content) -> rusqlite::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sentences::{Credit, Link};
+    use crate::sentences::{Credit, Link, Pair};
 
     fn lemma(word: &str) -> Lemma {
         Lemma {
             lemma: word.to_string(),
             pos: "noun".to_string(),
             gloss: "gloss".to_string(),
-            gloss_es: None,
-            gender: None,
-            article: None,
-            ipa: None,
-            synonyms: Vec::new(),
-            region: None,
-            register: None,
             forms: vec![(word.to_string(), String::new())],
-            conjugations: Vec::new(),
-            voseo: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -343,7 +381,7 @@ mod tests {
         );
         assert_eq!(
             rows("SELECT value, 0 FROM meta WHERE key = 'version'"),
-            [("4".to_string(), 0)]
+            [("5".to_string(), 0)]
         );
         drop(conn);
         let _ = std::fs::remove_file(&out);
@@ -364,6 +402,8 @@ mod tests {
                 source: "tatoeba",
                 reference: "42".into(),
                 author: "ana".into(),
+                en_reference: "43".into(),
+                en_author: "bob".into(),
             },
             adult: false,
         }];
@@ -374,10 +414,11 @@ mod tests {
         let phrases = [Kept {
             text: "Más claro que el agua".into(),
             gloss: "crystal clear".into(),
-            example: (
-                "Es más claro que el agua.".into(),
-                "It's crystal clear.".into(),
-            ),
+            example: Pair {
+                es: "Es más claro que el agua.".into(),
+                en: "It's crystal clear.".into(),
+                ..Pair::default()
+            },
             uses: 3,
             word_ids: vec![7],
             adult: false,
@@ -432,7 +473,7 @@ mod tests {
         let phrase = |text: &str, adult| Kept {
             text: text.into(),
             gloss: String::new(),
-            example: (String::new(), String::new()),
+            example: Pair::default(),
             uses: 3,
             word_ids: Vec::new(),
             adult,

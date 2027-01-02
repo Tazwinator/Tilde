@@ -39,8 +39,7 @@
   // Tab goes to "Seguir" next, and a screen reader reads this out. Not from
   // under a dialog opened in the meantime.
   onMount(() => {
-    if (quiet) return;
-    if (!document.querySelector('[role="dialog"]')) panel?.focus({ preventScroll: true });
+    if (!quiet && !document.querySelector('[role="dialog"]')) panel?.focus({ preventScroll: true });
     panel?.scrollIntoView({ block: "nearest" });
   });
 
@@ -63,7 +62,7 @@
   bind:this={panel}
   tabindex="-1"
   data-held
-  class="outline-none {quiet ? 'flex flex-col items-center gap-2 text-center lying:flex-row lying:flex-wrap lying:justify-center lying:gap-x-4' : `anim-rise mx-auto mt-6 scroll-mb-6 text-center phone:mt-4 ${wide ? 'max-w-2xl' : 'max-w-xl'}`}"
+  class="outline-none {quiet ? 'scroll-mb-2 flex flex-col items-center gap-2 text-center lying:flex-row lying:flex-wrap lying:justify-center lying:gap-x-4' : `anim-rise mx-auto mt-6 scroll-mb-6 text-center phone:mt-4 ${wide ? 'max-w-2xl' : 'max-w-xl'}`}"
 >
   {#if why}
     <div class="card mb-4 flow-root p-4 text-left">

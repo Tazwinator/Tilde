@@ -2,7 +2,7 @@
 //! dictionary, and the commands that serve and finish them.
 
 use super::*;
-use crate::reading::{words_in, MISSING_FORMS};
+use crate::reading::words_in;
 use crate::session::teach::first_words;
 use crate::stories::{all, Story};
 use crate::tenses::TenseSet;
@@ -60,7 +60,7 @@ fn every_word_of_a_story_is_the_dictionarys() {
                     continue;
                 };
                 let found = word(content, lemma);
-                let is_form = |w: &WordCard| !tags(content, &form, w.word_id).is_empty() || MISSING_FORMS.contains(&(form.as_str(), lemma));
+                let is_form = |w: &WordCard| !tags(content, &form, w.word_id).is_empty();
                 if !found.as_ref().is_some_and(|w| w.gloss_en.is_some() && is_form(w)) {
                     let meant = suggest.lookup(&form).first().and_then(|id| content.word(*id)).map(|w| w.lemma);
                     wrong.push(format!("{}: {form}", meant.unwrap_or_else(|| "?".into())));

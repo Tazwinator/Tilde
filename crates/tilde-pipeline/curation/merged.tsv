@@ -1,0 +1,116 @@
+# Words that were in the list, or would be, and are really another one of its
+# words: an old way to write it, a slip, or one that stands beside its "-se".
+# What the player knows of the old one goes over to the other.
+#
+# old<TAB>the word it belongs to. A plain inflected form ("cierro") belongs in
+# inflections.txt instead: there the dictionary says whose form it is.
+# written with an accent until 2010
+éste	este
+ése	ese
+aquél	aquel
+ésta	esta
+ésa	esa
+éstos	estos
+éstas	estas
+ésos	esos
+ésas	esas
+# one verb
+quejar	quejarse
+# the same word in another gender or number, as "nuestra" always was
+nuestros	nuestro
+nuestras	nuestro
+media	medio
+mía	mío
+míos	mío
+mías	mío
+tuya	tuyo
+tuyos	tuyo
+tuyas	tuyo
+suyos	suyo
+suyas	suyo
+cuántos	cuánto
+cuántas	cuánto
+cierta	cierto
+ciertos	cierto
+ciertas	cierto
+cuyos	cuyo
+cuyas	cuyo
+vuestras	vuestro
+algunas	alguno
+tantos	tanto
+poca	poco
+quiénes	quién
+santa	santo
+querida	querido
+tercera	tercero
+cuarta	cuarto
+quinta	quinto
+sexta	sexto
+octava	octavo
+décima	décimo
+borracha	borracho
+bellísima	bellísimo
+cariñosa	cariñoso
+escandalosa	escandaloso
+tosca	tosco
+torcida	torcido
+legítima	legítimo
+térmica	térmico
+diplomática	diplomático
+energética	energético
+estática	estático
+dramática	dramático
+erótica	erótico
+siniestra	siniestro
+estirada	estirado
+costera	costero
+ruda	rudo
+clavada	clavado
+quebrada	quebrado
+matemática	matemático
+quemada	quemado
+perpetua	perpetuo
+pilas	pila
+pesas	pesa
+tendencias	tendencia
+saltos	salto
+croquetas	croqueta
+barbas	barba
+cañerías	cañería
+# written without its accent
+limite	límite
+incomodo	incómodo
+valido	válido
+practicamente	prácticamente
+aja	ajá
+síp	sip
+# a verb with its pronouns, which the sentences look up by themselves
+dársela	dar
+pagarla	pagar
+cortarla	cortar
+pasarlo	pasar
+caerle	caer
+sácate	sacar
+
+# From the check of every word, January 2027
+mio	mío
+champagne	champán
+durísimo	duro
+super	súper
+pipi	pipí
+stress	estrés
+rapidísimo	rápido
+bunker	búnker
+ucranio	ucraniano
+caracter	carácter
+barbaro	bárbaro
+garage	garaje
+larguísimo	largo
+tweet	tuit
+bat	bate
+cajita	caja
+yerba	hierba
+uds	ustedes
+pudding	pudin
+aquéllos	aquel
+fantasiar	fantasear

@@ -307,6 +307,32 @@ pub fn rename(conn: &Connection, subject: &Subject, key: &str) -> rusqlite::Resu
     Ok(())
 }
 
+/// Everything that is remembered of `from` is `to`'s now, and `from` has no
+/// card any more. If `to` has one: what the player has answered about it goes
+/// first, and of two that were never asked about the stronger memory. False if
+/// there was nothing to hand over.
+pub fn hand_over(conn: &Connection, from: &Subject, to: &Subject) -> rusqlite::Result<bool> {
+    let Some(old) = load(conn, from)? else { return Ok(false) };
+    let stands = match load(conn, to)? {
+        None => false,
+        Some(new) => was_answered(conn, to, &new)? || (!was_answered(conn, from, &old)? && new.stability >= old.stability),
+    };
+    if !stands {
+        save(conn, to, &old)?;
+    }
+    remove(conn, from)?;
+    Ok(true)
+}
+
+/// Whether a question about it was ever answered. A word that the player says
+/// they know has a date for its last review too.
+fn was_answered(conn: &Connection, subject: &Subject, card: &Card) -> rusqlite::Result<bool> {
+    match subject {
+        Subject::Word(id) => conn.query_row("SELECT EXISTS(SELECT 1 FROM reviews WHERE word_id = ?1)", [id], |r| r.get(0)),
+        Subject::Item { .. } => Ok(card.last_review_ts.is_some()),
+    }
+}
+
 /// The player starts over with a word, or whatever it is. What was answered so
 /// far stays in the history.
 pub fn reset(conn: &Connection, subject: impl Into<Subject>) -> rusqlite::Result<()> {

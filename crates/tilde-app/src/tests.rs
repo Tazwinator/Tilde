@@ -10,6 +10,7 @@ mod articles_phrases;
 mod backups;
 mod lessons;
 mod life;
+mod moved;
 mod own;
 mod progress;
 mod progression;
@@ -1130,7 +1131,7 @@ fn spanish_first_shows_spanish_definitions() {
         s.definition_lang = "es".into();
         settings_set(app.state(), s).unwrap();
         let casa = word_search(app.state(), "casa".into(), 1).remove(0);
-        assert_eq!(casa.gloss_es.as_deref(), Some("Edificación destinada a vivienda"));
+        assert_eq!(casa.gloss_es.as_deref(), Some("Edificio donde se vive"));
 
         // an intro card's word carries it, and "es → meaning" choices offer definitions
         let start = session_start(app.state(), SessionKind::Deep);
@@ -1258,9 +1259,11 @@ fn a_backup_with_another_page_size_restores() {
         let mut conn = Connection::open(&path).unwrap();
         conn.execute_batch("PRAGMA page_size = 1024;").unwrap();
         db::migrate(&mut conn).unwrap();
-        for word_id in 1..=300 {
-            conn.execute("INSERT INTO cards(word_id, state) VALUES (?1, 2)", [word_id]).unwrap();
-        }
+        // enough to fill many pages, all of words that have not moved to another
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src-tauri/resources/content.db");
+        conn.execute("ATTACH ?1 AS content", [content]).unwrap();
+        conn.execute("INSERT INTO cards(word_id, state) SELECT id, 2 FROM content.words ORDER BY id LIMIT 300", []).unwrap();
+        conn.execute("DETACH content", []).unwrap();
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |r| r.get(0)).unwrap();
         assert_eq!(page_size, 1024);
         drop(conn);
@@ -1744,7 +1747,7 @@ fn words_known_from_an_older_placement_no_longer_fall_due_on_one_day() {
 
         let backup = backup_export(app.state()).unwrap();
         let mut conn = app.state().user.lock().unwrap();
-        super::spread_out(&mut conn, &app.state().content.lock().unwrap());
+        super::settle(&mut conn, &app.state().content.lock().unwrap());
         drop(conn);
         let days = due_on_each_day(app, 700);
         assert!((40..=43).contains(&days[169]), "a few together may stay so: {}", days[169]);
@@ -1791,8 +1794,15 @@ fn a_session_asks_about_each_word_once() {
         insert_cards(app, &words[30..], 2, day::in_days(3) as i64);
         for kind in [SessionKind::Quick, SessionKind::Standard, SessionKind::Deep, SessionKind::Standard, SessionKind::Deep] {
             let start = session_start(app.state(), kind);
-            // articles and verb forms are learned apart from the words
-            let about_words = start.rounds.iter().filter(|r| !matches!(r, Round::Article { .. } | Round::Conjugation { .. }));
+            // articles, verb forms and set phrases are learned apart from the
+            // words: "tener que" is filed under "tener", and is no question
+            // about it
+            let about_words = start.rounds.iter().filter(|r| {
+                !matches!(
+                    r,
+                    Round::Article { .. } | Round::Conjugation { .. } | Round::Choice { phrase: Some(_), .. } | Round::Cloze { phrase: Some(_), .. }
+                )
+            });
             let mut times: HashMap<i64, usize> = HashMap::new();
             about_words.flat_map(quizzed).for_each(|word| *times.entry(word).or_default() += 1);
             for word in new_word_ids(&start) {
@@ -2845,7 +2855,8 @@ fn no_link_rides_on_another_words_headword_without_a_reason() {
             "SELECT s.es, l.form, w.lemma FROM sentence_links l
              JOIN words w ON w.id = l.word_id JOIN sentences s ON s.id = l.sentence_id
              WHERE l.quality = 1 AND l.form != w.lemma
-               AND EXISTS (SELECT 1 FROM words o WHERE o.lemma = l.form AND o.id != w.id)
+               -- (one that mostly is a form of another is no such name: era)
+               AND EXISTS (SELECT 1 FROM words o WHERE o.lemma = l.form AND o.id != w.id AND NOT o.homograph)
                -- the English shows several of its readings, so none for certain
                AND (SELECT COUNT(*) FROM sentence_links k WHERE k.sentence_id = l.sentence_id AND k.form = l.form) = 1",
         )
@@ -2853,8 +2864,7 @@ fn no_link_rides_on_another_words_headword_without_a_reason() {
     let riding: Vec<(String, String, String)> =
         stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(|r| r.unwrap()).collect();
     let before = [
-        "me", "te", "se", "nos", "os", "le", "les", "he", "has", "ha", "hemos", "habéis", "han", "habías", "habíamos", "habían",
-        "habrías", "hayas", "hayan", "hubieran",
+        "me", "te", "se", "nos", "os", "le", "les", "he", "has", "ha", "hemos", "han",
     ];
     let unexplained: Vec<_> = riding
         .iter()
@@ -2863,7 +2873,9 @@ fn no_link_rides_on_another_words_headword_without_a_reason() {
         .filter(|(es, form, _)| {
             let es = es.to_lowercase();
             let words: Vec<&str> = es.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
-            !words.windows(2).any(|w| w[1] == form && before.contains(&w[0]))
+            // "hubiera hecho", "haberlo dejado", "habrán pasado"
+            let haber = |w: &str| ["hab", "hub", "hay"].iter().any(|start| w.starts_with(start));
+            !words.windows(2).any(|w| w[1] == form && (before.contains(&w[0]) || haber(w[0])))
         })
         .collect();
     // (in "pasó la semana pasada" the English shows both of pasada's readings,
@@ -2919,7 +2931,7 @@ fn common_words_have_their_everyday_spanish_definition() {
     };
     // each once had the first sense Wikcionario lists, whatever it was: the
     // horse-drawn carriage for "coche"
-    for (lemma, says) in [("coche", "motor"), ("avión", "aéreo"), ("broma", "risa"), ("casa", "vivienda")] {
+    for (lemma, says) in [("coche", "ruedas"), ("avión", "vuela"), ("broma", "reír"), ("casa", "vive")] {
         let text = definition(lemma).unwrap_or_else(|| panic!("{lemma} has no Spanish definition"));
         assert!(text.contains(says), "{lemma}: {text}");
     }

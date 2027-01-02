@@ -10,12 +10,13 @@ The app's code is MIT-licensed separately (see `LICENSE` at the repo root).
 | Word frequencies | [TUBELEX](https://github.com/naist-nlp/tubelex) by Adam Nohejl and others, from YouTube subtitles | BSD-3-Clause (below) |
 | Lemmas, glosses, inflections, conjugation tables, genders, pronunciations, synonyms, set phrases, some example sentences | [Wiktionary](https://en.wiktionary.org/) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
 | Spanish definitions | [Wikcionario](https://es.wiktionary.org/) (the Spanish Wiktionary) contributors, extracted by [kaikki.org](https://kaikki.org/) | CC BY-SA 4.0 (also GFDL) |
-| Example sentences | [Tatoeba](https://tatoeba.org/) contributors; the `sentences` table names the author and number of each | CC BY 2.0 FR |
+| Example sentences | [Tatoeba](https://tatoeba.org/) contributors; the `sentences` and `phrases` tables name the authors and the numbers of each, of the Spanish and of the English | [CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/) |
 
-The glosses and definitions were shortened. About 1,800 glosses are written
-by hand, and so are many of the 3,200 or so Spanish definitions that were
-reviewed one by one
+The glosses and definitions were shortened. Close to half of the glosses, and
+many of the Spanish definitions, were written or reworded for Tilde
 (`crates/tilde-pipeline/curation/`); these are shared under CC BY-SA 4.0 too.
+So is the English of some two hundred sentences, which then name only who wrote
+the Spanish.
 The exact source files used are kept on the release page that
 `source_release` in the database's `meta` table names, and recorded there by
 SHA-256. The app shows this attribution

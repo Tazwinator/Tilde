@@ -180,9 +180,6 @@ struct Analysis {
     participle: bool,
 }
 
-/// Spanish the word database has no entry for: a gap in it, not a rare word.
-pub(crate) const MISSING_FORMS: &[(&str, &str)] = &[("tus", "tu")];
-
 /// The pronouns that are written onto the end of a verb.
 const ATTACHED: [&str; 11] = ["nos", "los", "las", "les", "me", "te", "se", "lo", "la", "le", "os"];
 
@@ -243,14 +240,31 @@ impl Words {
         false
     }
 
-    /// Whether what "we" do in the English is in the present.
+    /// Whether what "we" do in the English is in the present: everything that
+    /// it says of them, as the Spanish has one verb among those.
     fn we_do_now(&self, en: &str) -> bool {
+        // what may come between "we" and what they do
+        const BETWEEN: [&str; 21] = [
+            "also", "always", "never", "often", "usually", "all", "both", "really", "still", "now", "just", "generally", "only",
+            "sometimes", "normally", "rarely", "seldom", "hardly", "even", "already", "two",
+        ];
+        // "to found" and "to lay" are verbs, and "we found", "we lay" the past
+        // of others
+        const PASTS: [&str; 10] = ["found", "lay", "fell", "saw", "felt", "left", "wound", "ground", "bore", "bound"];
+        // "we'll" too: what is arranged for tomorrow is in the present
+        const PRESENT: [&str; 9] = ["are", "re", "do", "don", "have", "ve", "ll", "can", "will"];
         let words: Vec<String> = words_in(en).into_iter().map(|(_, w)| w.to_lowercase()).collect();
-        words.iter().enumerate().filter(|(_, w)| matches!(w.as_str(), "we" | "i")).any(|(i, _)| {
-            const BETWEEN: [&str; 9] = ["also", "always", "never", "often", "usually", "all", "both", "really", "still"];
-            let next = words[i + 1..].iter().find(|w| !BETWEEN.contains(&w.as_str()));
-            next.is_some_and(|w| self.english_verbs.contains(w) || matches!(w.as_str(), "are" | "re" | "do" | "don" | "have"))
-        })
+        let asks = |word: &str| matches!(word, "are" | "aren" | "do" | "don" | "shall" | "can" | "will");
+        let mut said = words.iter().enumerate().filter_map(|(i, w)| {
+            // "you and I", and not "I think we..."
+            let is_we = w == "we" || (w == "i" && i > 1 && matches!(words[i - 1].as_str(), "and" | "or"));
+            // "are we", "don't we"
+            let asked = i > 0 && (asks(&words[i - 1]) || (i > 1 && words[i - 1] == "t" && asks(&words[i - 2])));
+            let next = words[i + 1..].iter().map(String::as_str).find(|w| !BETWEEN.contains(w));
+            let now = |w: &str| PRESENT.contains(&w) || (self.english_verbs.contains(w) && !PASTS.contains(&w));
+            is_we.then(|| asked || next.is_some_and(now))
+        });
+        said.next().is_some_and(|first| first && said.all(|now| now))
     }
 }
 
@@ -318,14 +332,6 @@ impl ReadingIndex {
             })
             .collect();
         let commands = read_forms(conn, &words, &mut vocabulary)?;
-        for (form, lemma) in MISSING_FORMS {
-            if let (Some(form), Some(word)) = (vocabulary.number.get(*form), words.by_lemma.get(*lemma)) {
-                let found = &mut vocabulary.found[*form as usize];
-                if found.is_empty() {
-                    found.push(Analysis { word: *word, plain: true, ..Default::default() });
-                }
-            }
-        }
         let is_name = names_in(&texts, &tokens, &vocabulary);
 
         // Read as they lie and sorted here: SQLite would look each one up.
@@ -468,16 +474,13 @@ fn read_phrases(conn: &Connection, texts: &mut Vec<(i64, String, String)>) -> ru
     }
     let mut stmt = conn.prepare("SELECT id, es, gloss_en, example_es, example_en FROM phrases ORDER BY id")?;
     let all = stmt.query_map([], |r| {
-        Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)? })
+        Ok(Phrase { id: r.get(0)?, es: r.get(1)?, gloss_en: r.get(2)?, example_es: r.get(3)?, example_en: r.get(4)?, credit: None })
     })?;
     let for_adults = adults::phrases(conn)?;
     let mut sentences: HashMap<String, u32> = texts.iter().zip(0..).map(|((_, es, _), at)| (es.clone(), at)).collect();
     let mut found = Vec::new();
     for phrase in all {
         let phrase = phrase?;
-        if !phrases::is_asked(&phrase.es) {
-            continue;
-        }
         let mut add = |es: &str, en: &str| {
             texts.push((-(texts.len() as i64), es.to_string(), en.to_string()));
             texts.len() as u32 - 1
@@ -524,13 +527,18 @@ fn find_uses(phrases: &mut [SetPhrase], texts: &[(i64, String, String)], tokens:
         let forms = verb.and_then(|verb| forms_of.get(verb)).into_iter().flatten().copied();
         finder.add(i, forms.filter(|form| form != first).chain([*first]), rest);
     }
+    // "quiero decir" is a phrase, and no sentence with "querer decir" in it
+    let own_texts: HashSet<u32> = phrases.iter().map(|p| p.text).collect();
     for (row, ((_, es, en), tokens)) in texts.iter().zip(tokens).enumerate() {
+        if own_texts.contains(&(row as u32)) {
+            continue;
+        }
         let forms: Vec<u32> = tokens.iter().map(|token| token.form).collect();
         for (i, from, to) in finder.find(&forms) {
-            let SetPhrase { phrase, verb, text, uses, .. } = &mut phrases[i];
+            let SetPhrase { phrase, verb, uses, .. } = &mut phrases[i];
             let last = tokens[to - 1].offset;
             let at = tokens[from].offset..last + words_in(&es[last..]).first().map_or(0, |(_, word)| word.len());
-            if row as u32 == *text || es[at.clone()].contains(|c: char| !c.is_alphabetic() && c != ' ') {
+            if es[at.clone()].contains(|c: char| !c.is_alphabetic() && c != ' ') {
                 continue;
             }
             if let Some(example) = uses.iter_mut().find(|u| u.row == row as u32) {
@@ -579,23 +587,26 @@ fn read_forms(conn: &Connection, words: &Words, vocabulary: &mut Vocabulary) -> 
     Ok(commands)
 }
 
-/// Which tokens are names: those the dictionary doesn't have that are written
-/// with a capital in the middle of a sentence, and never without one. At the
-/// start of a sentence a capital says nothing: "Anímelo" is no name.
+/// Which tokens are names: those the dictionary doesn't have that are mostly
+/// written with a capital. At the start of a sentence a capital says nothing,
+/// as "Anímelo" is no name, unless the English has the same word there or
+/// anywhere: "Kyoto". And one joke about "una maría" doesn't make a word of
+/// every "María".
 fn names_in(texts: &[(i64, String, String)], tokens: &[Vec<Token>], vocabulary: &Vocabulary) -> Vec<bool> {
-    let mut capital = vec![false; vocabulary.found.len()];
+    let mut capital = vec![0usize; vocabulary.found.len()];
     let mut small = capital.clone();
-    for ((_, es, _), tokens) in texts.iter().zip(tokens) {
+    for ((_, es, en), tokens) in texts.iter().zip(tokens) {
         for token in tokens.iter().filter(|token| vocabulary.found[token.form as usize].is_empty()) {
             let (before, from) = es.split_at(token.offset);
-            if !from.starts_with(char::is_uppercase) {
-                small[token.form as usize] = true;
-            } else if before.trim_end().ends_with(|c: char| c.is_alphanumeric() || c == ',') {
-                capital[token.form as usize] = true;
+            let word = words_in(from).first().map_or("", |(_, word)| word);
+            if !word.starts_with(char::is_uppercase) {
+                small[token.form as usize] += 1;
+            } else if before.trim_end().ends_with(|c: char| c.is_alphanumeric() || c == ',') || words_in(en).iter().any(|(_, w)| *w == word) {
+                capital[token.form as usize] += 1;
             }
         }
     }
-    capital.iter().zip(&small).map(|(capital, small)| *capital && !small).collect()
+    capital.iter().zip(&small).map(|(capital, small)| capital > small).collect()
 }
 
 struct Sentence<'a> {
@@ -699,14 +710,20 @@ impl Forms<'_> {
         for _ in 0..2 {
             let mut shorter = Vec::new();
             for (rest, pronouns) in &rests {
-                for pronoun in ATTACHED {
-                    let (Some(rest), Some(id)) = (rest.strip_suffix(pronoun), self.words.by_lemma.get(pronoun)) else { continue };
+                for pronoun in &ATTACHED {
+                    let (Some(rest), Some(id)) = (rest.strip_suffix(pronoun), self.words.by_lemma.get(*pronoun)) else { continue };
                     let pronouns: Vec<i64> = pronouns.iter().copied().chain([*id]).collect();
                     if rest == infinitive || rest.ends_with("ndo") {
                         return Some((pronouns, TenseSet::NONE));
                     }
-                    // "vámonos" and "sentaos" lose a letter
-                    if command(rest) || command(&format!("{rest}s")) || command(&format!("{rest}d")) {
+                    // "vámonos" and "sentaos" lose a letter, and no other
+                    // pronoun takes one: "contame" is not said in Spain
+                    let whole = match *pronoun {
+                        "nos" | "se" => format!("{rest}s"),
+                        "os" => format!("{rest}d"),
+                        _ => rest.to_string(),
+                    };
+                    if command(rest) || command(&whole) {
                         return Some((pronouns, TenseSet::of("imperativo")));
                     }
                     shorter.push((rest.to_string(), pronouns));
@@ -820,15 +837,23 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The dictionary's sentences that are only for adults, or those of them
-    /// that are examples of a word. Each comes with how much in it the player
-    /// doesn't understand: the least first, and the shorter.
-    pub fn rude_sentences(&self, of: Option<i64>) -> Vec<(Candidate, usize)> {
-        let rows: Vec<usize> = match of {
-            Some(word) => self.index.examples_of.get(&word).into_iter().flatten().flatten().map(|row| *row as usize).collect(),
-            None => (0..self.index.sentences.len()).filter(|row| self.index.sentences[*row].sentence_id >= 0).collect(),
-        };
-        let rude = rows.into_iter().filter(|row| self.index.whose[*row] == For::Adults);
+    /// The dictionary's sentences that are only for adults. Each comes with
+    /// how much in it the player doesn't understand: the least first, and the
+    /// shorter.
+    pub fn rude_sentences(&self) -> Vec<(Candidate, usize)> {
+        self.rude((0..self.index.sentences.len()).filter(|row| self.index.sentences[*row].sentence_id >= 0))
+    }
+
+    /// Those of them that are examples of a word, as above: first the ones
+    /// whose English shows what the word means, then the others.
+    pub fn rude_examples(&self, word: i64) -> [Vec<(Candidate, usize)>; 2] {
+        let none = [Vec::new(), Vec::new()];
+        let rows = self.index.examples_of.get(&word).unwrap_or(&none);
+        [0, 1].map(|n| self.rude(rows[n].iter().map(|row| *row as usize)))
+    }
+
+    fn rude(&self, rows: impl Iterator<Item = usize>) -> Vec<(Candidate, usize)> {
+        let rude = rows.filter(|row| self.index.whose[*row] == For::Adults);
         let mut found: Vec<_> = rude.map(|row| (self.index.sentences[row], usize::from(self.in_the_way[row]))).collect();
         found.sort_by_key(|(sentence, strange)| (*strange, sentence.words));
         found
@@ -946,12 +971,14 @@ mod tests {
         has("tener sueño", "¿Todavía tienes sueño?", "tienes sueño");
         has("hacer daño", "¿Alguien se hizo daño?", "hizo daño");
         has("por favor", "Ayúdame, por favor.", "por favor");
+        // another phrase is no sentence with it, though "I mean" says "to mean"
+        assert!(bench.index.phrases().iter().any(|p| p.phrase.es == "quiero decir"));
+        assert!(uses("querer decir").iter().all(|(text, _)| text != "quiero decir"));
         // nearly every phrase can be taken out of a sentence
         let phrases = bench.index.phrases();
         let with = phrases.iter().filter(|p| p.uses.iter().any(|u| u.at.is_some())).count();
         assert!(phrases.len() > 1000 && with * 100 >= phrases.len() * 98, "{with} of {}", phrases.len());
         // and none that is left out is here
-        assert!(phrases.iter().all(|p| phrases::is_asked(&p.phrase.es)));
     }
 
     /// (a sentence, the words it takes, the tenses it takes)
@@ -959,7 +986,7 @@ mod tests {
         ("Hay otra forma.", &["haber", "otro", "forma"], &["presente"]),
         // a name takes nothing, and "tus" is "tu"
         ("Tom es pequeño.", &["ser", "pequeño"], &["presente"]),
-        ("Tus labios son rojos.", &["tu", "labio", "ser", "rojo"], &["presente"]),
+        ("Tus pies están sucios.", &["tu", "pie", "estar", "sucio"], &["presente"]),
         // "vino" is what somebody did, or what is in the glass
         ("Ella vino sola.", &["ella", "venir", "solo"], &["pretérito"]),
         ("Ella tiene vino.", &["ella", "tener", "vino"], &["presente"]),
@@ -974,7 +1001,7 @@ mod tests {
         ("Comeré la carne.", &["comer", "la", "carne"], &["futuro"]),
         ("No era difícil.", &["no", "ser", "difícil"], &["imperfecto"]),
         ("Si yo fuera tú.", &["si", "yo", "ser", "tú"], &["subjuntivo"]),
-        ("Quiero que madures.", &["querer", "que", "madurar"], &["presente", "subjuntivo"]),
+        ("Quiero que sea sorpresa.", &["querer", "que", "ser", "sorpresa"], &["presente", "subjuntivo"]),
         // a command that is written like the present, and one that isn't
         ("Escucha la radio.", &["escuchar", "la", "radio"], &["imperativo"]),
         ("Dame un minuto.", &["dar", "me", "un", "minuto"], &["imperativo"]),
@@ -1037,5 +1064,62 @@ mod tests {
         assert!(readable * 100 >= b.index.sentences.len() * 90, "{readable} of {}", b.index.sentences.len());
         // a word the dictionary doesn't have has no sentences
         assert!(reader.examples(-1).is_empty() && !reader.could_meet(-1));
+    }
+
+    fn a_bench_of(sentences: &[(&str, &str)]) -> Vec<(i64, String, String)> {
+        sentences.iter().zip(1..).map(|((es, en), id)| (id, es.to_string(), en.to_string())).collect()
+    }
+
+    #[test]
+    fn a_name_is_what_is_mostly_written_as_one() {
+        let texts = a_bench_of(&[
+            ("Ayer vi a María.", "I saw Mary yesterday."),
+            ("Es la hermana de María.", "She is Mary's sister."),
+            ("Esta maría es la hostia.", "This weed is the bomb."),
+            ("Kioto es bonito.", "Kioto is pretty."),
+            ("Anímelo usted.", "Cheer him up."),
+            ("Un zzyzx y Zzyzx.", "A thing."),
+        ]);
+        let mut vocabulary = Vocabulary::default();
+        let tokens: Vec<Vec<Token>> = texts
+            .iter()
+            .map(|(_, es, _)| words_in(es).into_iter().map(|(offset, w)| Token { form: vocabulary.add(w.to_lowercase()), offset }).collect())
+            .collect();
+        let names = names_in(&texts, &tokens, &vocabulary);
+        let is_name = |word: &str| names[vocabulary.number[word] as usize];
+        // one joke doesn't make a word of every "María"; a name may stand at
+        // the start only; and what is as often small is no name
+        assert!(is_name("maría") && is_name("kioto"));
+        assert!(!is_name("anímelo") && !is_name("zzyzx"));
+    }
+
+    #[test]
+    fn what_we_do_now_is_told_from_what_we_did() {
+        let words = Words::read(&content().conn).unwrap();
+        for now in [
+            "We always talk about it.", "We now work here.", "Are we fighting?", "Don't we talk every day?", "We'll talk tomorrow.",
+            "Tom and I live here.", "We generally eat at two.", "We've got to go, and we have no money.",
+        ] {
+            assert!(words.we_do_now(now), "{now}");
+        }
+        for then in ["We found a house.", "We talked about it.", "We lay on the beach.", "I think we ate too much.", "They live here.", "We saw that we are late."] {
+            assert!(!words.we_do_now(then), "{then}");
+        }
+    }
+
+    #[test]
+    fn a_pronoun_takes_a_letter_only_where_spain_writes_it_so() {
+        let b = bench();
+        let words = Words::read(&b.content.conn).unwrap();
+        let mut vocabulary = Vocabulary::default();
+        let commands = read_forms(&b.content.conn, &words, &mut vocabulary).unwrap();
+        let forms = Forms { words: &words, vocabulary: &vocabulary, commands: &commands, haber: None };
+        let id = |lemma: &str| words.by_lemma[lemma];
+        let command = Some((vec![id("os")], TenseSet::of("imperativo")));
+        assert_eq!(forms.untagged(id("sentar"), "sentaos"), command);
+        assert_eq!(forms.untagged(id("ir"), "vámonos"), Some((vec![id("nos")], TenseSet::of("imperativo"))));
+        assert_eq!(forms.untagged(id("contar"), "cuéntame"), Some((vec![id("me")], TenseSet::of("imperativo"))));
+        // Argentina's, without its "d"
+        assert_eq!(forms.untagged(id("contar"), "contame"), None);
     }
 }

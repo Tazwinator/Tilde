@@ -5,8 +5,10 @@
 # and src-tauri/resources/content.db.pin names the release and the sha256 of
 # the one this commit is written for. Nothing is downloaded when the file
 # already there matches; a download is checked before it is moved into place.
-# What it replaces is kept as content.db.replaced: it may be a rebuild that
-# isn't published yet.
+#
+# A rebuild that isn't published yet stays, and this says so: the pipeline
+# notes the sha256 of what it built in content.db.rebuilt. Any other file is
+# replaced, and kept as content.db.replaced.
 #
 #   CONTENT_DB_URL=<url or file://...>  fetch from somewhere else (a mirror,
 #                                       or a local copy) instead of GitHub
@@ -15,6 +17,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PIN="$ROOT/src-tauri/resources/content.db.pin"
 DEST="$ROOT/src-tauri/resources/content.db"
+REBUILT="$DEST.rebuilt"
 REPO="${CONTENT_DB_REPO:-Tazwinator/Tilde}"
 
 # shellcheck source=/dev/null
@@ -25,9 +28,19 @@ sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
 }
 
-if [ -f "$DEST" ] && [ "$(sha256 "$DEST")" = "$CONTENT_DB_SHA256" ]; then
-  echo "content.db is up to date ($CONTENT_DB_RELEASE)."
-  exit 0
+if [ -f "$DEST" ]; then
+  have="$(sha256 "$DEST")"
+  if [ "$have" = "$CONTENT_DB_SHA256" ]; then
+    rm -f "$REBUILT"
+    echo "content.db is up to date ($CONTENT_DB_RELEASE)."
+    exit 0
+  fi
+  if [ -f "$REBUILT" ] && [ "$have" = "$(cat "$REBUILT")" ]; then
+    echo "content.db is your own rebuild (${have:0:12}), not the published one ($CONTENT_DB_RELEASE)." >&2
+    echo "It is used as it is. Publish it with scripts/publish-content-db.sh before you push," >&2
+    echo "or delete $REBUILT and run this again to go back." >&2
+    exit 0
+  fi
 fi
 
 URL="${CONTENT_DB_URL:-https://github.com/$REPO/releases/download/$CONTENT_DB_RELEASE/content.db}"

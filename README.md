@@ -108,7 +108,7 @@ a week of play can go over.
   takes it back when it wasn't your fault.
 - **Home shows what you can do by now**: a sentence you can read, and the
   situations you have the words for.
-- **A dictionary** of 13,600 words with meanings, examples, pronunciation and
+- **A dictionary** of 13,300 words with meanings, examples, pronunciation and
   conjugations.
 - **A Castilian voice**, with two slower speeds.
 - **Backups** after every session, in one zip file that is yours.
@@ -163,6 +163,7 @@ of the word database.
 | [STATUS.md](docs/STATUS.md) | What was decided and why, what was never checked, what is known to be imperfect |
 | [SERVER.md](docs/SERVER.md) | Running Tilde on a server |
 | [WORD_DATABASE.md](docs/WORD_DATABASE.md) | Where the words come from, and how to rebuild the database |
+| [WORD_CHECK.md](docs/WORD_CHECK.md) | Who says that the words are right, and how a changed one is checked |
 | [archive/](docs/archive/README.md) | Notes that are out of date and still good to look things up in |
 
 Tilde teaches Castilian Spanish only. Another language would take a word
@@ -182,7 +183,7 @@ the checking of answers, the voice and the screens.
 - Spanish definitions: [Wikcionario](https://es.wiktionary.org/)
   contributors, via [kaikki.org](https://kaikki.org/) (CC BY-SA 4.0)
 - Example sentences: [Tatoeba](https://tatoeba.org/) contributors
-  (CC BY 2.0 FR). Explorar names the author of each.
+  ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)). Explorar names the authors of each.
 - Voice: [Piper](https://github.com/rhasspy/piper) with the
   `es_ES-davefx-medium` voice
 - Speech recognition: the Spanish community model of
@@ -192,8 +193,8 @@ the checking of answers, the voice and the screens.
   `scripts/setup-hearing.sh` downloads them from their makers; Tilde doesn't
   include or change them.
 
-Many glosses and definitions were shortened, and about 1,800 glosses and many
-of the definitions were written for Tilde.
+Many glosses and definitions were shortened, and close to half of the glosses
+and many of the definitions were written or reworded for Tilde.
 
 ## Licence
 

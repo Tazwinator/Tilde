@@ -157,10 +157,10 @@ are as they are.
   the article their ending says, and are asked about now and then so that
   the exceptions stay exceptions. *La mano* and *el problema* come up twelve
   times as readily, *la noche* six.
-- **A set phrase waits for a sentence, not only for its words.** Of 1,134
-  phrases, 1,092 are asked about. A simulated player who opens the tenses as
-  advised has 17 of them open at 100 words, 109 at 300, 229 at 500 and 667 at
-  2,000. With every tense open it is 32 at 100 and 140 at 300.
+- **A set phrase waits for a sentence, not only for its words.** Of 1,331 in
+  the normal lessons, somebody with the 100 commonest words, and the tenses
+  open as advised, can have 32; with 300 words 201, with 500 335 and with 2,000
+  893.
 - **A few in every session, never many:** one question in a quick session,
   two in a normal one, four in a deep one, in place of games. Whoever wants
   more has a session of their own for it.
@@ -293,9 +293,7 @@ are as they are.
 - **The lists of the topics are written by hand**, and checked against the
   dictionary by a test. The dictionary has no subject labels worth using.
   Words so common that they come soon anyway (*decir*, *poner*) are left out
-  of a topic, or it would start with nothing of its own. *sed* (thirst) is in
-  none: the dictionary takes it for a form of *ser*, which is for the next
-  rebuild to mend.
+  of a topic, or it would start with nothing of its own.
 - **No word is blocked, and rude ones keep to their own sessions.** Whoever
   learns Spanish will hear them, and wants to know how strong they are before
   repeating one. The sessions for adults have the rude words and the rude
@@ -382,7 +380,29 @@ are as they are.
   *sheriff* and *coartada* early and *gestión* late. The mean is geometric,
   so a word has to be common in both.
 - **No word leaves the list.** One that is no longer among the 12,000
-  commonest stays, further back: 1,600 or so do. Somebody may have a card.
+  commonest stays, further back: 1,600 or so do. Somebody may have a card. One
+  that was a word by mistake (*nuestras*, *fué*) becomes part of the right one,
+  and so does what the player knows of it.
+- **Nothing rests on one reader's word** (the player's wish, 2027-01-02). One
+  Claude had written the corrections and read them over, and a native speaker
+  then found a wrong word in one 18+ session. So every meaning written
+  by hand needs a source, and two readers who don't know of each other read
+  everything a player sees, with mistakes hidden among it to tell whether they
+  were awake. They are Claudes too, of two kinds; no native speaker has read it
+  all. [WORD_CHECK.md](WORD_CHECK.md) has how it is done and what came out.
+- **A sentence goes when one reader objects**, though the other finds it right. About
+  half of those objections are a matter of ear. There are more sentences than
+  anybody will see, and a beginner can't tell a strange one from a good one. The
+  price: some of the rarer words have no example.
+- **Castilian first, the rest is named.** Where Spain and America say it
+  differently, the card has what Spain says, and adds "(in Latin America)"
+  only when a learner will hear that too (*plata*).
+- **Everyday words of Spain are taught, however seldom films have them.**
+  Nobody in a dubbed film goes to an *estanco* or has *torrijas*.
+  `curation/wanted.txt` has them, behind the 12,000: they come early only to
+  whoever picks a topic or types them in.
+- **What was mended is a promise to the build, not a note to a person.** The
+  sources change every week, and nobody reads 13,000 words each time.
 - **A meaning is chosen by the translations.** Where hundreds of sentences
   translate *sapo* as "toad", the dictionary's first sense, a telltale, does
   not come first.
@@ -436,12 +456,10 @@ are as they are.
 
 ## Known to be imperfect
 
-- 26 of the 5,000 commonest words have no usable example, none of them
-  among the first 2,000.
-- One sentence in twenty can be read by nobody, however much they know: it
-  has a word the dictionary lacks or a form that `forms` doesn't explain
-  (*vos* forms, misspellings). They are never shown in a session. The gap
-  that matters most, *tus*, is filled in by hand in `reading.rs`.
+- 66 of the 5,000 commonest words have no usable example. None of them is
+  among the first 2,000: the build would stop.
+- One sentence in twenty-one can be read by nobody, however much they know: it
+  has a word the dictionary lacks. They are never shown in a session.
 - Which of two tenses a form is (*hablamos*) is read off the English, so a
   loose translation can let a past through as a present.
 - *vestir* and *ver* share *visto*, *ser* and *ir* share *fue*: a sentence
@@ -450,17 +468,10 @@ are as they are.
 - Typing "ESTÁ" in Explorar lists *esta* before *estar*.
 - In "Español primero", two definitions can both sound right when one is
   generic (*que* is "Nexo gramatical para unir una oración con otra").
-- Glosses past rank 5,000 were read quickly rather than one by one, and
-  Spanish definitions past rank 3,000 only where the gloss was written by
-  hand. Expect a few that miss the everyday word.
-- Synonyms and phrases are Wiktionary's. They were read through, and the
-  misleading ones listed; a rebuild from newer data can bring new ones.
-- Some nouns have the wrong article in the word database (*disco*), and some
-  phrases a gloss that says too little (*al lado*, "beside" only with *de*).
-  The app leaves them out by name (`NOT_ASKED` in `session/articles.rs` and
-  in `phrases.rs`), but Explorar shows them. The next rebuild should mend
-  them in `curation/genders.tsv` and `curation/bad_phrases.txt`; those two
-  lists say which.
+- The two readers of the word data overlook something too: about four in a
+  hundred of the mistakes hidden among the words got past both. They also share
+  what Claude believes of Spanish. A native speaker who plays finds
+  what they can't: that goes before anything they say.
 - "Preguntas dudosas" stays on the player's machine: nobody hears of a
   question until it is copied from there.
 - `round_log.session_id` restarts with the app, so it does not identify a
@@ -475,7 +486,7 @@ rebuild (python with `sqlite3`, on `src-tauri/resources/content.db`).
 1. **Glosses that miss the everyday word.** For each teachable word with
    six or more rows in `sentence_links`, the share with `quality = 0`.
    Under 15 in 100 means the English translations rarely use the gloss:
-   read those glosses. 68 of the 3,000 commonest are left, most of them
+   read those glosses. 28 of the 3,000 commonest are left, most of them
    function words and words bound to a phrase.
 2. **The first example of each common word.** It is the one on the card
    when the word is taught: `ORDER BY l.quality, l.sentence_id LIMIT 1`
@@ -486,13 +497,15 @@ rebuild (python with `sqlite3`, on `src-tauri/resources/content.db`).
 4. **Glosses ending in "…".** The pipeline could not shorten them to a
    meaning; each wants a row in `curation/glosses.tsv`. There are none now.
 5. **Sentences that are out of place.** `curation/unfit.tsv` finds them by a
-   word; one without such a word has to be read. New sentences since the last
-   build are the ones to read, and above all the new ones for the 18+
-   sessions: `SELECT es, en FROM sentences WHERE register IS NOT NULL`.
-6. **The build report**, which lists what entered and left the list and
-   which glosses changed among the 5,000 commonest.
+   word; one without such a word is found by reading. New ones are read before
+   they get in ([WORD_CHECK.md](WORD_CHECK.md)). Look over those for the 18+
+   sessions yourself: `SELECT es, en FROM sentences WHERE register IS NOT NULL`.
+6. **The build report**, which lists what entered and left the list, which
+   glosses changed among the 5,000 commonest, and which meanings and
+   definitions read oddly.
 
-Which curation file fixes which kind of problem is the table at the end of
+Whatever they find, mend it and add a row to `curation/promises.tsv`: then
+no later build can bring it back. Which curation file fixes which kind of problem is the table at the end of
 ARCHITECTURE.md. Try a change with `cargo run --release -p tilde-pipeline
 -- --out /tmp/content.db` (a trial build, about a minute, touches
 nothing) before the real build.

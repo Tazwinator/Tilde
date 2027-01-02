@@ -393,11 +393,13 @@ fn stand_in(status: Option<u16>) -> (Ntfy, mpsc::Receiver<(String, Value)>) {
             };
             let mut body = vec![0; value("content-length").parse().unwrap()];
             reader.read_exact(&mut body).unwrap();
+            // before the answer: after it, Tilde may look for the message here first
+            let wanted = sent.send((value("authorization"), serde_json::from_slice(&body).unwrap())).is_ok();
             if let Some(status) = status {
                 write!(stream, "HTTP/1.1 {status} So\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
             }
             open.push(stream);
-            if sent.send((value("authorization"), serde_json::from_slice(&body).unwrap())).is_err() {
+            if !wanted {
                 return;
             }
         }
